@@ -33,6 +33,16 @@ class PlayerApi(private val http: PlayerHttp) {
     /** Moves the playing or paused track to [seconds] from its start. */
     suspend fun seek(seconds: Double) = send("PATCH", Root, buildJsonObject { put("position", seconds) }.toString())
 
+    /** Sets the [volume], 0..1, the [mute] or both; what is null stays as it is, and one of them is not null. */
+    suspend fun setVolume(volume: Double?, mute: Boolean?) {
+        require(volume != null || mute != null) { "the player refuses a change of nothing" }
+        val body = buildJsonObject {
+            volume?.let { put("volume", it) }
+            mute?.let { put("mute", it) }
+        }
+        send("PATCH", Root, body.toString())
+    }
+
     private suspend fun post(command: String) = send("POST", "$Root/$command", body = null)
 
     private suspend fun send(method: String, path: String, body: String?) {

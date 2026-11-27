@@ -314,14 +314,15 @@ class PlayerConnectionTest {
         const val Patience = 10_000L
 
         // More than the app reads, as the player sends it.
-        const val PlayingJson = """{"state":"playing","position":83.2,"duration":266.4,"volume":0.75,"track":{""" +
-            """"playlistId":"{A1}","index":12,"title":"Track One","artist":"Artist A","album":"Album X",""" +
+        const val PlayingJson = """{"state":"playing","position":83.2,"duration":266.4,"volume":0.75,"mute":false,""" +
+            """"track":{"playlistId":"{A1}","index":12,"title":"Track One","artist":"Artist A","album":"Album X",""" +
             """"coverHash":"","fileUri":"C:\\Music\\One.mp3"}}"""
         val Playing = PlayerState(
             Playback.Playing,
             Track("C:\\Music\\One.mp3", "Track One", "Artist A", "Album X", coverHash = ""),
             position = 83.2,
-            duration = 266.4
+            duration = 266.4,
+            volume = 0.75
         )
     }
 }

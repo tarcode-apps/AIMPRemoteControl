@@ -10,7 +10,9 @@ next.
 - A list of players, added by hand or found on the local network.
 - Scanning the local network for players.
 - Login and password per player, which move to a new device with the rest.
-- A notification with the playing track and controls, also on the lock screen, watches and in the car.
+- A notification with the playing track and controls, also on the lock screen and watches. Not in the car: Android Auto
+  shows only apps with a service open to it and a tree to browse, reviewed by Google, for a player rarely within the
+  car's reach.
 - Lowering the volume of the players or pausing them while a call rings or goes on, set per player.
 - The phone's volume rocker sets the player's volume.
 - The web client, shown full screen.
@@ -156,7 +158,8 @@ it asks another address for.
 - Before the player has played since the app connected, the service is not in the foreground, and out of sight the app
   is cut off from it within seconds (Android 17): the notification shows the stopped player until the app is opened.
 - The service is started by a controller the screen of the connected player holds, and ends when no player is connected.
-  It is not open to other apps: the system reaches the session through its notification.
+  It is not open to other apps: the system reaches the session through its notification, and so does the watch's
+  companion app (not tried on a watch yet).
 - A task swiped away while the player plays leaves the service and the notification, which opens the player's web client
   again; swiped away otherwise, it takes them along (Media3's own rule).
 - The notification has a button of its own, ✕ "Disconnect" (the web client's icon and word): the app leaves the player,
@@ -181,9 +184,20 @@ it asks another address for.
 - The buttons of a headset do not reach the session: the system gives them to the app that last played sound, and this
   one plays none. Playing silence would get them (the probe has it), and would also take them from the music app of the
   phone itself, so the app does not.
-- The rocker: `handleSetDeviceVolume` / `handleChangeDeviceVolume` send `PATCH /api/v1/player` with `volume` 0..1; 20–25
-  steps rather than 100. Android routes the rocker to a remote session only while it plays (AOSP); OEM builds differ —
-  verify on a Pixel and a Samsung, screen on and off.
+- The rocker: the session is a remote one with 20 steps of 5 % (`DeviceInfo.PLAYBACK_TYPE_REMOTE`, from the start and
+  always: Media3 gives the platform session its kind and its commands only as the device info changes). The system's
+  volume panel then shows the player's level with a cast icon, and the phone's own music below it. A step or a level set
+  in the panel sends `PATCH /api/v1/player` with `volume`, one request at a time with the latest change: the rocker
+  repeats faster than the player answers, and two requests at once may reach it in either order. For 2 s after a change
+  the level shown is the one made here, as the web client's slider has it, or the player's echoes of the steps before
+  would take it back and the next step would start from there. The player tells 0 while muted and brings the level back
+  as it is unmuted: a step down then does nothing, a step up unmutes it; the mute key does not reach a remote session.
+- Android routes the rocker to a remote session only while it plays (AOSP `getDefaultVolumeSession`), screen off
+  included; paused, the rocker is the phone's own. The emulator cannot try the screen off: a key injected there goes to
+  the app, not to the sessions. OEM builds differ — verify on a Pixel and a Samsung, screen on and off.
+- The media card's output chip still says "This phone": the system names the device by the session's MediaRouter route,
+  and the app has none (a route provider would put the player in the output switcher, as if the phone's sound could go
+  there).
 - Not MediaRouter: it routes the phone's own audio to another device, which is not the case here.
 
 ### Calls
@@ -283,8 +297,8 @@ uploaded by hand: the API cannot create the app.
 Built: the project, the list of players with their settings, discovery over mDNS, logins kept with the players and
 checked before the web view opens, the web view with back navigation.
 
-The stages, in this order; the first five are built too. Each stage is one finished change: it is reviewed and tried on
-a device before the next one begins, and builds only on the stages before it.
+The stages, in this order; the first six are built too. Each stage is one finished change: it is reviewed and tried on a
+device before the next one begins, and builds only on the stages before it.
 
 1. **HTTP base** (built). OkHttp with a Digest session per player; the check made before connecting moves onto it, so
    that the app has one HTTP stack. On a device: connecting, a wrong password and a player that is off behave as before.
@@ -302,7 +316,8 @@ a device before the next one begins, and builds only on the stages before it.
    On a device: the notification follows the player, and comes back after the player restarts or Wi-Fi drops.
 5. **Controls** (built) in the notification and on the lock screen: play, pause, next, previous and seeking through
    `PlayerApi`, the position told between events. The app plays no silence for the buttons of a headset.
-6. **The volume rocker.**
+6. **The volume rocker** (built): the session is a remote one, and the rocker and the system's volume panel set the
+   player's volume while it plays.
 7. **Ordinary calls:** the receiver, the actions, the record of what was changed; they work with the app closed.
 8. **Calls in messengers,** while the service runs.
 9. **Downloads,** asked of the app over the bridge.

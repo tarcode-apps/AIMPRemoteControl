@@ -16,11 +16,11 @@ class NowPlayingTest {
 
     /** Told at 5 s of the device's clock, 83.2 s into a track of 266.4 s. */
     private fun told(state: Playback, track: Track = this.track) =
-        PlayerState(state, track, position = 83.2, duration = 266.4, receivedAt = 5000)
+        PlayerState(state, track, position = 83.2, duration = 266.4, volume = 0.6, receivedAt = 5000)
 
     private fun shown(playing: Boolean, cover: String = this.cover) = NowPlaying(
         "C:\\Music\\One.mp3", "Track One", "Artist A", "Album X", playing, cover,
-        positionMs = 83_200, positionTime = 5000, durationMs = 266_400
+        positionMs = 83_200, positionTime = 5000, durationMs = 266_400, volume = 0.6
     )
 
     private fun of(state: PlayerState?, online: Boolean = true, now: Long = 9000) =
@@ -45,6 +45,23 @@ class NowPlayingTest {
         assertTrue(stoppedPlayer.stopped)
         assertFalse(shown(playing = false).stopped)
         assertEquals(stoppedPlayer, of(stopped, online = false))
+    }
+
+    @Test
+    fun showsTheVolumeOfAStoppedPlayerToo() {
+        val stoppedPlayer = of(stopped.copy(volume = 0.6, mute = true))!!
+
+        assertEquals(0.6, stoppedPlayer.volume, 0.0)
+        assertTrue(stoppedPlayer.muted)
+    }
+
+    @Test
+    fun tellsTheVolumeInTheStepsOfTheRocker() {
+        assertEquals(12, shown(playing = true).volumeStep)
+        assertEquals(15, shown(playing = true).copy(volume = 0.73).volumeStep)
+        assertEquals(VolumeSteps, shown(playing = true).copy(volume = 1.0).volumeStep)
+        // The player is silent, whatever its volume.
+        assertEquals(0, shown(playing = true).copy(muted = true).volumeStep)
     }
 
     @Test

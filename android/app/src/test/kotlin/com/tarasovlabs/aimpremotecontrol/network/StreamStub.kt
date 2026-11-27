@@ -60,12 +60,15 @@ class StreamStub : Closeable {
     private fun answer(socket: Socket) {
         val reader = socket.getInputStream().bufferedReader()
         val path = reader.readLine()?.split(' ')?.getOrNull(1)
-        while (!reader.readLine().isNullOrEmpty()) Unit
+        // The headers, of no use here.
+        while (!reader.readLine().isNullOrEmpty()) {
+        }
         val out = socket.getOutputStream()
         if (path == "/api/v1/player") {
             Thread.sleep(stateDelay)
             val body = state.toByteArray()
-            out.write("HTTP/1.1 200 OK\r\nContent-Length: ${body.size}\r\nConnection: close\r\n\r\n".toByteArray() + body)
+            val head = "HTTP/1.1 200 OK\r\nContent-Length: ${body.size}\r\nConnection: close\r\n\r\n"
+            out.write(head.toByteArray() + body)
             socket.close()
             return
         }
@@ -99,7 +102,7 @@ class StreamStub : Closeable {
     }
 
     companion object {
-        const val Stopped = """{"state":"stopped","position":0,"duration":0,"track":null}"""
+        const val Stopped = """{"state":"stopped","position":0,"duration":0,"volume":0,"mute":false,"track":null}"""
         private const val Patience = 10L
     }
 }

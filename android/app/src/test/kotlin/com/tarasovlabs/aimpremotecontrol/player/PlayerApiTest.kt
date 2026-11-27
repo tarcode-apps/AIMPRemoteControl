@@ -60,6 +60,18 @@ class PlayerApiTest {
     }
 
     @Test
+    fun setsTheVolumeAndTheMuteApartOrTogether() = runBlocking {
+        val api = api()
+
+        api.setVolume(0.55, mute = null)
+        assertEquals("""PATCH /api/v1/player {"volume":0.55}""", asked())
+        api.setVolume(null, mute = true)
+        assertEquals("""PATCH /api/v1/player {"mute":true}""", asked())
+        api.setVolume(0.6, mute = false)
+        assertEquals("""PATCH /api/v1/player {"volume":0.6,"mute":false}""", asked())
+    }
+
+    @Test
     fun signsACommandForAPlayerWithALogin() = runBlocking {
         val stub = PlayerStub("user", "secret")
         server.dispatcher = stub

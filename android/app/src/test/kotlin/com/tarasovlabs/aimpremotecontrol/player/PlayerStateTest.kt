@@ -34,6 +34,7 @@ class PlayerStateTest {
                 ),
                 position = 83.2,
                 duration = 266.4,
+                volume = 0.75,
                 receivedAt = 5000
             ),
             readPlayerState(told, receivedAt = 5000)
@@ -43,8 +44,11 @@ class PlayerStateTest {
     @Test
     fun readsAStoppedPlayer() {
         assertEquals(
-            PlayerState(Playback.Stopped, track = null),
-            readPlayerState("""{"state":"stopped","position":0,"duration":0,"track":null}""", receivedAt = 0)
+            PlayerState(Playback.Stopped, track = null, volume = 0.5, mute = true),
+            readPlayerState(
+                """{"state":"stopped","position":0,"duration":0,"volume":0.5,"mute":true,"track":null}""",
+                receivedAt = 0
+            )
         )
     }
 
@@ -54,8 +58,9 @@ class PlayerStateTest {
             "", "nothing", "[]", "{}", """{"state":"dancing","position":0,"duration":0,"track":null}""",
             """{"state":"playing","position":0,"duration":0}""",
             """{"state":"playing","position":0,"duration":0,"track":{"title":"One"}}""",
-            // The position and the length are told always.
-            """{"state":"stopped","track":null}"""
+            // The position, the length, the volume and the mute are told always.
+            """{"state":"stopped","track":null,"volume":0,"mute":false}""",
+            """{"state":"stopped","position":0,"duration":0,"track":null}"""
         )
         for (text in none) assertThrows(text, IOException::class.java) { readPlayerState(text, receivedAt = 0) }
     }

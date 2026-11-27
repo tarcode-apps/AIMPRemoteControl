@@ -20,6 +20,9 @@ data class PlayerState(
     @Required val position: Double = 0.0,
     /** The length of the track in seconds; 0 where it has none, as a radio station. */
     @Required val duration: Double = 0.0,
+    /** 0..1; 0 while muted. The player brings it back as it is unmuted, and a volume set unmutes it. */
+    @Required val volume: Double = 0.0,
+    @Required val mute: Boolean = false,
     /** When the app heard this, by the clock of whoever read it: the position has moved on since. */
     @Transient val receivedAt: Long = 0
 )

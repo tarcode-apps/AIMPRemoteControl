@@ -6,6 +6,7 @@ import android.util.Log
 import androidx.annotation.OptIn
 import androidx.core.net.toUri
 import androidx.media3.common.C
+import androidx.media3.common.DeviceInfo
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
@@ -20,6 +21,8 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import kotlin.math.abs
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private const val Tag = "RemotePlayer"
@@ -45,6 +48,7 @@ class RemotePlayer(looper: Looper, private val noCover: ByteArray, private val s
     var told: NowPlaying? = null
         set(value) {
             field = value
+            if (value != null && !value.muted) heardVolume = value.volume
             show(value)
         }
 
@@ -54,8 +58,25 @@ class RemotePlayer(looper: Looper, private val noCover: ByteArray, private val s
     // The position moved by more than its telling is late: the session hears of it once.
     private var jumped = false
 
-    private fun show(value: NowPlaying?) {
+    // The volume last told of the player unmuted: a muted one tells none, and brings it back as it is unmuted.
+    private var heardVolume: Double? = null
+
+    // A change of the volume not sent yet. The changes go one request at a time: the rocker repeats faster
+    // than the player answers, and two requests at once may reach it in either order.
+    private var volumeAsked: VolumeChange? = null
+    private var volumeSending: Job? = null
+
+    // For a while after a change of the volume made here, the volume is shown as it was made: the player's
+    // echoes of the steps before would take it back, and the next step would start from there.
+    private var volumeHeld: Job? = null
+
+    private fun show(next: NowPlaying?) {
         val before = shown
+        val value = if (volumeHeld != null && before != null && next != null) {
+            next.copy(volume = before.volume, muted = before.muted)
+        } else {
+            next
+        }
         if (before == value) return
         shown = value
         if (before != null && value != null && before.id == value.id) {
@@ -66,7 +87,9 @@ class RemotePlayer(looper: Looper, private val noCover: ByteArray, private val s
     }
 
     override fun getState(): State {
-        val state = State.Builder().setAvailableCommands(Commands)
+        // Remote from the start and always: Media3 gives the platform session its kind, and the rocker with
+        // it, only as the device changes.
+        val state = State.Builder().setAvailableCommands(Commands).setDeviceInfo(Device)
         val shown = shown ?: return state.build()
         val metadata = MediaMetadata.Builder()
             .setTitle(shown.title)
@@ -95,6 +118,8 @@ class RemotePlayer(looper: Looper, private val noCover: ByteArray, private val s
             .setContentPositionMs(position)
             // However far into the track: previous is the track before, see handleSeek.
             .setMaxSeekToPreviousPositionMs(Long.MAX_VALUE)
+            .setDeviceVolume(shown.volumeStep)
+            .setIsDeviceMuted(shown.muted)
         if (jumped) {
             jumped = false
             state.setPositionDiscontinuity(Player.DISCONTINUITY_REASON_INTERNAL, position)
@@ -141,34 +166,112 @@ class RemotePlayer(looper: Looper, private val noCover: ByteArray, private val s
         return Done
     }
 
+    override fun handleSetDeviceVolume(deviceVolume: Int, flags: Int): ListenableFuture<*> {
+        val shown = shown ?: return Done
+        askVolumeStep(shown, deviceVolume)
+        return Done
+    }
+
+    override fun handleIncreaseDeviceVolume(flags: Int): ListenableFuture<*> {
+        val shown = shown ?: return Done
+        // As the phone's own volume: a step up from muted is the volume as it was.
+        if (shown.muted) askMute(shown, false) else askVolumeStep(shown, shown.volumeStep + 1)
+        return Done
+    }
+
+    override fun handleDecreaseDeviceVolume(flags: Int): ListenableFuture<*> {
+        val shown = shown ?: return Done
+        if (!shown.muted) askVolumeStep(shown, shown.volumeStep - 1)
+        return Done
+    }
+
+    override fun handleSetDeviceMuted(muted: Boolean, flags: Int): ListenableFuture<*> {
+        val shown = shown ?: return Done
+        if (muted != shown.muted) askMute(shown, muted)
+        return Done
+    }
+
+    /** Sets the volume to [step] of [VolumeSteps], which unmutes the player. */
+    private fun askVolumeStep(shown: NowPlaying, step: Int) {
+        val within = step.coerceIn(0, VolumeSteps)
+        if (!shown.muted && within == shown.volumeStep) return
+        val volume = within.toDouble() / VolumeSteps
+        val change = VolumeChange(volume, mute = if (shown.muted) false else null)
+        askVolume(shown.copy(volume = volume, muted = false), change)
+    }
+
+    private fun askMute(shown: NowPlaying, muted: Boolean) {
+        val expected = if (muted) {
+            shown.copy(muted = true)
+        } else {
+            shown.copy(volume = heardVolume ?: 0.0, muted = false)
+        }
+        askVolume(expected, VolumeChange(volume = null, mute = muted))
+    }
+
+    private fun askVolume(expected: NowPlaying, change: VolumeChange) {
+        if (connection == null) return
+        expect(expected)
+        volumeHeld?.cancel()
+        volumeHeld = scope.launch {
+            delay(VolumeHeldMs)
+            volumeHeld = null
+            show(told)
+        }
+        volumeAsked = volumeAsked?.let(change::after) ?: change
+        if (volumeSending != null) return
+        volumeSending = scope.launch {
+            while (true) {
+                val next = volumeAsked ?: break
+                volumeAsked = null
+                if (!tell { setVolume(next.volume, next.mute) }) break
+            }
+            volumeSending = null
+        }
+    }
+
     /** Shows what a command is to do, where the player is there to do it. Media3 reads the state after the command. */
     private fun expect(value: NowPlaying) {
         if (connection?.status?.value?.online == true) shown = value
     }
 
     private fun send(command: suspend PlayerApi.() -> Unit) {
-        val connection = connection ?: return
-        scope.launch {
-            try {
-                PlayerApi(connection.http).command()
-            } catch (e: HttpStatusException) {
-                if (e.code == HttpURLConnection.HTTP_UNAUTHORIZED) connection.loginRefused()
-                undo(e)
-            } catch (e: IOException) {
-                connection.failed()
-                undo(e)
-            } catch (e: SecurityException) {
-                // The local network is behind a permission the user has taken back.
-                connection.failed()
-                undo(e)
-            }
+        scope.launch { tell(command) }
+    }
+
+    /** Sends a command and waits for its answer; whether the player took it. */
+    private suspend fun tell(command: suspend PlayerApi.() -> Unit): Boolean {
+        val connection = connection ?: return false
+        try {
+            PlayerApi(connection.http).command()
+            return true
+        } catch (e: HttpStatusException) {
+            if (e.code == HttpURLConnection.HTTP_UNAUTHORIZED) connection.loginRefused()
+            undo(e)
+        } catch (e: IOException) {
+            connection.failed()
+            undo(e)
+        } catch (e: SecurityException) {
+            // The local network is behind a permission the user has taken back.
+            connection.failed()
+            undo(e)
         }
+        return false
     }
 
     /** A command did not reach the player, or was refused: what the player last told stands. */
     private fun undo(failure: Exception) {
         Log.w(Tag, "a command failed: $failure")
+        volumeAsked = null
+        volumeHeld?.cancel()
+        volumeHeld = null
         show(told)
+    }
+
+    /** A change of the volume and the mute; what is null stays as it is. */
+    private data class VolumeChange(val volume: Double?, val mute: Boolean?) {
+        /** This change made after [earlier], which was not sent yet: the two as one. */
+        fun after(earlier: VolumeChange) = VolumeChange(volume ?: earlier.volume, mute ?: earlier.mute)
     }
 
     private companion object {
@@ -183,7 +286,10 @@ class RemotePlayer(looper: Looper, private val noCover: ByteArray, private val s
                 Player.COMMAND_GET_CURRENT_MEDIA_ITEM,
                 Player.COMMAND_GET_METADATA,
                 Player.COMMAND_PLAY_PAUSE,
-                Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM
+                Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM,
+                Player.COMMAND_GET_DEVICE_VOLUME,
+                Player.COMMAND_SET_DEVICE_VOLUME_WITH_FLAGS,
+                Player.COMMAND_ADJUST_DEVICE_VOLUME_WITH_FLAGS
             )
             .addAll(*(Next + Previous).toIntArray())
             .build()
@@ -191,6 +297,12 @@ class RemotePlayer(looper: Looper, private val noCover: ByteArray, private val s
         val Before: MediaItemData = MediaItemData.Builder("before:").build()
         val After: MediaItemData = MediaItemData.Builder("after:").build()
         const val Current = 1
+
+        // The player plays elsewhere: the rocker sets its volume, not the phone's.
+        val Device: DeviceInfo = DeviceInfo.Builder(DeviceInfo.PLAYBACK_TYPE_REMOTE).setMaxVolume(VolumeSteps).build()
+
+        // As long as the web client holds its volume slider after a change.
+        const val VolumeHeldMs = 2000L
 
         // A telling is late by the network and by the player's lull before an event, and no more.
         const val JumpMs = 1500L

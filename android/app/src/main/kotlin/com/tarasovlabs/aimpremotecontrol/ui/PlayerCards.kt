@@ -72,7 +72,8 @@ internal fun Modifier.bleed(horizontal: Dp) = layout { measurable, constraints -
 
 /**
  * A player the user keeps. [online] is null while nothing is known yet; [outdated] is a player whose plugin
- * the app does not work with. Its settings are rows across the card, as in the system's settings, so that
+ * the app does not work with; [callsRefused] that the app may not know of calls, which its action for them
+ * needs. Its settings are rows across the card, as in the system's settings, so that
  * they fit a narrow screen whatever their values say.
  */
 @Composable
@@ -89,6 +90,8 @@ fun SavedPlayerCard(
     onDelete: () -> Unit,
     onAutoConnect: (Boolean) -> Unit,
     onCallAction: () -> Unit,
+    callsRefused: Boolean,
+    onAllowCalls: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Card(
@@ -204,6 +207,14 @@ fun SavedPlayerCard(
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                if (player.callAction != CallAction.None && callsRefused) {
+                    Notice(
+                        text = stringResource(R.string.call_refused),
+                        action = stringResource(R.string.call_allow),
+                        onAction = onAllowCalls,
+                        modifier = Modifier.padding(top = 4.dp, bottom = 6.dp)
                     )
                 }
                 Spacer(Modifier.height(SettingsMargin))

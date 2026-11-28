@@ -263,10 +263,7 @@ class PlayerConnection(
     }
 
     /** @throws IOException when the player does not answer with its state; the stream is then no good either. */
-    private suspend fun askState(): PlayerState = http.get(StatePath) { response ->
-        if (response.code != HttpURLConnection.HTTP_OK) throw HttpStatusException(response.code)
-        readPlayerState(response.body.string(), elapsed())
-    }
+    private suspend fun askState(): PlayerState = PlayerApi(http).state(elapsed)
 
     /** A failure: the loss is told once the grace and the time to wake up are both over. */
     private fun lost() {
@@ -289,7 +286,6 @@ class PlayerConnection(
     internal companion object {
         /** The stream the connection keeps; the page may not open one of its own through the bridge. */
         const val EventsPath = "/api/v1/events"
-        private const val StatePath = "/api/v1/player"
         private const val MaxDoublings = 16
     }
 }

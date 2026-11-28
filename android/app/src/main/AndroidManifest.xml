@@ -8,6 +8,10 @@
     <!-- The media session of the connected player, in the foreground while the player plays. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <!-- The calls of the phone, for the players' actions during a call; asked for when one is chosen. -->
+    <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+    <!-- The notification of a player a call changed, with the button that undoes it; asked for with the calls. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!-- The player's server speaks plain HTTP. -->
     <application
@@ -43,6 +47,23 @@
                 <action android:name="androidx.media3.session.MediaSessionService" />
             </intent-filter>
         </service>
+
+        <!--
+            Open, for the system sends the call state to the manifest's receivers alone, the app closed too;
+            the broadcast is protected: no other app can send it.
+        -->
+        <receiver
+            android:name=".calls.CallReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.PHONE_STATE" />
+            </intent-filter>
+        </receiver>
+
+        <!-- The buttons of those notifications. -->
+        <receiver
+            android:name=".calls.CallActionReceiver"
+            android:exported="false" />
     </application>
 
 </manifest>

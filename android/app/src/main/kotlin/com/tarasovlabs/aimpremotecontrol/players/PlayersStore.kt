@@ -54,7 +54,9 @@ class PlayersStore(context: Context) {
     }
 }
 
-private class JsonSerializer<T>(override val defaultValue: T, private val serializer: KSerializer<T>) : Serializer<T> {
+/** A file of DataStore as JSON. */
+internal class JsonSerializer<T>(override val defaultValue: T, private val serializer: KSerializer<T>) :
+    Serializer<T> {
     override suspend fun readFrom(input: InputStream): T =
         try {
             Json.decodeFromString(serializer, input.readBytes().decodeToString())

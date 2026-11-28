@@ -49,12 +49,20 @@ fun CallActionControls(
     modifier: Modifier = Modifier,
     onVolumeSet: () -> Unit = {}
 ) {
+    // The actions need the phone's calls, which are asked for as one is chosen, with the notifications.
+    val permissions = rememberPermissions()
+
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
             CallAction.entries.forEachIndexed { index, option ->
                 SegmentedButton(
                     selected = option == action,
-                    onClick = { onAction(option) },
+                    onClick = {
+                        onAction(option)
+                        if (option != CallAction.None) {
+                            permissions.ask(AppPermission.PhoneState, AppPermission.Notifications)
+                        }
+                    },
                     shape = SegmentedButtonDefaults.itemShape(index, CallAction.entries.size),
                     label = {
                         Text(
@@ -101,6 +109,13 @@ fun CallActionControls(
                     textAlign = TextAlign.Center
                 )
             }
+        }
+        if (action != CallAction.None && permissions.refused(AppPermission.PhoneState)) {
+            Notice(
+                text = stringResource(R.string.call_refused),
+                action = stringResource(R.string.call_allow),
+                onAction = { permissions.request(AppPermission.PhoneState) }
+            )
         }
     }
 }

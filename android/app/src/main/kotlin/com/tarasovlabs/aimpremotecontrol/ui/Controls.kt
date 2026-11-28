@@ -1,5 +1,9 @@
 package com.tarasovlabs.aimpremotecontrol.ui
 
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
@@ -26,6 +30,12 @@ import androidx.compose.ui.unit.dp
 
 /** The corners of a dialog, of a card, and of what is pressed inside a card. */
 internal val PanelShape = RoundedCornerShape(12.dp)
+
+/** The app's page of the system settings, where the user gives what the system no longer asks for. */
+internal fun openAppSettings(context: Context) {
+    val page = Uri.fromParts("package", context.packageName, null)
+    context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, page))
+}
 
 /** A button of text alone, in capitals and the accent colour as the web client has them (`TextButton.module.scss`). */
 @Composable

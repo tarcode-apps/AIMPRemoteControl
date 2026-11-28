@@ -1,6 +1,5 @@
 package com.tarasovlabs.aimpremotecontrol.playback
 
-import android.app.PendingIntent
 import android.os.Bundle
 import android.os.SystemClock
 import android.util.Log
@@ -18,6 +17,8 @@ import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.tarasovlabs.aimpremotecontrol.App
 import com.tarasovlabs.aimpremotecontrol.R
+import com.tarasovlabs.aimpremotecontrol.calls.SoundCalls
+import com.tarasovlabs.aimpremotecontrol.launcherIntent
 import com.tarasovlabs.aimpremotecontrol.player.PlayerConnection
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.MainScope
@@ -48,6 +49,7 @@ class PlaybackService : MediaSessionService() {
     private val scope = MainScope()
     private lateinit var player: RemotePlayer
     private lateinit var session: MediaSession
+    private lateinit var sound: SoundCalls
 
     override fun onCreate() {
         super.onCreate()
@@ -64,10 +66,7 @@ class PlaybackService : MediaSessionService() {
             .setBitmapLoader(CacheBitmapLoader(CoverLoader(connection, noCover, scope)))
             .setCallback(SessionCallback())
             .setMediaButtonPreferences(listOf(disconnect))
-        // The app as the launcher opens it: the task that is there comes forward as it is.
-        packageManager.getLaunchIntentForPackage(packageName)?.let { launch ->
-            builder.setSessionActivity(PendingIntent.getActivity(this, 0, launch, PendingIntent.FLAG_IMMUTABLE))
-        }
+        launcherIntent()?.let(builder::setSessionActivity)
         session = builder.build()
         setMediaNotificationProvider(
             DefaultMediaNotificationProvider.Builder(this).build().apply { setSmallIcon(R.drawable.ic_app_symbol) }
@@ -78,6 +77,10 @@ class PlaybackService : MediaSessionService() {
                 Log.w(Tag, "the system lets the service into the foreground no more")
             }
         })
+
+        // The calls of messengers, which the telephony knows nothing of, are heard while the service is there.
+        sound = SoundCalls(this, (application as App).calls)
+        sound.start()
 
         val stopped = getString(R.string.player_stopped)
         scope.launch { connection.nowPlaying(connected.name, stopped).collect { player.told = it } }
@@ -127,6 +130,7 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        sound.stop()
         scope.cancel()
         session.release()
         player.release()

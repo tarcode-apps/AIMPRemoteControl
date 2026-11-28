@@ -1,14 +1,5 @@
 package com.tarasovlabs.aimpremotecontrol.ui
 
-import android.content.Context
-import android.content.Intent
-import android.content.pm.PackageManager
-import android.net.Uri
-import android.os.Build
-import android.provider.Settings
-import androidx.activity.compose.LocalActivity
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
@@ -92,9 +83,6 @@ import com.tarasovlabs.aimpremotecontrol.R
 import kotlin.math.PI
 import kotlin.math.sin
 
-private const val LocalNetworkSdk = 37
-private const val LocalNetworkPermission = "android.permission.ACCESS_LOCAL_NETWORK"
-
 /**
  * The list of players: the kept ones and the ones the search finds. A wide window has them side by side,
  * a low one has no title row.
@@ -102,31 +90,24 @@ private const val LocalNetworkPermission = "android.permission.ACCESS_LOCAL_NETW
 @Composable
 fun PlayersScreen(viewModel: PlayersViewModel, onEdit: (id: String?) -> Unit) {
     val context = LocalContext.current
-    val activity = LocalActivity.current
     val layout = rememberWindowLayout()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
-    // From Android 17 on the local network is behind a permission; before that there is none to ask for.
-    var localNetwork by remember { mutableStateOf(hasLocalNetwork(context)) }
+    // The local network is asked for as the list first shows.
+    val permissions = rememberPermissions()
     var asked by rememberSaveable { mutableStateOf(false) }
-    // Known only once the user has answered: while the system asks, there is nothing to complain of.
-    var refused by rememberSaveable { mutableStateOf(false) }
-    val askLocalNetwork = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        localNetwork = granted
-        refused = !granted
-    }
     LaunchedEffect(Unit) {
-        if (!localNetwork && !asked) {
+        if (!asked) {
             asked = true
-            askLocalNetwork.launch(LocalNetworkPermission)
+            permissions.ask(AppPermission.LocalNetwork)
         }
     }
-    // The user may have changed it in the system settings meanwhile.
+    // The system's web view may have been updated meanwhile.
     LifecycleResumeEffect(Unit) {
-        localNetwork = hasLocalNetwork(context)
         viewModel.checkWebView()
         onPauseOrDispose { }
     }
+    val localNetwork = permissions.allowed(AppPermission.LocalNetwork)
     LaunchedEffect(localNetwork) { viewModel.setLocalNetwork(localNetwork) }
 
     var callActionOf by rememberSaveable { mutableStateOf<String?>(null) }
@@ -147,7 +128,9 @@ fun PlayersScreen(viewModel: PlayersViewModel, onEdit: (id: String?) -> Unit) {
             onEdit = { onEdit(player.id) },
             onDelete = { deleting = player.id },
             onAutoConnect = { on -> viewModel.save(player.copy(autoConnect = on)) },
-            onCallAction = { callActionOf = player.id }
+            onCallAction = { callActionOf = player.id },
+            callsRefused = permissions.refused(AppPermission.PhoneState),
+            onAllowCalls = { permissions.request(AppPermission.PhoneState) }
         )
     }
 
@@ -221,25 +204,18 @@ fun PlayersScreen(viewModel: PlayersViewModel, onEdit: (id: String?) -> Unit) {
         ) {
             if (!state.webView.usable) {
                 Notice(
+                    modifier = NoticePadding,
                     text = stringResource(R.string.webview_outdated, MinWebViewVersion),
                     action = stringResource(R.string.webview_update),
                     onAction = { openWebViewUpdate(context, state.webView.packageName) }
                 )
             }
-            if (!localNetwork && refused) {
+            if (permissions.refused(AppPermission.LocalNetwork)) {
                 Notice(
+                    modifier = NoticePadding,
                     text = stringResource(R.string.local_network_refused),
                     action = stringResource(R.string.local_network_allow),
-                    onAction = {
-                        // Refused for good, the system no longer asks: the way is through its settings.
-                        if (activity?.shouldShowRequestPermissionRationale(LocalNetworkPermission) == false) {
-                            context.startActivity(
-                                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
-                            )
-                        } else {
-                            askLocalNetwork.launch(LocalNetworkPermission)
-                        }
-                    }
+                    onAction = { permissions.request(AppPermission.LocalNetwork) }
                 )
             }
             val listPadding = PaddingValues(bottom = bottomInset + 16.dp)
@@ -367,10 +343,6 @@ private fun SearchingDots(description: String) {
     }
 }
 
-private fun hasLocalNetwork(context: Context): Boolean =
-    Build.VERSION.SDK_INT < LocalNetworkSdk ||
-        context.checkSelfPermission(LocalNetworkPermission) == PackageManager.PERMISSION_GRANTED
-
 // As high as the button with the room it needs around it. Every title is, with the button or without: titles
 // beside each other in two columns then stand level.
 private val HeaderHeight = 40.dp
@@ -439,13 +411,11 @@ private fun AddButton(text: String, onClick: () -> Unit) {
     }
 }
 
-/** What keeps the app from its players, above the list, with the action that helps. */
+/** What keeps the app from what the user wants of it, with the action that helps. */
 @Composable
-private fun Notice(text: String, action: String, onAction: () -> Unit) {
+internal fun Notice(text: String, action: String, onAction: () -> Unit, modifier: Modifier = Modifier) {
     Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+        modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.errorContainer,
         contentColor = MaterialTheme.colorScheme.onErrorContainer
@@ -463,6 +433,8 @@ private fun Notice(text: String, action: String, onAction: () -> Unit) {
         }
     }
 }
+
+private val NoticePadding = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
 
 // Radii of the rings around the round tile of 96 dp; they stand still and never touch it.
 private val RingRadii = listOf(64.dp, 86.dp, 108.dp)

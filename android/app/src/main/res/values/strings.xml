@@ -73,6 +73,14 @@
     <string name="call_volume_hint">The volume comes back after the call</string>
     <string name="call_nothing_hint">Calls do not affect the player</string>
     <string name="call_pause_hint">Playback is paused for the time of the call</string>
+    <string name="call_refused">No access to calls: the action is not taken during a call.</string>
+    <string name="call_allow">Allow</string>
+    <string name="calls_channel">Calls</string>
+    <string name="calls_channel_description">Players a call made quieter or paused</string>
+    <string name="call_lowered">Volume lowered to %1$d%% for the call</string>
+    <string name="call_paused">Paused for the call</string>
+    <string name="call_restore">Restore</string>
+    <string name="call_resume">Resume</string>
 
     <string name="icon_desktop">Computer</string>
     <string name="icon_laptop">Laptop</string>

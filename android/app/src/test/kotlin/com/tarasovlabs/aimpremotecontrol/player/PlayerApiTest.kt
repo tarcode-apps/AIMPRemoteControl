@@ -36,6 +36,20 @@ class PlayerApiTest {
     private fun asked(): String = server.takeRequest().run { "$method $target ${body?.utf8().orEmpty()}".trim() }
 
     @Test
+    fun readsWhatThePlayerIsDoing() = runBlocking {
+        val api = api(object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest) = MockResponse.Builder()
+                .body("""{"state":"paused","position":1.5,"duration":60,"volume":0.5,"mute":false,"track":null}""")
+                .build()
+        })
+
+        val state = api.state { 7000 }
+
+        assertEquals("GET /api/v1/player", asked())
+        assertEquals(PlayerState(Playback.Paused, null, 1.5, 60.0, volume = 0.5, receivedAt = 7000), state)
+    }
+
+    @Test
     fun sendsThePlayersOwnCommands() = runBlocking {
         val api = api()
 

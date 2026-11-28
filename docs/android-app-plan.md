@@ -204,15 +204,68 @@ it asks another address for.
 
 Each player has its own action for a call: nothing, a lower volume (a set share) or a pause. While a call rings or goes
 on, the action applies to every saved player that has one and answers, whether the app is connected to it or not. After
-the call the volume or the playback comes back unless the user changed it meanwhile. What was changed is kept on disk:
-the process may be gone before the call ends.
+the call the volume or the playback comes back unless the user changed it meanwhile.
 
 - **Ordinary calls, with the app closed too:** a manifest receiver of `PHONE_STATE` with `READ_PHONE_STATE`, asked for
-  when the user first turns an action on. It sends the requests to the saved addresses; there is no time for discovery.
-  To be verified on a device with the target SDK, and on OEM builds that stop background receivers.
-- **Calls in messengers:** `AudioManager.OnModeChangedListener` (Android 12+, no permission) needs a live process, so
-  they are caught only while the media session service runs, that is while its notification is there.
-- Both feed one call state, so that a call seen by both changes a player once.
+  when the user first turns an action on (the system calls it "make and manage phone calls"), with the notifications
+  from Android 13 on; refused, the card of each player with an action and the choice itself say so, with a button that
+  asks again or opens the app's settings; not while the system asks, and what tells it is one state for the whole app.
+  The permission is checked with its app op (`PermissionChecker`): OxygenOS 11 takes it back in its settings by the app
+  op alone (`REVOKED_COMPAT`, still granted), and answers a request then with "granted" without asking; the way back is
+  through the settings. The system wakes an app that is not running for the broadcast
+  (`FLAG_RECEIVER_INCLUDE_BACKGROUND`), but not one the user stopped by force in the settings, and sends it once per
+  state without `READ_CALL_LOG`. It sends the requests to the saved addresses; there is no time for discovery. To be
+  verified on OEM builds that stop background receivers.
+- Ringing and talking are a call alike, outgoing calls too; only a playing player is changed, and a volume is only
+  lowered (to the player's share), never raised. After the call a lowered volume comes back if it is still the one set,
+  and a paused track resumes if it is still paused on it.
+- Each player changed has a notification (channel "Calls", silent, among the ordinary ones) with a button that undoes
+  the change at once: "Restore" sets the volume as it was, whatever it is now, "Resume" plays a paused player; put away,
+  the notification forgets its change. A player that does not answer as the call ends keeps its notification, and the
+  button undoes the change later; a notification left without its change goes as its button is pressed. The button's
+  broadcast is sent ahead of the others (`FLAG_RECEIVER_FOREGROUND`), for which the system waits ten seconds: it has 7
+  s. The notifications only show: what was changed is kept in `call.json` (out of backups), by player, for after each
+  broadcast the process is a cached one, which the system may end at any time, a notification or not (only a foreground
+  service keeps it), and the notifications may be refused. The record names the boot of the device and is forgotten
+  after a restart (agreed with the user); one that cannot be read, as another version of the app may have left it, is
+  forgotten too, with a warning in the log.
+- The states are taken one after the other in the order they came: a process started for them gets a short call's start
+  and end at once, and the end taken first would leave the player paused. A pause is waited for until the player tells
+  it (up to 3 s): AIMP fades out for about half a second, playing still by its word, and a short call's end would take
+  it for resumed by the user. Each state has 30 s, from its broadcast on (the system waits a minute); which call goes on
+  is noted even where the time is over before the requests are made, so that an end given up is an end still.
+- **Calls in messengers** (and the phone's own with no permission), by the phone's sound, while the media session
+  service runs, that is while its notification is there (`SoundCalls`): a ringtone, a voice or the microphone of a call
+  or the mode of a phone's call is a call; the mode of communication alone is a call being placed. What plays is told by
+  `AudioPlaybackCallback` (Android 8+, anonymized but with its usage, active players only), what records by
+  `AudioRecordingCallback`; the mode by `OnModeChangedListener` from Android 12 on, and before that it is looked at
+  every second while the service runs (Telegram's beeps of a call placed were not told of on Android 11, the mode is the
+  one sign of it). The end of a call is taken after its sound is gone, by the shortest wait of what was heard of it: 0.5
+  s after the mode of the phone's own call (`MODE_IN_CALL`, which the system alone sets; the mode of a ringtone any app
+  may set, and it counts as a ringtone), 2 s once the microphone of a call was on, 5 s after a ringtone or beeps alone
+  (the ringtone gives way to the voice as the call is answered, 0.6 s on the phone; beeps every 2.4–3.3 s), and after
+  the mode of one only placed 30 s on Android 12+ (the system takes the mode back after some seconds without a voice,
+  AOSP; not tried with a messenger), 2 s before (OxygenOS 11 keeps it while the call is placed). The system keeps the
+  mode of the phone's own call after the call's end, while the tone of the end plays (3 to 7 s on the emulators; not
+  measured on a phone), which is why the sound of a call the telephony tells of does not count (see the last point). The
+  service starting with no call undoes what an earlier one left. Tried on the user's phone with Telegram: incoming,
+  outgoing, answered and busy; the volume comes back 2–3 s after the end.
+- What a messenger's call does to the sound, seen with `dumpsys audio` on the user's phone (OnePlus 8 Pro, Android 11,
+  Telegram; WhatsApp's history the same while talking); `mCallState` of the telephony stays 0 throughout. Ringing: the
+  mode stays `NORMAL`, the messenger plays its ringtone with `USAGE_NOTIFICATION_RINGTONE`; missed, the ringtone stops
+  and nothing else changes. Talking: `MODE_IN_COMMUNICATION`, a player of `USAGE_VOICE_COMMUNICATION`, the microphone
+  with `VOICE_COMMUNICATION`. Calling out: `MODE_IN_COMMUNICATION` at once, "mode IN COMMUNICATION timeout" in the log 3
+  s later while nothing plays or records (the system may put the mode back), no player while it rings at the other end,
+  then the voice and the microphone as it is answered (here after 6–7 s). The end: `MODE_NORMAL`, nothing plays. So the
+  mode alone misses the ringing; what plays (`AudioPlaybackCallback`, Android 8+) tells both phases, and the end of a
+  call is to be taken after a grace that bridges calling out and the answer.
+- Both feed one call state (`told`): a call begins with the first source that tells of it and ends with the last, so
+  that a call seen by both changes a player once; an end with none left is an end whatever was known before. The sound
+  that begins while the telephony tells of a call is the sound of that call and does not count: the volume comes back
+  with the telephony's end, as with the app closed, not seconds later with the sound's (tried on both emulators). A
+  messenger's call that began before the phone's goes on after it; one that begins while the phone's call or its
+  lingering sound goes on is missed. Where the sound is first, by the mode's listener ahead of the broadcast, the call
+  ends with the sound.
 
 ### Discovery and credentials
 
@@ -297,8 +350,8 @@ uploaded by hand: the API cannot create the app.
 Built: the project, the list of players with their settings, discovery over mDNS, logins kept with the players and
 checked before the web view opens, the web view with back navigation.
 
-The stages, in this order; the first six are built too. Each stage is one finished change: it is reviewed and tried on a
-device before the next one begins, and builds only on the stages before it.
+The stages, in this order; the first eight are built too. Each stage is one finished change: it is reviewed and tried on
+a device before the next one begins, and builds only on the stages before it.
 
 1. **HTTP base** (built). OkHttp with a Digest session per player; the check made before connecting moves onto it, so
    that the app has one HTTP stack. On a device: connecting, a wrong password and a player that is off behave as before.
@@ -318,8 +371,8 @@ device before the next one begins, and builds only on the stages before it.
    `PlayerApi`, the position told between events. The app plays no silence for the buttons of a headset.
 6. **The volume rocker** (built): the session is a remote one, and the rocker and the system's volume panel set the
    player's volume while it plays.
-7. **Ordinary calls:** the receiver, the actions, the record of what was changed; they work with the app closed.
-8. **Calls in messengers,** while the service runs.
+7. **Ordinary calls** (built): the receiver, the actions, the record of what was changed; they work with the app closed.
+8. **Calls in messengers** (built), while the service runs.
 9. **Downloads,** asked of the app over the bridge.
 10. **Uploads of files,** picked and sent by the app.
 11. **Uploads of folders** and the share target.

@@ -13,13 +13,18 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import androidx.core.content.PermissionChecker
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import kotlinx.coroutines.flow.first
 
-/** What the app asks the user for while it runs. A system before [since] has no such permission, and gives it. */
-enum class AppPermission(val permission: String, val since: Int) {
+/**
+ * What the app asks the user for while it runs. A system before [since] has no such permission, and gives it; so
+ * does one after [until], which asks for none.
+ */
+enum class AppPermission(val permission: String, val since: Int, val until: Int = Int.MAX_VALUE) {
     /** The players, which are in the local network. */
     LocalNetwork("android.permission.ACCESS_LOCAL_NETWORK", 37),
 
@@ -27,9 +32,12 @@ enum class AppPermission(val permission: String, val since: Int) {
     PhoneState("android.permission.READ_PHONE_STATE", Build.VERSION_CODES.BASE),
 
     /** The notifications of the players a call changed, with the button that undoes the change. */
-    Notifications("android.permission.POST_NOTIFICATIONS", Build.VERSION_CODES.TIRAMISU);
+    Notifications("android.permission.POST_NOTIFICATIONS", Build.VERSION_CODES.TIRAMISU),
 
-    internal val exists: Boolean get() = Build.VERSION.SDK_INT >= since
+    /** The downloads folder, before Android 10 gave each app its own downloads. */
+    Storage("android.permission.WRITE_EXTERNAL_STORAGE", Build.VERSION_CODES.BASE, Build.VERSION_CODES.P);
+
+    internal val exists: Boolean get() = Build.VERSION.SDK_INT in since..until
 }
 
 // One for the whole app: a card under a sheet tells what the sheet tells, and nothing tells of a refusal while
@@ -56,6 +64,11 @@ class Permissions internal constructor(
         if (asked.isEmpty()) return
         askingNow.value += asked
         launcher.launch(asked.map { it.permission }.toTypedArray())
+    }
+
+    /** Waits until the system no longer asks the user for any permission. */
+    suspend fun answered() {
+        snapshotFlow { askingNow.value.isEmpty() }.first { it }
     }
 
     /** From a notice of its refusal: asks again, or opens the settings where the system cannot ask. */

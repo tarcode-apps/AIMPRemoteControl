@@ -32,10 +32,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import com.tarasovlabs.aimpremotecontrol.App
 import com.tarasovlabs.aimpremotecontrol.bridge.BridgeSession
+import com.tarasovlabs.aimpremotecontrol.bridge.Saved
 import com.tarasovlabs.aimpremotecontrol.bridge.WebBridge
 import com.tarasovlabs.aimpremotecontrol.network.playerRoot
 import com.tarasovlabs.aimpremotecontrol.network.sameOrigin
@@ -77,6 +80,9 @@ fun PlayerWebView(
     onLoadFailed: (reason: String) -> Unit
 ) {
     val activity = LocalActivity.current
+    val downloads = (LocalContext.current.applicationContext as App).downloads
+    // A file the page saves may need the downloads folder, and its progress is told in a notification.
+    val permissions = rememberPermissions()
     // Where the requests of the page run: on the main thread, as the bridge hears the page and answers it.
     val scope = remember { MainScope() }
     DisposableEffect(scope) { onDispose { scope.cancel() } }
@@ -123,6 +129,15 @@ fun PlayerWebView(
                         connection = connection,
                         onGreeting = { greeted = true },
                         onDisconnect = { disconnect() },
+                        onSave = { saving ->
+                            permissions.ask(AppPermission.Storage, AppPermission.Notifications)
+                            permissions.answered()
+                            if (permissions.allowed(AppPermission.Storage)) {
+                                downloads.start(player.id, saving)
+                            } else {
+                                Saved.Denied
+                            }
+                        },
                         log = WebBridge::log
                     )
                 }

@@ -19,6 +19,7 @@
 #include "helpers/itemJson.h"
 #include "helpers/requestHelpers.h"
 #include "delphiDateTime.h"
+#include "fileAccess.h"
 #include "mainThreadRunner.h"
 #include "player/locate.h"
 #include "player/lyrics.h"
@@ -474,6 +475,7 @@ void webapi::PlaylistsController::Register(IEndpointRouteBuilder &endpoints)
 		HttpContent content;
 		content.ContentType = player::AudioContentType(path);
 		content.FilePath = file;
+		content.ETag = FileEntityTag(file).value_or(std::string());
 		content.Headers["Content-Disposition"] = webapi::AttachmentContentDisposition(PathToUtf8(path.filename()));
 		return content; });
 

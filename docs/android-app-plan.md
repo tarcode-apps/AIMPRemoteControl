@@ -126,11 +126,77 @@ it asks another address for.
 
 - The system `DownloadManager` cannot answer Digest, and a pre-signed header breaks on resume (the server refuses a
   reused `nc`). Downloads are native: OkHttp with the Digest client, `Range` to resume, written to
-  `MediaStore.Downloads` (no storage permission), progress in a notification.
+  `MediaStore.Downloads` from Android 10 on (no storage permission; hidden from other apps while pending), progress in a
+  notification with a button that cancels. Android 8 and 9 have no such collection: the file goes to the public
+  downloads folder, which needs `WRITE_EXTERNAL_STORAGE` (asked for with the first download), and the system is told of
+  it by `MediaScannerConnection`. The system's type of the file comes from its name: given the player's type, MediaStore
+  numbers a name that is taken after its extension ("Alpha.wav (1)"); without it, before ("Alpha (1).wav"), which the
+  finished notification shows.
 - The page has no login to save a file with, so the client asks the app over the bridge: `download` with the path of the
-  file. Until the app names the feature the client offers no download in the app.
-- In the background: a user-initiated data transfer job (Android 14+), a WorkManager worker in foreground mode on
-  Android 8–13. A plain coroutine dies with the process.
+  file ([android-bridge.md](android-bridge.md)). The app asks the player first, as the browser did, and answers with the
+  player's refusal, which the client shows as before; on a good answer it schedules the job, which asks again. Until the
+  app names the feature the client offers no download in the app. The notifications are asked for with the first
+  download (Android 13+).
+- In the background: one `JobService` (`transfers/DownloadJob`), a user-initiated data transfer job on Android 14+
+  (`RUN_USER_INITIATED_JOBS`, no time limit, shown among the running apps, its notification set by the job), an ordinary
+  job before that (`setOverrideDeadline(0)`, stopped by the system after ten minutes and started again). A stopped job
+  is rescheduled and resumes from the file's length, with `If-Range` and the `ETag` of the file its bytes are of (the
+  plugin's: size, time of writing and time of the last change of the file's record, so a file written over with its time
+  set back is another; see web-api.md). A file the player has changed meanwhile comes whole, and the download starts
+  over; so does one whose length in `Content-Range` is another, that answers `416` short of its length, or whose rest
+  comes without the tag it was asked for under. A tag is kept only if it is of the plain characters a header takes: with
+  any other the request for the rest could not be made, and the job would fail each time it ran. What a download learns
+  of the player's file is kept apart from its job, in the app's preferences under the file it writes to
+  (`DownloadStates`, `downloads.xml`, out of backups: on another device it names nothing): the system runs a job again
+  with what it was scheduled with, so one that started over would ask for the rest of the file it began with and start
+  over on every run, without end where a run is too short for the file (ten minutes before Android 14). The file is
+  emptied before the new tag is kept, so what is kept never names bytes of another file; a state that is lost costs one
+  more start. The tag is of the file as an answer begins, and a file written to while it is sent comes as a mix of two
+  under the tag of the first. So with the file whole the app asks for the rest once more, under the tag: `416` with the
+  same tag ends the download, anything else starts it over. A download that started over three times is given up with a
+  word of it: a file that is being written, a radio capture, is another each time it is asked for, and so cannot be
+  saved until it is done. A broken connection is tried again within the run after 2, 4, 8, 15 and 30 s while nothing
+  more comes, a minute in all (a restart of the player, a moment without Wi-Fi). After that the download waits instead
+  of failing: it keeps what it has, its notification says there is no connection, with Continue (the job scheduled anew,
+  at once) and Cancel, and the job is handed back to the system with its backoff (`jobFinished(params, true)`, 30 s
+  doubling). The system runs it again when it sees fit, and on the Android 17 emulator it did not in 38 minutes with the
+  job ready and the app on the screen (its batching of jobs that need the network allows 31,
+  `conn_max_connectivity_job_batch_delay_ms`); a transfer the system stops for the network shows the same notification.
+  So the app runs the downloads of the connected player again itself as its connection finds the player (`online`
+  turning true), 3 s later so as not to meet the start of the screen; the other way round, a download the player sends
+  its file to has the connection try at once (`retry()`, as the banner's button), so that the banner does not wait out
+  its own pause of up to 30 s while the file comes. A download is its job and its notification and nothing else (the
+  user's choice: a notification gone is a download given up): the waiting notification put away cancels it and deletes
+  what it has; a restart of the device ends both, and the app deletes such leftovers as it starts (its own pending files
+  of `MediaStore` older than a minute that neither a job nor a notification names, by the file kept in each; Android 10
+  cannot ask for pending files alone, and the system deletes them after a week). The buttons carry the download
+  themselves, for the system drops a job whose app does not answer `onStartJob` in time (seen: the web view and the
+  media session starting on the starved emulator's main thread): such a download goes on from Continue alone. Android 8
+  and 9 write a hidden `.aimp-download-…` file and give it its name once it is whole. By its sources the system drops
+  the updates of an app's notifications that come faster than five a second, by an average of the app's pace
+  (`NotificationManagerService`: "Shedding"), and the last word of a download as readily as a tick of its progress. So
+  the downloads send theirs one at a time: what became of a download a second after the app's last notification, which
+  the system takes whatever came before, and the progress only while none of those waits. What the device refuses to
+  write, a full disk above all, ends the download with a word of it, and does not wait for the player. Tried on the
+  emulator: the player gone for 15 s (went on by itself in the run), for more than a minute (waited, went on 3 s after
+  the connection was back), the waiting notification put away (job and file gone), the device restarted mid-download
+  (nothing went on, the file was deleted as the app started); each saved file matched. With the notifications sent one
+  at a time: two downloads at once, ended four seconds apart, each told so; one that waited went on and told the
+  player's refusal; Cancel took the notification and the file. With two at once the starved emulator read so slowly that
+  the player cut each connection every ten seconds or so (its server gives a write 5 s), and each went on from where it
+  was. A 300 MB file changed early on (a byte at 100, its time of writing set back) while the player was closed, then
+  opened again: the player sent it whole, and the saved file matched the new one. A 200 MB file changed in place while
+  it was sent, at 90% and with no break after: the question at the end found another file (`416`, another tag), and the
+  download started over. One that had started over, its job stopped as by the system's timeout
+  (`cmd jobscheduler stop -s 3`) and run again: it went on from where it was under the kept tag, not from the start, and
+  matched the player's file. A download whose file was last written to a day ago is given up; so is one whose player
+  refused (its words), whose file the user deleted, or whose player is no longer in the app. Chosen over WorkManager in
+  foreground mode for Android 8–13: that needs the `dataSync` foreground service type, which Google Play asks to
+  justify, and a second way of doing the same. A plain coroutine dies with the process. Tried on the emulators (Android
+  17 and 11): a 400 MB file with a Cyrillic name, a connection broken by the server (httplib's write timeout of 5 s,
+  when the starved emulator read too slowly) and a job stopped by the system both resumed, the checksum matched; cancel
+  deletes the pending file. Not tried: a phone, Android 8–9, Wi-Fi without internet (the transfer job needs a network,
+  which the system may take to be one with internet: stage 12).
 
 ### Uploads
 
@@ -350,7 +416,7 @@ uploaded by hand: the API cannot create the app.
 Built: the project, the list of players with their settings, discovery over mDNS, logins kept with the players and
 checked before the web view opens, the web view with back navigation.
 
-The stages, in this order; the first eight are built too. Each stage is one finished change: it is reviewed and tried on
+The stages, in this order; the first nine are built too. Each stage is one finished change: it is reviewed and tried on
 a device before the next one begins, and builds only on the stages before it.
 
 1. **HTTP base** (built). OkHttp with a Digest session per player; the check made before connecting moves onto it, so
@@ -373,7 +439,7 @@ a device before the next one begins, and builds only on the stages before it.
    player's volume while it plays.
 7. **Ordinary calls** (built): the receiver, the actions, the record of what was changed; they work with the app closed.
 8. **Calls in messengers** (built), while the service runs.
-9. **Downloads,** asked of the app over the bridge.
+9. **Downloads** (built), asked of the app over the bridge.
 10. **Uploads of files,** picked and sent by the app.
 11. **Uploads of folders** and the share target.
 12. **Polish,** each a change of its own: binding to Wi-Fi without internet, predictive back, Russian and English

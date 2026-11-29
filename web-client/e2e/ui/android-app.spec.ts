@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test';
+import fs from 'node:fs';
 import os from 'node:os';
 import { expect, test } from './fixtures';
 import { PlaylistScreen } from './pages/playlist-screen';
@@ -9,7 +10,9 @@ import { t } from './strings';
 // `window.aimpRemoteControlApp` (docs/android-bridge.md). Here a stand-in takes the
 // app's place: it answers the client's greeting with what the app can do and keeps
 // what it is told. A request for the API it makes as the app does, by itself, and
-// marks as its own. Of events and of the connection it says what a test has it say.
+// marks as its own. A download it looks at as the app does and answers that it saves
+// the file, or that the user did not let it where the test sets `appDenies`. Of
+// events and of the connection it says what a test has it say.
 async function standInForApp(page: Page, features: string[]) {
     await page.addInitScript(features => {
         const told: string[] = [];
@@ -37,6 +40,20 @@ async function standInForApp(page: Page, features: string[]) {
             return { ...answered, base64: btoa(binary) };
         }
 
+        // The player is asked as the app asks it, and its answer left once it begins well.
+        async function download(message: { id: number; path: string }) {
+            if ((window as unknown as { appDenies?: boolean }).appDenies)
+                return { type: 'download', id: message.id, error: 'denied' };
+            const controller = new AbortController();
+            const response = await fetch(message.path, { headers: { 'X-By-App': '1' }, signal: controller.signal });
+            if (response.ok) {
+                controller.abort();
+                return { type: 'download', id: message.id, status: 200 };
+            }
+            const answered = { status: response.status, contentType: response.headers.get('Content-Type') };
+            return { type: 'download', id: message.id, ...answered, body: await response.text() };
+        }
+
         Object.assign(window, { toldToApp: told, appTells: tell });
         window.aimpRemoteControlApp = {
             onmessage: null,
@@ -46,6 +63,10 @@ async function standInForApp(page: Page, features: string[]) {
                 if (message.type === 'hello') answer({ type: 'hello', features });
                 if (message.type === 'request')
                     ask(message).then(answer, () => answer({ type: 'response', id: message.id, error: 'network' }));
+                if (message.type === 'download')
+                    download(message).then(answer, () =>
+                        answer({ type: 'download', id: message.id, error: 'network' }),
+                    );
             },
         };
     }, features);
@@ -132,7 +153,7 @@ test.describe('in the Android app', () => {
         await screen.play('Through');
         await expect.poll(async () => (await api.player()).track?.title).toBe('Through');
 
-        // The page has no login to save a file with, and the app saves none yet.
+        // The page has no login to save a file with, and this app saves none.
         await screen
             .row('Next')
             .getByRole('button', { name: t('playlist.itemActions') })
@@ -149,6 +170,37 @@ test.describe('in the Android app', () => {
         expect(await image.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(300);
 
         expect(await toldToApp(page)).toContain('{"type":"events","listen":true}');
+        expect(own).toEqual([]);
+    });
+
+    test('save a track through the app', async ({ api, app, page, playlists }) => {
+        const own = ownRequests(page);
+        const playlist = await playlists.create({ tracks: [{ title: 'Saved' }, { title: 'Missing' }] });
+        await standInForApp(page, ['api', 'download']);
+        const screen = new PlaylistScreen(app, playlist.name);
+        await screen.open();
+
+        await screen.rowAction('Saved', t('playlist.download'));
+        const download = async () =>
+            (await toldToApp(page)).map(text => JSON.parse(text)).filter(message => message.type === 'download');
+        await expect.poll(async () => (await download()).length).toBe(1);
+        const [asked] = await download();
+        const file = (track: number) =>
+            `/playlists/${encodeURIComponent(playlist.id)}/items/file?uri=${encodeURIComponent(playlist.files[track])}`;
+        expect(asked.path).toBe(`/api/v1${file(0)}`);
+        // The app shows the progress of a file it saves: the page tells of nothing.
+        await expect(app.dialog).toBeHidden();
+
+        // The player's refusal, in its words.
+        fs.rmSync(playlist.files[1]);
+        const reason = (await api.get(file(1))).error!.message;
+        await screen.rowAction('Missing', t('playlist.download'));
+        await expect(app.dialog).toContainText(reason);
+        await app.dialogButton(t('actions.ok')).click();
+
+        await page.evaluate(() => Object.assign(window, { appDenies: true }));
+        await screen.rowAction('Saved', t('playlist.download'));
+        await expect(app.dialog.getByText(t('errors.appSave.denied'))).toBeVisible();
         expect(own).toEqual([]);
     });
 

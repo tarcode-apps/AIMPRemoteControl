@@ -4,7 +4,7 @@ import { useSyncExternalStore } from 'react';
 // the contract. The app gives the page `window.aimpRemoteControlApp` before any
 // script of the page runs. The client greets it, and the answer names what the app
 // can be asked for: an app older than the client names less, and is asked for no more.
-export type AppFeature = 'disconnect' | 'api';
+export type AppFeature = 'disconnect' | 'api' | 'download';
 
 // A message of either side: a JSON object with a `type`.
 export type AppMessage = { type: string; [field: string]: unknown };

@@ -7,4 +7,5 @@
     <include domain="file" path="datastore/players.json" />
     <include domain="root" path="app_webview" />
     <include domain="sharedpref" path="." />
+    <exclude domain="sharedpref" path="downloads.xml" />
 </full-backup-content>

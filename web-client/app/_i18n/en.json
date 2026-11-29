@@ -20,6 +20,10 @@
       "503": "The player is unreachable right now",
       "504": "The player is unreachable right now",
       "507": "The player has no room for the file"
+    },
+    "appSave": {
+      "denied": "The app has no access to the device's storage",
+      "failed": "The app could not save the file"
     }
   },
   "connection": {

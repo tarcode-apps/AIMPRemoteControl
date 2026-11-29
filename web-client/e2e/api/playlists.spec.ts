@@ -411,6 +411,33 @@ test.describe('items', () => {
         const rest = await download(playlist.files[0], { Range: 'bytes=100-' });
         expect(rest.status()).toBe(206);
         expect((await rest.body()).equals(fs.readFileSync(playlist.files[0]).subarray(100))).toBe(true);
+        // It names the version it has, and gets the whole file of another: one written over with as many bytes
+        // and its time of writing set back is another.
+        const track = playlist.files[0];
+        const writtenAt = new Date(Math.floor(fs.statSync(track).mtimeMs / 1000) * 1000);
+        fs.utimesSync(track, writtenAt, writtenAt);
+        const version = (await download(track)).headers()['etag'];
+        expect(version).toMatch(/^"[0-9a-f]+-[0-9a-f]+-[0-9a-f]+"$/);
+        const same = await download(track, { Range: 'bytes=100-', 'If-Range': version });
+        expect(same.status()).toBe(206);
+        expect(same.headers()['etag']).toBe(version);
+        const bytes = fs.readFileSync(track);
+        bytes[bytes.length - 1] ^= 1;
+        fs.writeFileSync(track, bytes);
+        fs.utimesSync(track, writtenAt, writtenAt);
+        const changed = await download(track, { Range: 'bytes=100-', 'If-Range': version });
+        expect(changed.status()).toBe(200);
+        expect(changed.headers()['etag']).not.toBe(version);
+        expect((await changed.body()).equals(bytes)).toBe(true);
+        expect((await download(track, { Range: 'bytes=100-', 'If-Range': '"0-0-0"' })).status()).toBe(200);
+        // A range past the end is refused under any tag, and the refusal names the file as it is. The app asks for
+        // the rest of a file it has all of, and tells by the tag whether the file is still the one it has.
+        const current = changed.headers()['etag'];
+        for (const named of [version, current]) {
+            const past = await download(track, { Range: `bytes=${bytes.length}-`, 'If-Range': named });
+            expect(past.status()).toBe(416);
+            expect(past.headers()['etag']).toBe(current);
+        }
 
         const listed = (await api.items(playlist.id)).items;
         const part = listed.find(item => item.inContainer)!;

@@ -1,4 +1,6 @@
 import { connectionState, setConnectionHandlers, updateConnection } from './connection';
+import { NetworkError } from './errors';
+import { responseError } from './request';
 import type { EventListener, Transport } from './transport';
 
 // The server pings after 30 s without events; a stream silent for longer than
@@ -164,4 +166,27 @@ export const browserTransport: Transport = {
     },
 
     listen,
+
+    // The browser's download manager saves the file, keeping nothing in memory, but
+    // does not tell why a download failed: the answer is looked at first, and dropped
+    // once it starts well.
+    async save(path) {
+        const controller = new AbortController();
+        let response: Response;
+        try {
+            response = await fetch(path, { signal: controller.signal, cache: 'no-store' });
+        } catch (cause) {
+            throw new NetworkError(cause);
+        }
+        if (!response.ok) {
+            throw responseError(response.status, response.headers.get('Content-Type'), await response.text());
+        }
+        controller.abort();
+        const link = document.createElement('a');
+        link.href = path;
+        link.download = '';
+        document.body.append(link);
+        link.click();
+        link.remove();
+    },
 };

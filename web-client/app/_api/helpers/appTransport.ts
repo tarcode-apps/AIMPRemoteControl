@@ -1,5 +1,7 @@
 import { onAppMessage, sendToApp } from '@/app/_utils/androidApp';
 import { connectionState, setConnectionHandlers, updateConnection } from './connection';
+import { AppSaveError, NetworkError } from './errors';
+import { responseError } from './request';
 import type { HttpMethod, Transport } from './transport';
 
 // What the app answers a request with: the player's answer, its body as text or,
@@ -54,6 +56,35 @@ function ask(
             if (response.error !== undefined) reject(new Error(`No answer through the app: ${response.error}`));
             else resolve(response);
         });
+    });
+}
+
+// What the app answers a download with: the player's answer where it refused, the
+// status 200 where the app saves the file, or why it does neither.
+type DownloadMessage = { id: number; status?: number; contentType?: string | null; body?: string; error?: string };
+
+const downloads = new Map<number, (download: DownloadMessage) => void>();
+
+onAppMessage('download', message => {
+    const download = message as unknown as DownloadMessage;
+    const settle = downloads.get(download.id);
+    downloads.delete(download.id);
+    settle?.(download);
+});
+
+// The app saves the file of `path` itself, under the player's login, and shows its
+// progress; this tells once it has begun, or why it has not.
+export function saveThroughApp(path: string): Promise<void> {
+    return new Promise((resolve, reject) => {
+        const id = ++lastId;
+        downloads.set(id, ({ status, contentType, body, error }) => {
+            if (error === 'network') reject(new NetworkError(error));
+            else if (error === 'denied' || error === 'failed') reject(new AppSaveError(error));
+            else if (error !== undefined) reject(new Error(`No download through the app: ${error}`));
+            else if (status !== 200) reject(responseError(status ?? 0, contentType ?? null, body ?? ''));
+            else resolve();
+        });
+        sendToApp({ type: 'download', id, path });
     });
 }
 

@@ -12,6 +12,12 @@
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
     <!-- The notification of a player a call changed, with the button that undoes it; asked for with the calls. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- The downloads, a transfer the user started that the system lets run as long as it takes (Android 14+). -->
+    <uses-permission android:name="android.permission.RUN_USER_INITIATED_JOBS" />
+    <!-- The downloads folder before Android 10, asked for with the first download. -->
+    <uses-permission
+        android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+        android:maxSdkVersion="28" />
 
     <!-- The player's server speaks plain HTTP. -->
     <application
@@ -63,6 +69,16 @@
         <!-- The buttons of those notifications. -->
         <receiver
             android:name=".calls.CallActionReceiver"
+            android:exported="false" />
+
+        <!-- The downloads: the system runs their jobs, and their notifications' buttons cancel or continue them. -->
+        <service
+            android:name=".transfers.DownloadJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
+        <receiver
+            android:name=".transfers.DownloadActionReceiver"
             android:exported="false" />
     </application>
 

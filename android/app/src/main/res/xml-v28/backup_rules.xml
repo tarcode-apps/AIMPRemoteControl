@@ -9,4 +9,5 @@
     <include domain="file" path="datastore/passwords.json" requireFlags="deviceToDeviceTransfer" />
     <include domain="root" path="app_webview" />
     <include domain="sharedpref" path="." />
+    <exclude domain="sharedpref" path="downloads.xml" />
 </full-backup-content>

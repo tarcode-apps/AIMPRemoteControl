@@ -43,7 +43,18 @@ class BridgeSessionTest {
     private val faults = LinkedBlockingQueue<String>()
     private var greetings = 0
     private var disconnects = 0
-    private val session = BridgeSession(scope, connection, { greetings++ }, { disconnects++ }, faults::add)
+    private val saved = LinkedBlockingQueue<Saving>()
+
+    @Volatile
+    private var saving = Saved.Started
+    private val session = BridgeSession(
+        scope,
+        connection,
+        { greetings++ },
+        { disconnects++ },
+        { saved.add(it); saving },
+        faults::add
+    )
 
     @After
     fun close() {
@@ -107,7 +118,7 @@ class BridgeSessionTest {
     fun greetsWithWhatTheAppCanDo() {
         tell("""{"type":"hello"}""")
 
-        assertEquals("""{"type":"hello","features":["disconnect","api"]}""", told.poll())
+        assertEquals("""{"type":"hello","features":["disconnect","api","download"]}""", told.poll())
         assertEquals(1, greetings)
     }
 
@@ -299,6 +310,82 @@ class BridgeSessionTest {
         connect(PlayerHttp(server.hostName, server.port, "", "", patient))
 
         assertEquals(200, answer()!!.getValue("status").jsonPrimitive.int)
+    }
+
+    @Test
+    fun savesTheFileThePlayerOffers() {
+        player()
+
+        tell("""{"type":"download","id":3,"path":"/api/v1/playlists/1/items/file?uri=a"}""")
+
+        val answer = answer()!!
+        assertEquals("download", answer.text("type"))
+        assertEquals(3, answer.getValue("id").jsonPrimitive.int)
+        assertEquals(200, answer.getValue("status").jsonPrimitive.int)
+        val path = "/api/v1/playlists/1/items/file?uri=a"
+        assertEquals(Saving(path, "А.flac", "audio/flac", PlayerStub.FileLength.toLong(), "\"1-2-3\""), saved.poll())
+    }
+
+    @Test
+    fun passesOnThePlayersRefusalOfADownload() {
+        player(PlayerStub())
+
+        tell("""{"type":"download","id":1,"path":"/api/v1/none"}""")
+
+        val answer = answer()!!
+        assertEquals("download", answer.text("type"))
+        assertEquals(404, answer.getValue("status").jsonPrimitive.int)
+        assertEquals("""{"error":{"code":"notFound"}}""", answer.text("body"))
+        assertTrue(saved.isEmpty())
+    }
+
+    @Test
+    fun savesNothingButAFileOfTheApi() {
+        player()
+
+        // Not a file to save, not the API, no path, a path longer than one may be.
+        val long = """"path":"/api/v1/playlists/1/items/file?uri=${"a".repeat(MaxDownloadPath)}""""
+        for (path in listOf(""""path":"/api/v1/player"""", """"path":"/RPC_JSON"""", """"path":1""", long)) {
+            tell("""{"type":"download","id":1,$path}""")
+            assertEquals(path, "refused", answer()!!.text("error"))
+        }
+        assertTrue(saved.isEmpty())
+    }
+
+    @Test
+    fun tellsWhatKeptTheAppFromSaving() {
+        player()
+
+        saving = Saved.Denied
+        tell("""{"type":"download","id":1,"path":"/api/v1/playlists/1/items/file"}""")
+        assertEquals("denied", answer()!!.text("error"))
+
+        saving = Saved.Failed
+        tell("""{"type":"download","id":2,"path":"/api/v1/playlists/1/items/file"}""")
+        assertEquals("failed", answer()!!.text("error"))
+    }
+
+    @Test
+    fun takesNoMoreDownloadsThanItCanKeep() {
+        player()
+
+        repeat(MaxDownloadsAsked) { tell("""{"type":"download","id":$it,"path":"/api/v1/slow"}""") }
+        tell("""{"type":"download","id":$MaxDownloadsAsked,"path":"/api/v1/playlists/1/items/file"}""")
+
+        val answer = answer()!!
+        assertEquals(MaxDownloadsAsked, answer.getValue("id").jsonPrimitive.int)
+        assertEquals("failed", answer.text("error"))
+        assertTrue(saved.isEmpty())
+    }
+
+    @Test
+    fun tellsOfAPlayerThatDoesNotAnswerADownload() {
+        player()
+        server.close()
+
+        tell("""{"type":"download","id":1,"path":"/api/v1/playlists/1/items/file"}""")
+
+        assertEquals("network", answer()!!.text("error"))
     }
 
     @Test

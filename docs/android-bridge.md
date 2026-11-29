@@ -31,7 +31,7 @@ The client begins. Once for each page, as the page loads and whatever is on the 
 The app answers with what it can be asked for:
 
 ```json
-{ "type": "hello", "features": ["disconnect", "api"] }
+{ "type": "hello", "features": ["disconnect", "api", "download"] }
 ```
 
 - The client asks the app only for what `features` names, and shows nothing that needs a feature the app did not name. A
@@ -57,6 +57,8 @@ The app answers with what it can be asked for:
 | app    | `event`      | `api`        | `name`, `data`                            | An event of the stream                                    |
 | app    | `connection` | `api`        | `online`, `checking`, `closed`, `retryAt` | Whether the player is there                               |
 | client | `retry`      | `api`        |                                           | The user asks for the player now                          |
+| client | `download`   | `download`   | `id`, `path`                              | The app saves a file of the player to the device          |
+| app    | `download`   | `download`   | `id`, and the player's refusal or `error` | Tells whether the app began to save it                    |
 
 ### `disconnect`
 
@@ -71,8 +73,8 @@ Where the app names `api`, the page reaches the player's API ([web-api.md](web-a
 itself. The app holds the player's login and makes the requests under it; the web view has no login, and answers no
 request for one. The pages themselves the web view loads from the player as before: they are public.
 
-In the client the choice is made in one place, `app/_api/helpers/transport.ts`: `fetch` and `EventSource` in a browser,
-the bridge in the app. Whatever reaches the API goes through it.
+In the client the choice is made in one place, `app/_api/helpers/transport.ts`: `fetch`, `EventSource` and the browser's
+own downloads in a browser, the bridge in the app. Whatever reaches the API goes through it, saving a file too.
 
 **A request.** `id` is a whole number the client chooses, new for each request. `method` is `GET`, `POST`, `PUT`,
 `PATCH` or `DELETE`. `path` begins at the root and has its query with it: `/api/v1/player`. `body`, where there is one,
@@ -109,8 +111,35 @@ change to either is a change to both. In one thing the app is stricter: it takes
 open and the player has told its state, which the app asks for as the stream opens; `open` is told as before. A request
 that found no player, the app has seen itself; `retry` is the button of the client's banner.
 
-**What the app does not do yet.** The page saves no file and sends none: both need the login. The client hides the
-download of a track and the upload of files where the app names `api`, until the app names a feature for each.
+**What the app does not do yet.** The page sends no file: that needs the login. The client hides the upload of files
+where the app names `api`, until the app names a feature for it.
+
+### `download`
+
+The page has no login to save a file with, so the app saves it, under the player's login, among the device's downloads,
+and shows its progress in a notification of its own; the client offers the download of a track only where the app names
+`download`. `id` is a whole number the client chooses, as for a request, and `path` is the file's address in the API:
+
+```json
+{ "type": "download", "id": 9, "path": "/api/v1/playlists/%7B...%7D/items/file?uri=C%3A%5CMusic%5COne.flac" }
+```
+
+The app asks the player for it, as the browser would, and answers once it has seen the player's answer begin:
+
+- `{"type":"download","id":9,"status":200}`: the app saves the file; the page tells of nothing more.
+- The player's refusal, as the answer to a `request` gives it (`status`, `contentType`, `body`, `url`), for the client
+  to show as it shows one in a browser.
+- `error`: `network` and `refused` as for a request, `refused` also for an answer that is no file to save (no
+  `Content-Disposition: attachment`) and for a `path` longer than 8192 characters; `denied` where the user did not let
+  the app write to the device's storage (Android 8 and 9); `failed` where the app could not begin to save it, among them
+  too many downloads at once.
+
+The name of the file is the player's, from its `Content-Disposition`, kept to a name a file of the device may have. The
+file is the player's answer to `path`, which the app asks for again from where it stopped when the connection breaks or
+the system stops it, under the `ETag` of the file it has a part of (`If-Range`): a file the player has changed meanwhile
+is saved anew from its start. With all of it the app asks once more, so that a file changed while it was sent is saved
+anew too; one that keeps changing is given up. The page cannot follow it, cancel it or learn how it went: that is the
+notification's.
 
 ## What the app takes from the page
 
@@ -126,7 +155,12 @@ write it. The app takes it for that:
   is under `/api/` of the player's own address. Any version of the API passes, so that a client of a newer player needs
   no newer app. The stream of events, `/api/v1/events`, is the app's to open.
 - The page costs the app a bounded amount: at most 64 requests wait for their answers, 16 of them with the player at a
-  time, and an answer longer than 16 MB is not passed on.
+  time, and an answer longer than 16 MB is not passed on. At most 16 downloads wait for the app's answer, and at most 16
+  wait or run after it. The app saves only what the player sends as a file to save (`Content-Disposition: attachment`),
+  and only among the device's downloads: under the player's name for it made a plain name of a file, no longer than a
+  file system takes, and never in place of a file that is there. Of the player's answer it keeps that name, the type,
+  the length and the `ETag` (a strong one of plain characters, or none), and of the page the `path`, each of a bounded
+  length.
 - Nothing the app keeps goes to the page: not the login, not the other players. A page that asks the API through the app
   can do with the player what the user can, and no more.
 - The web view shows the player's pages only. A link to another address opens in the browser, and only when the user
@@ -146,4 +180,4 @@ write it. The app takes it for that:
 
 ## To come
 
-Downloads and uploads, each with a feature and its messages added here: the plan says in which stage.
+Uploads, with a feature and its messages added here: the plan says in which stage.

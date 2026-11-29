@@ -77,6 +77,14 @@ class PlayerStub(
         "/api/v1/playlists/1/items/2/cover" ->
             MockResponse.Builder().code(302).addHeader("Location", "/api/v1/covers/abc?size=64").build()
 
+        // A file to save, as the player sends a track's.
+        "/api/v1/playlists/1/items/file" -> MockResponse.Builder().code(200)
+            .addHeader("Content-Type", "audio/flac; charset=binary")
+            .addHeader("ETag", "\"1-2-3\"")
+            .addHeader("Content-Disposition", "attachment; filename=\"_.flac\"; filename*=UTF-8''%D0%90.flac")
+            .body(Buffer().write(ByteArray(FileLength)))
+            .build()
+
         // An image, which the player names by its bytes and lets be kept.
         "/api/v1/covers/abc" -> MockResponse.Builder().code(200)
             .addHeader("Content-Type", "image/png")
@@ -95,6 +103,9 @@ class PlayerStub(
     companion object {
         /** How long `/api/v1/slow` takes to answer. */
         const val Slow = 3000L
+
+        /** How long the file of `/api/v1/playlists/1/items/file` is. */
+        const val FileLength = 1000
 
         /** What `/api/v1/covers/abc` gives: bytes that are no text. */
         val Image = byteArrayOf(-119, 80, 78, 71, 0, -1, 10)

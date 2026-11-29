@@ -361,6 +361,15 @@ and the UTF-8 name of RFC 6266 as for the [covers](#get-apiv1playlistsiditemsind
 file, such as one track of a CUE sheet, sends the audio file the parts are cut from, the whole album. A `Range` request
 gets `206` with the part asked for, so a browser can resume a broken download.
 
+`ETag` names the version of the file: a strong tag of its size, the time of its last write and that of the last change
+of its record, which a program that writes the file and sets its time of writing back changes all the same; the file is
+not read for it, so a change that keeps all three goes unseen. A `Range` request with `If-Range` and another tag gets
+`200` with the whole file, but `416` where the range begins past the end of the file as it is now, with the `ETag` of
+that file: a resumed download starts over then. The tag is of the file as the answer begins; one written to while it is
+sent comes as it is read, under the tag it had. A client that minds asks for the rest once it has the whole file: `416`
+with the tag it has says the file is still that one. No `Last-Modified`: a date of whole seconds, compared as "not
+newer", takes a file put back from an older copy for the same one.
+
 Errors: `403 downloadDisabled`, `400 invalidQuery`, `404 playlistNotFound`, `404 itemNotFound`, `404 fileNotFound` (a
 stream, or a file that is no longer on disk).
 

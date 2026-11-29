@@ -115,6 +115,12 @@ test.describe('frozen protocol: tracks', () => {
         ).toString('utf8');
         expect(disposition).toBe(`attachment; filename="${name}"`);
         expect((await response.body()).equals(fs.readFileSync(path.join(media.dir, name)))).toBe(true);
+        // It names no version of the file, so the rest asked for under one is not sent: the whole file is.
+        const route = `/downloadTrack/playlist_id/${legacyId}/track_id/${trackId}`;
+        expect(response.headers()['etag']).toBeUndefined();
+        expect((await api.context.get(route, { headers: { Range: 'bytes=10-' } })).status()).toBe(206);
+        const named = await api.context.get(route, { headers: { Range: 'bytes=10-', 'If-Range': '"1-2-3"' } });
+        expect(named.status()).toBe(200);
         expect((await api.context.get(`/downloadTrack/playlist_id/${legacyId}/track_id/77`)).status()).toBe(404);
     });
 

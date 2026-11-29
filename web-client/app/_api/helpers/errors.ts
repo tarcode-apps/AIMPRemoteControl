@@ -20,6 +20,15 @@ export class HttpError extends Error {
     }
 }
 
+// The Android app did not save a file: the user did not let it write to the
+// device's storage, or it could not.
+export class AppSaveError extends Error {
+    constructor(readonly reason: 'denied' | 'failed') {
+        super(`The app did not save the file: ${reason}`);
+        this.name = 'AppSaveError';
+    }
+}
+
 export class NetworkError extends Error {
     constructor(cause: unknown) {
         super('Network error', { cause });
@@ -49,5 +58,6 @@ export function errorMessage(error: unknown, t: TFunction): string {
             ? t(`errors.status.${error.status}`)
             : t('errors.http', { status: error.status });
     if (error instanceof NetworkError) return t('errors.network');
+    if (error instanceof AppSaveError) return t(`errors.appSave.${error.reason}`);
     return error instanceof Error ? error.message : String(error);
 }

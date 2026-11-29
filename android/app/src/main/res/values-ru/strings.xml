@@ -77,6 +77,20 @@
     <string name="call_restore">Восстановить</string>
     <string name="call_resume">Продолжить</string>
 
+    <string name="downloads_channel">Загрузки</string>
+    <string name="downloads_channel_description">Файлы, скачанные с плееров</string>
+    <string name="download_running">Скачивание</string>
+    <string name="download_done">Скачано</string>
+    <string name="download_failed">Не удалось скачать</string>
+    <string name="download_no_player">Плеера больше нет в приложении</string>
+    <string name="download_no_answer">Плеер не отвечает</string>
+    <string name="download_file_gone">Файл удалён</string>
+    <string name="download_not_written">Не удалось записать файл: возможно, на устройстве нет места</string>
+    <string name="download_refused">Плеер отказал: HTTP %1$d</string>
+    <string name="download_changing">Файл на компьютере постоянно меняется</string>
+    <string name="download_waiting">Нет связи с плеером: загрузка продолжится, когда он ответит</string>
+    <string name="download_resume">Продолжить</string>
+
     <string name="icon_desktop">Компьютер</string>
     <string name="icon_laptop">Ноутбук</string>
     <string name="icon_living_room">Гостиная</string>

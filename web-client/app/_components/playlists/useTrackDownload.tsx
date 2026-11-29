@@ -1,10 +1,9 @@
 'use client';
 
-import { errorMessage, NetworkError } from '@/app/_api/helpers/errors';
-import { responseError } from '@/app/_api/helpers/request';
+import { errorMessage } from '@/app/_api/helpers/errors';
+import { useTransport } from '@/app/_api/helpers/transport';
 import { itemFileUrl } from '@/app/_api/playlists';
 import { useSettings } from '@/app/_api/settings';
-import { useAppFeature } from '@/app/_utils/androidApp';
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { TextButton } from '../buttons';
@@ -21,33 +20,6 @@ export type DownloadableTrack = {
     inContainer: boolean;
 };
 
-// The browser's download manager does not tell why a download failed, so the
-// response is looked at first and dropped once it starts well.
-async function checkDownload(url: string) {
-    const controller = new AbortController();
-    let response: Response;
-    try {
-        response = await fetch(url, { signal: controller.signal, cache: 'no-store' });
-    } catch (cause) {
-        throw new NetworkError(cause);
-    }
-    if (response.ok) {
-        controller.abort();
-        return;
-    }
-    throw responseError(response.status, response.headers.get('Content-Type'), await response.text());
-}
-
-// Saved by the browser itself, which shows the progress and keeps nothing in memory.
-function save(url: string) {
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = '';
-    document.body.append(link);
-    link.click();
-    link.remove();
-}
-
 export type TrackDownload = {
     // "Download" where the settings allow it, nothing otherwise.
     trackItems(track: DownloadableTrack): MenuItem[];
@@ -57,33 +29,20 @@ export type TrackDownload = {
 
 export function useTrackDownload(): TrackDownload {
     const { t } = useTranslation();
-    // The browser saves the file by itself, with its own login. In the Android app
-    // the page has none: the API is reached through the app, which saves no files yet.
-    const saves = !useAppFeature('api');
-    const allowed = useSettings().data?.permissions.downloadTracks === true && saves;
+    const save = useTransport()?.save;
+    const allowed = useSettings().data?.permissions.downloadTracks === true;
     const [error, setError] = useState<unknown>(null);
     const close = () => setError(null);
 
-    const download = async (track: DownloadableTrack) => {
-        const url = itemFileUrl(track.playlistId, track.fileUri);
-        try {
-            await checkDownload(url);
-        } catch (failure) {
-            setError(failure);
-            return;
-        }
-        save(url);
-    };
-
     return {
         trackItems: track =>
-            allowed
+            allowed && save
                 ? [
                       {
                           label: t(track.inContainer ? 'playlist.downloadAlbum' : 'playlist.download'),
                           icon: 'download',
                           disabled: track.isUrl,
-                          onSelect: () => void download(track),
+                          onSelect: () => void save(itemFileUrl(track.playlistId, track.fileUri)).catch(setError),
                       },
                   ]
                 : [],

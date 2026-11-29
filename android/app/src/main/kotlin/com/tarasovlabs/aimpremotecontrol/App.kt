@@ -7,9 +7,21 @@ import com.tarasovlabs.aimpremotecontrol.calls.Calls
 import com.tarasovlabs.aimpremotecontrol.network.httpCacheDirectory
 import com.tarasovlabs.aimpremotecontrol.player.ConnectedPlayer
 import com.tarasovlabs.aimpremotecontrol.players.PlayersStore
+import com.tarasovlabs.aimpremotecontrol.transfers.Downloads
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+
+private const val ResumeDelayMs = 3000L
 
 /** Opens the app as the launcher does: the task that is there comes forward as it is. */
 fun Context.launcherIntent(): PendingIntent? =
@@ -22,6 +34,14 @@ class App : Application() {
     val players by lazy { PlayersStore(this) }
 
     val calls by lazy { Calls(this, players) }
+
+    val downloads by lazy {
+        // The connection, between its tries, learns from a download that its player is back.
+        Downloads(this, players) { playerId ->
+            val connection = connected.connection.value
+            if (connected.id.value == playerId && connection?.status?.value?.online == false) connection.retry()
+        }
+    }
 
     val connected = ConnectedPlayer()
 
@@ -36,8 +56,22 @@ class App : Application() {
         closes.tryEmit(Unit)
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     override fun onCreate() {
         super.onCreate()
         httpCacheDirectory = cacheDir.resolve("http")
+        // The downloads that a restart of the device ended leave files behind.
+        downloads.discardLeftovers()
+        // The downloads that wait for the connected player go on as the app finds it again: after the screen has
+        // settled, for the system drops a job whose app is too busy to answer as it starts it.
+        MainScope().launch {
+            connected.connection.flatMapLatest { it?.status?.map { status -> status.online } ?: flowOf(false) }
+                .distinctUntilChanged()
+                .collectLatest { online ->
+                    if (!online) return@collectLatest
+                    delay(ResumeDelayMs)
+                    connected.id.value?.let { downloads.resumeWaiting(it) }
+                }
+        }
     }
 }

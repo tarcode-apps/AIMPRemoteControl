@@ -217,6 +217,13 @@ struct AIMPRemoteControlServer::Impl : IEndpointRouteBuilder
 				// Left unset for a file, httplib answers a range request with 206.
 				if (content->FilePath.empty() || content->Status != 200)
 					res.status = content->Status;
+				// If-Range (RFC 9110 13.1.5), which httplib answers for its mounted files alone: a 200 is sent whole.
+				// A file with no tag is of no version a client could name, so it is sent whole too.
+				// Under any 2xx httplib still answers 416 to a range past the end of the file.
+				else if (!req.ranges.empty() && req.has_header("If-Range") && req.get_header_value("If-Range") != content->ETag)
+					res.status = 200;
+				if (!content->ETag.empty())
+					res.set_header("ETag", content->ETag);
 				for (const auto &[name, value] : content->Headers)
 					res.set_header(name, value);
 				if (!content->FilePath.empty())

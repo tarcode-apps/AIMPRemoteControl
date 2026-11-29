@@ -18,6 +18,8 @@ struct HttpContent
 	std::string ContentType;
 	std::string Body;
 	std::string FilePath;
+	// The strong entity tag of FilePath, if any: a range asked for under another one is not sent, the whole file is.
+	std::string ETag;
 	std::map<std::string, std::string> Headers;
 	int Status = 200;
 };

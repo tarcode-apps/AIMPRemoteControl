@@ -22,7 +22,7 @@ internal fun attachmentName(disposition: String?): String? {
  * [name] as the name of a file in a folder of the device: no folders in it, nor characters a file system
  * refuses, and no longer than it takes; null where nothing is left of it.
  */
-private fun fileName(name: String): String? {
+internal fun fileName(name: String): String? {
     val safe = name.map { if (it < ' ' || it == '\u007f' || it in "/\\:*?\"<>|") '_' else it }.joinToString("")
         .trim { it == ' ' || it == '.' }
     if (safe.isEmpty()) return null

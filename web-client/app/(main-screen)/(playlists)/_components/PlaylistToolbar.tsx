@@ -1,12 +1,13 @@
 'use client';
 
 import { useFormats } from '@/app/_api/files';
+import { useTransport, type PickSource } from '@/app/_api/helpers/transport';
 import { useSetItemsEnabled } from '@/app/_api/items';
 import { usePlayer } from '@/app/_api/player';
 import { useRemoveNonExistent } from '@/app/_api/playlists';
 import { useEnqueue } from '@/app/_api/queue';
 import { useSettings } from '@/app/_api/settings';
-import type { FileType } from '@/app/_api/types';
+import type { FileType, UploadFile } from '@/app/_api/types';
 import { ToolbarButton } from '@/app/_components/buttons';
 import { Icon } from '@/app/_components/icons';
 import { ListToolbar } from '@/app/_components/lists';
@@ -19,8 +20,7 @@ import { useNavigation } from '@/app/_state/Navigation';
 import { usePlaylistSelection } from '@/app/_state/PlaylistSelection';
 import { useFavoriteActions } from '@/app/_state/useFavoriteActions';
 import { media } from '@/app/_styles/media';
-import { useAppFeature } from '@/app/_utils/androidApp';
-import { pickedFiles } from '@/app/_utils/droppedFiles';
+import { canPickFolders, pickedFiles, pickedFolder } from '@/app/_utils/droppedFiles';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { usePlaylistMode } from './PlaylistMode';
@@ -48,6 +48,7 @@ export function PlaylistToolbar() {
     const permissions = useSettings().data?.permissions;
     const { data: formats } = useFormats();
     const fileInput = useRef<HTMLInputElement>(null);
+    const folderInput = useRef<HTMLInputElement>(null);
     const [sortDialog, setSortDialog] = useState(false);
     const [urlDialog, setUrlDialog] = useState(false);
     const selection = mode.itemsSelection;
@@ -115,12 +116,26 @@ export function PlaylistToolbar() {
         : [];
 
     // What the player's settings allow; a URL needs no permission.
-    const pickFiles = () => fileInput.current?.click();
     const canBrowse = selected !== undefined && permissions?.browseFiles === true;
-    // The browser sends the files by itself, with its own login. In the Android app
-    // the page has none: the API is reached through the app, which sends no files yet.
-    const sends = !useAppFeature('api');
-    const canUpload = permissions?.uploadTracks === true && sends;
+    // The page sends the files picked in it where the transport can send them;
+    // otherwise the transport may have the user pick them, and send them itself.
+    const transport = useTransport();
+    const pageSends = transport?.sendFiles !== undefined;
+    const picker = transport?.picker;
+    const canUpload = permissions?.uploadTracks === true && (pageSends || picker !== undefined);
+    const canUploadFolder = canUpload && (pageSends ? canPickFolders() : picker?.folders === true);
+    const pick = (input: HTMLInputElement | null, source: PickSource) => {
+        if (pageSends) input?.click();
+        else if (selected) fileUpload.pick({ playlistId: selected.id, placement: { kind: 'end' } }, source);
+    };
+    // Picked in the page's own dialog.
+    const sendPicked = (input: HTMLInputElement, files: UploadFile[]) => {
+        const refused = fileUpload.filesRefusal(files);
+        if (refused) toast.show(refused);
+        else if (selected) fileUpload.start({ playlistId: selected.id, placement: { kind: 'end' } }, files);
+        // The same files may be picked again.
+        input.value = '';
+    };
     const browseEntries: MenuEntry[] =
         canBrowse && selected
             ? [
@@ -136,9 +151,20 @@ export function PlaylistToolbar() {
                   },
               ]
             : [];
-    const uploadEntries: MenuEntry[] = canUpload
-        ? [{ label: t('playlist.upload'), icon: 'upload', onSelect: pickFiles }]
-        : [];
+    const uploadEntries: MenuEntry[] = [
+        ...(canUpload
+            ? [{ label: t('playlist.upload'), icon: 'upload_file', onSelect: () => pick(fileInput.current, 'files') }]
+            : []),
+        ...(canUploadFolder
+            ? [
+                  {
+                      label: t('playlist.uploadFolder'),
+                      icon: 'drive_folder_upload',
+                      onSelect: () => pick(folderInput.current, 'folder'),
+                  },
+              ]
+            : []),
+    ];
     const separator: MenuEntry[] = canBrowse || canUpload ? [menuSeparator] : [];
     const addEntries: MenuEntry[] = [
         ...browseEntries,
@@ -246,14 +272,15 @@ export function PlaylistToolbar() {
                 multiple
                 hidden
                 accept={formats?.audio.map(extension => `.${extension}`).join(',')}
-                onChange={event => {
-                    const files = pickedFiles(event.target.files!);
-                    const refused = fileUpload.filesRefusal(files);
-                    if (refused) toast.show(refused);
-                    else if (selected) fileUpload.start({ playlistId: selected.id, placement: { kind: 'end' } }, files);
-                    // The same files may be picked again.
-                    event.target.value = '';
-                }}
+                onChange={event => sendPicked(event.target, pickedFiles(event.target.files!))}
+            />
+            {/* The whole folder, as a drop of it: the player adds what it plays. */}
+            <input
+                ref={folderInput}
+                type="file"
+                hidden
+                {...{ webkitdirectory: '' }}
+                onChange={event => sendPicked(event.target, pickedFolder(event.target.files!))}
             />
         </>
     );

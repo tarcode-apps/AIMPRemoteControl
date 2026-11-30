@@ -7,7 +7,7 @@ import com.tarasovlabs.aimpremotecontrol.calls.Calls
 import com.tarasovlabs.aimpremotecontrol.network.httpCacheDirectory
 import com.tarasovlabs.aimpremotecontrol.player.ConnectedPlayer
 import com.tarasovlabs.aimpremotecontrol.players.PlayersStore
-import com.tarasovlabs.aimpremotecontrol.transfers.Downloads
+import com.tarasovlabs.aimpremotecontrol.transfers.Transfers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.delay
@@ -35,9 +35,9 @@ class App : Application() {
 
     val calls by lazy { Calls(this, players) }
 
-    val downloads by lazy {
-        // The connection, between its tries, learns from a download that its player is back.
-        Downloads(this, players) { playerId ->
+    val transfers by lazy {
+        // The connection, between its tries, learns from a transfer that its player is back.
+        Transfers(this, players) { playerId ->
             val connection = connected.connection.value
             if (connected.id.value == playerId && connection?.status?.value?.online == false) connection.retry()
         }
@@ -60,9 +60,9 @@ class App : Application() {
     override fun onCreate() {
         super.onCreate()
         httpCacheDirectory = cacheDir.resolve("http")
-        // The downloads that a restart of the device ended leave files behind.
-        downloads.discardLeftovers()
-        // The downloads that wait for the connected player go on as the app finds it again: after the screen has
+        // The transfers that a restart of the device ended leave files behind.
+        transfers.discardLeftovers()
+        // The transfers that wait for the connected player go on as the app finds it again: after the screen has
         // settled, for the system drops a job whose app is too busy to answer as it starts it.
         MainScope().launch {
             connected.connection.flatMapLatest { it?.status?.map { status -> status.online } ?: flowOf(false) }
@@ -70,7 +70,7 @@ class App : Application() {
                 .collectLatest { online ->
                     if (!online) return@collectLatest
                     delay(ResumeDelayMs)
-                    connected.id.value?.let { downloads.resumeWaiting(it) }
+                    connected.id.value?.let { transfers.resumeWaiting(it) }
                 }
         }
     }

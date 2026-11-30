@@ -12,7 +12,7 @@
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
     <!-- The notification of a player a call changed, with the button that undoes it; asked for with the calls. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <!-- The downloads, a transfer the user started that the system lets run as long as it takes (Android 14+). -->
+    <!-- The downloads and uploads, which the system lets run as long as they take (Android 14+). -->
     <uses-permission android:name="android.permission.RUN_USER_INITIATED_JOBS" />
     <!-- The downloads folder before Android 10, asked for with the first download. -->
     <uses-permission
@@ -31,16 +31,38 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.AimpRemoteControl">
-        <!-- The activity outlives rotation and the like: a recreated web view would load the client anew. -->
+        <!--
+            The activity outlives rotation and the like: a recreated web view would load the client anew. It is
+            the one of the app, in its own task, files shared from another app too.
+        -->
         <activity
             android:name=".MainActivity"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density|fontScale"
             android:exported="true"
+            android:launchMode="singleTask"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
 
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!--
+                Sounds and playlists shared from another app, sent to a playlist of the connected player, which
+                takes what it plays, as from a drop. Playlists of types of their own: CUE, M3U, XSPF, WPL, ASX.
+            -->
+            <intent-filter android:label="@string/share_target">
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+
+                <data android:mimeType="audio/*" />
+                <data android:mimeType="application/x-cue" />
+                <data android:mimeType="application/x-mpegurl" />
+                <data android:mimeType="application/vnd.apple.mpegurl" />
+                <data android:mimeType="application/xspf+xml" />
+                <data android:mimeType="application/vnd.ms-wpl" />
+                <data android:mimeType="video/x-ms-asf" />
             </intent-filter>
         </activity>
 
@@ -71,14 +93,14 @@
             android:name=".calls.CallActionReceiver"
             android:exported="false" />
 
-        <!-- The downloads: the system runs their jobs, and their notifications' buttons cancel or continue them. -->
+        <!-- The transfers: the system runs their jobs, and their notifications' buttons cancel or continue them. -->
         <service
-            android:name=".transfers.DownloadJob"
+            android:name=".transfers.TransferJob"
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
 
         <receiver
-            android:name=".transfers.DownloadActionReceiver"
+            android:name=".transfers.TransferActionReceiver"
             android:exported="false" />
     </application>
 

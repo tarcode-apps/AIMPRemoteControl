@@ -1,8 +1,8 @@
 import { onAppMessage, sendToApp } from '@/app/_utils/androidApp';
 import { connectionState, setConnectionHandlers, updateConnection } from './connection';
-import { AppSaveError, NetworkError } from './errors';
+import { AppSaveError, AppUploadError, NetworkError } from './errors';
 import { responseError } from './request';
-import type { HttpMethod, Transport } from './transport';
+import type { FilePicker, HttpMethod, PickedUpload, PickSource, SharedFiles, Transport } from './transport';
 
 // What the app answers a request with: the player's answer, its body as text or,
 // for a file, in base64; or why there is none.
@@ -88,6 +88,116 @@ export function saveThroughApp(path: string): Promise<void> {
     });
 }
 
+// What the app answers an upload with: how many files go, none where the user
+// picked none; or why it sends none.
+type UploadMessage = { id: number; files?: number; limit?: number; error?: string };
+
+const picks = new Map<number, (upload: UploadMessage) => void>();
+
+onAppMessage('upload', message => {
+    const upload = message as unknown as UploadMessage;
+    const settle = picks.get(upload.id);
+    picks.delete(upload.id);
+    settle?.(upload);
+});
+
+// The app has the user pick files, and sends them itself, under the player's login.
+function uploadThroughApp(
+    path: string,
+    playlistId: string | null,
+    formats: string[],
+    source: PickSource,
+): Promise<number> {
+    return new Promise((resolve, reject) => {
+        const id = ++lastId;
+        picks.set(id, ({ files = 0, limit, error }) => {
+            if (error === 'too many') reject(new AppUploadError('tooMany', files, limit));
+            else if (error === 'empty') reject(new AppUploadError('empty'));
+            else if (error === 'failed') reject(new AppUploadError('failed'));
+            else if (error !== undefined) reject(new Error(`No upload through the app: ${error}`));
+            else resolve(files);
+        });
+        sendToApp({ type: 'upload', id, path, playlistId, formats, source });
+    });
+}
+
+type UploadsMessage = {
+    uploads: (Omit<PickedUpload, 'error'> & {
+        error?: { status?: number; contentType?: string | null; body?: string; reason?: string | null };
+    })[];
+};
+
+let appUploads: PickedUpload[] = [];
+let sharedFiles: SharedFiles | null = null;
+const uploadListeners = new Set<() => void>();
+const tellUploads = () => {
+    for (const listener of uploadListeners) listener();
+};
+
+// The app tells of its uploads to the player as the page greets it, and again
+// whenever they change.
+onAppMessage('uploads', message => {
+    appUploads = (message as unknown as UploadsMessage).uploads.map(({ error, ...upload }) => {
+        if (!error) return upload;
+        const { status, contentType = null, body = '', reason } = error;
+        return {
+            ...upload,
+            // The app's reason is in the words of the device's language.
+            error:
+                status !== undefined
+                    ? responseError(status, contentType, body)
+                    : reason
+                      ? new Error(reason)
+                      : new AppUploadError('failed'),
+        };
+    });
+    tellUploads();
+});
+
+// The app tells of the files another app shared as the page greets it, and again
+// whenever they change.
+onAppMessage('shared', ({ files, name }) => {
+    sharedFiles = files ? { files: files as number, name: name as string } : null;
+    tellUploads();
+});
+
+// The app tells the page to show a playlist from the notification of an upload,
+// at once as the page greets it: before the screens listen, the first of them
+// hears of it.
+let shownPlaylist: string | null = null;
+let showListener: ((playlistId: string) => void) | null = null;
+onAppMessage('showPlaylist', ({ playlistId }) => {
+    if (showListener) showListener(playlistId as string);
+    else shownPlaylist = playlistId as string;
+});
+
+export const appPicker: FilePicker = {
+    pick: uploadThroughApp,
+    folders: false,
+    uploads: () => appUploads,
+    shared: () => sharedFiles,
+    subscribe(listener) {
+        uploadListeners.add(listener);
+        return () => uploadListeners.delete(listener);
+    },
+    cancel(id) {
+        sendToApp({ type: 'cancel', id });
+    },
+    dropShared() {
+        sendToApp({ type: 'dropShared' });
+    },
+    onShowPlaylist(listener) {
+        showListener = listener;
+        if (shownPlaylist !== null) {
+            listener(shownPlaylist);
+            shownPlaylist = null;
+        }
+        return () => {
+            if (showListener === listener) showListener = null;
+        };
+    },
+};
+
 function bytes(base64: string): Uint8Array<ArrayBuffer> {
     const binary = atob(base64);
     const result = new Uint8Array(binary.length);
@@ -138,4 +248,6 @@ export const appTransport: Transport = {
             for (const end of stop) end();
         };
     },
+
+    direct: false,
 };

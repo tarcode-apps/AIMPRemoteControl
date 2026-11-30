@@ -104,6 +104,16 @@ class PlayersViewModel(
     /** The connection to that player. */
     val connection: StateFlow<PlayerConnection?> = connectedPlayer.connection
 
+    // The playlist the user asked to see, of a player that may not be connected yet.
+    private data class PlaylistRequest(val playerId: String, val playlistId: String)
+
+    private val playlistRequest = MutableStateFlow<PlaylistRequest?>(null)
+
+    /** The playlist the page of the connected player is to show, until it is told ([playlistShown]). */
+    val shownPlaylist: Flow<String?> = combine(playlistRequest, connected) { request, id ->
+        request?.takeIf { it.playerId == id }?.playlistId
+    }
+
     private data class Attempt(
         val connecting: String? = null,
         val unreachable: Set<String> = emptySet(),
@@ -255,6 +265,36 @@ class PlayersViewModel(
     fun disconnect() {
         connectedPlayer.disconnect()
         savedState[Connected] = null
+        playlistRequest.value = null
+    }
+
+    /**
+     * The user asks for [playlistId] of the player of [playerId], from the notification of an upload to it: the app
+     * connects the player, leaving another one, and its page shows the playlist. The player may be gone meanwhile.
+     */
+    fun showPlaylist(playerId: String, playlistId: String) {
+        // Whatever the user asks for first, the player marked for the start no longer cuts in.
+        savedState[AutoConnectTried] = true
+        val connectedId = connectedPlayer.id.value
+        // The list shows the connection being made, and what keeps it from being made: it is not there over a page.
+        if (connectedId != null && connectedId != playerId) disconnect()
+        playlistRequest.value = PlaylistRequest(playerId, playlistId)
+        if (connectedId == playerId) return
+        viewModelScope.launch {
+            val player = players.filterNotNull().first().firstOrNull { it.id == playerId }
+            if (player == null) {
+                playlistRequest.value = null
+                return@launch
+            }
+            // Nothing is reached before the local network is open to the app.
+            localNetwork.first { it }
+            if (playlistRequest.value?.playerId == playerId && connectedPlayer.id.value == null) connect(player)
+        }
+    }
+
+    /** The page has been told of the playlist. */
+    fun playlistShown() {
+        playlistRequest.value = null
     }
 
     /** The connected player takes the kept login no more: it is asked for again. */
@@ -286,6 +326,8 @@ class PlayersViewModel(
     private fun connect(key: String, player: Player) {
         // Whatever the user starts first, the player marked for the start no longer cuts in.
         savedState[AutoConnectTried] = true
+        // The user connects another player than the one whose playlist was asked for.
+        if (playlistRequest.value?.playerId != player.id) playlistRequest.value = null
         asking?.cancel()
         // The card at the top of the list says why nothing happens.
         if (!webView.value.usable) return

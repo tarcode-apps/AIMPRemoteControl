@@ -5,6 +5,8 @@ import com.tarasovlabs.aimpremotecontrol.network.StreamSignal
 import com.tarasovlabs.aimpremotecontrol.network.read
 import com.tarasovlabs.aimpremotecontrol.player.ConnectionStatus
 import com.tarasovlabs.aimpremotecontrol.player.PlayerConnection
+import com.tarasovlabs.aimpremotecontrol.transfers.UploadState
+import com.tarasovlabs.aimpremotecontrol.transfers.UploadView
 import com.tarasovlabs.aimpremotecontrol.transfers.attachmentName
 import com.tarasovlabs.aimpremotecontrol.transfers.strongTag
 import java.io.IOException
@@ -12,12 +14,14 @@ import java.net.HttpURLConnection
 import java.util.Base64
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filterNotNull
@@ -29,14 +33,19 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
+import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
 import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Response
@@ -48,6 +57,9 @@ private val Greeting = buildJsonObject {
         add("disconnect")
         add("api")
         add("download")
+        add("upload")
+        add("uploadFolder")
+        add("share")
     }
 }.toString()
 
@@ -67,11 +79,21 @@ private const val MaxRequestsAtOnce = 16
 /** How many downloads of the page may wait for the app's word of them. */
 internal const val MaxDownloadsAsked = 16
 
-/** The longest address of a download, which is kept with it: the player takes no longer one. */
-internal const val MaxDownloadPath = 8192
+/** The longest address of a download or an upload, which is kept with it: the player takes no longer one. */
+internal const val MaxTransferPath = 8192
 
 // The longest type of a file, which is kept with its download: RFC 6838 lets neither half of one be longer.
 private const val MaxTypeLength = 127 + 1 + 127
+
+/** The longest name of a playlist the page gives an upload, which is kept with it; the player's are far shorter. */
+internal const val MaxPlaylistId = 256
+
+/**
+ * How many extensions of files the page may name for the picker, and what each may be: the player's own, such as
+ * Musepack's `mp+` and `iso.wv` of a disc image. The app only looks their types up.
+ */
+internal const val MaxFormats = 256
+private val Extension = Regex("""[^\p{Cntrl}/\\]{1,16}""")
 
 // A request of the page waits for its answer as long as a browser would, and a player may take its time.
 private const val AnswerTimeout = 60_000L
@@ -123,6 +145,61 @@ enum class Saved {
     Failed
 }
 
+/** What the user sends: files picked in the system's picker, a folder with all that is in it, or what was shared. */
+enum class UploadFrom { Files, Folder, Shared }
+
+/**
+ * Files the page asks the app to send: where to ([path], of the API), what the page calls the playlist they go to
+ * ([playlistId], null for a new one), the extensions of the files the player takes, and which files.
+ */
+data class UploadAsk(
+    val path: String,
+    val playlistId: String?,
+    val formats: List<String>,
+    val from: UploadFrom = UploadFrom.Files
+)
+
+/** Null when the message is no upload the app would begin. */
+private fun uploadAsk(message: JsonObject): UploadAsk? {
+    val path = message.string("path")?.takeIf { it.length <= MaxTransferPath } ?: return null
+    val playlistId = when (message["playlistId"]) {
+        null, JsonNull -> null
+        else -> message.string("playlistId")?.takeIf { it.length <= MaxPlaylistId } ?: return null
+    }
+    val formats = when (val named = message["formats"]) {
+        null -> emptyList()
+        is JsonArray -> named.takeIf { it.size <= MaxFormats }?.map {
+            (it as? JsonPrimitive)?.takeIf { format -> format.isString && Extension.matches(format.content) }?.content
+                ?: return null
+        } ?: return null
+
+        else -> return null
+    }
+    val from = when (message["source"]) {
+        null -> UploadFrom.Files
+        else -> UploadFrom.entries.firstOrNull { it.name.lowercase() == message.string("source") } ?: return null
+    }
+    return UploadAsk(path, playlistId, formats, from)
+}
+
+/** The files another app shared, as the page is told of them: how many, and the name of the first. */
+data class SharedView(val files: Int, val name: String)
+
+/** What became of the files the page asked the app to send. */
+sealed interface Uploaded {
+    /** The app sends the [files] the user picked; none where the user picked none. */
+    data class Started(val files: Int) : Uploaded
+
+    /** The user picked more [files] than the app sends at once: [limit]. */
+    data class TooMany(val files: Int, val limit: Int) : Uploaded
+
+    /** The folder the user picked has no file to send. */
+    data object Empty : Uploaded
+
+    /** The app could not begin to send them. */
+    data object Failed : Uploaded
+}
+
 /** Whether the address is of the API the page may ask for. The stream of events is the app's to open. */
 private fun isApi(url: HttpUrl): Boolean =
     url.encodedPath.startsWith(ApiRoot) && url.encodedPath != PlayerConnection.EventsPath
@@ -140,6 +217,13 @@ private fun isApi(url: HttpUrl): Boolean =
  * @param onGreeting the page that is loaded knows of the app.
  * @param onDisconnect the user leaves the player for the list of players.
  * @param onSave saves a file of the player the page asked for, called where [receive] is.
+ * @param uploads the uploads to the player, which the page is told of.
+ * @param onUpload has the user pick files and sends them, or sends those shared, called where [receive] is.
+ * @param onCancelUpload cancels an upload of [uploads], or puts a failed one away.
+ * @param shared the files another app shared, which the page is told of, to ask the user where they go.
+ * @param onDropShared the user sends none of the files [shared].
+ * @param shownPlaylist the playlist the page is to show, which it is told of once.
+ * @param onPlaylistShown the page has been told of [shownPlaylist].
  * @param log takes what is wrong with a message.
  */
 class BridgeSession(
@@ -148,6 +232,13 @@ class BridgeSession(
     private val onGreeting: () -> Unit,
     private val onDisconnect: () -> Unit,
     private val onSave: suspend (Saving) -> Saved,
+    private val uploads: Flow<List<UploadView>>,
+    private val onUpload: suspend (UploadAsk) -> Uploaded,
+    private val onCancelUpload: (Int) -> Unit,
+    private val shared: Flow<SharedView?>,
+    private val onDropShared: () -> Unit,
+    private val shownPlaylist: Flow<String?>,
+    private val onPlaylistShown: () -> Unit,
     private val log: (String) -> Unit
 ) {
     private val session = SupervisorJob(scope.coroutineContext.job)
@@ -159,6 +250,9 @@ class BridgeSession(
     private val requests = ConcurrentHashMap<Long, Job>()
     private val atOnce = Semaphore(MaxRequestsAtOnce)
     private val downloadsAsked = AtomicInteger()
+
+    // The user picks the files of one upload at a time.
+    private val picking = AtomicBoolean()
 
     @Volatile
     private var listening: Job? = null
@@ -175,6 +269,15 @@ class BridgeSession(
                 page = SupervisorJob(session)
                 reply(Greeting)
                 onGreeting()
+                // The uploads that are there, and then whatever changes.
+                scope.launch(page) { uploads.collect { reply(uploadsMessage(it)) } }
+                scope.launch(page) { shared.collect { reply(sharedMessage(it)) } }
+                scope.launch(page) {
+                    shownPlaylist.filterNotNull().collect {
+                        reply(showPlaylistMessage(it))
+                        onPlaylistShown()
+                    }
+                }
             }
 
             "request" -> request(message, reply)
@@ -183,6 +286,9 @@ class BridgeSession(
             "retry" -> connection.value?.retry()
             "disconnect" -> onDisconnect()
             "download" -> download(message, reply)
+            "upload" -> upload(message, reply)
+            "cancel" -> message.primitive("id")?.intOrNull?.let(onCancelUpload)
+            "dropShared" -> onDropShared()
 
             // A client newer than the app asks for nothing the greeting did not name, so this is a fault.
             else -> log("not a message the app knows: ${type?.take(LoggedLength)}")
@@ -232,7 +338,7 @@ class BridgeSession(
 
     private fun download(message: JsonObject, reply: (String) -> Unit) {
         val id = message.primitive("id")?.longOrNull ?: return log("a download without an id")
-        val path = message.string("path")?.takeIf { it.length <= MaxDownloadPath }
+        val path = message.string("path")?.takeIf { it.length <= MaxTransferPath }
             ?: return reply(failure(id, "refused", DownloadType))
         if (downloadsAsked.incrementAndGet() > MaxDownloadsAsked) {
             downloadsAsked.decrementAndGet()
@@ -295,6 +401,42 @@ class BridgeSession(
         }
     }
 
+    private fun upload(message: JsonObject, reply: (String) -> Unit) {
+        val id = message.primitive("id")?.longOrNull ?: return log("an upload without an id")
+        val ask = uploadAsk(message) ?: return reply(failure(id, "refused", UploadType))
+        if (!picking.compareAndSet(false, true)) return reply(failure(id, "busy", UploadType))
+        scope.launch(page) { reply(uploaded(id, ask)) }.invokeOnCompletion { picking.set(false) }
+    }
+
+    /** The message that answers the page's upload: how many files the app sends, or why it sends none. */
+    private suspend fun uploaded(id: Long, ask: UploadAsk): String {
+        val http = connection.filterNotNull().first().http
+        val url = try {
+            http.url(ask.path)
+        } catch (_: IllegalArgumentException) {
+            return failure(id, "refused", UploadType)
+        }
+        if (!isApi(url)) return failure(id, "refused", UploadType)
+        return when (val uploaded = onUpload(ask)) {
+            is Uploaded.Started -> buildJsonObject {
+                put("type", UploadType)
+                put("id", id)
+                put("files", uploaded.files)
+            }.toString()
+
+            is Uploaded.TooMany -> buildJsonObject {
+                put("type", UploadType)
+                put("id", id)
+                put("error", "too many")
+                put("files", uploaded.files)
+                put("limit", uploaded.limit)
+            }.toString()
+
+            Uploaded.Empty -> failure(id, "empty", UploadType)
+            Uploaded.Failed -> failure(id, "failed", UploadType)
+        }
+    }
+
     private fun client(http: PlayerHttp): OkHttpClient {
         patient?.let { (of, client) -> if (of === http) return client }
         val client = http.client.newBuilder().readTimeout(AnswerTimeout, TimeUnit.MILLISECONDS).build()
@@ -322,6 +464,50 @@ class BridgeSession(
 
 private const val ResponseType = "response"
 private const val DownloadType = "download"
+private const val UploadType = "upload"
+
+private fun showPlaylistMessage(playlistId: String): String = buildJsonObject {
+    put("type", "showPlaylist")
+    put("playlistId", playlistId)
+}.toString()
+
+/** The files another app shared, or that there are none. */
+private fun sharedMessage(shared: SharedView?): String = buildJsonObject {
+    put("type", "shared")
+    put("files", shared?.files ?: 0)
+    if (shared != null) put("name", shared.name)
+}.toString()
+
+/** The uploads to the player as the page shows them: the fields of its queue of uploads (`Uploads.tsx`). */
+private fun uploadsMessage(uploads: List<UploadView>): String = buildJsonObject {
+    put("type", "uploads")
+    putJsonArray("uploads") {
+        for (upload in uploads) {
+            addJsonObject {
+                put("id", upload.id)
+                put("playlistId", upload.playlistId)
+                put("name", upload.name)
+                if (upload.folder) put("folder", true)
+                put("total", upload.total)
+                put("state", upload.state.name.lowercase())
+                put("current", upload.current)
+                put("fileName", upload.fileName)
+                put("fraction", upload.fraction)
+                if (upload.state != UploadState.Failed) return@addJsonObject
+                putJsonObject("error") {
+                    val refusal = upload.refusal
+                    if (refusal != null) {
+                        put("status", refusal.status)
+                        put("contentType", refusal.contentType)
+                        put("body", refusal.body)
+                    } else {
+                        put("reason", upload.reason)
+                    }
+                }
+            }
+        }
+    }
+}.toString()
 
 /**
  * Reads the player's answer whole, on the thread that waits for it, into a message of [type]; [file] gives the

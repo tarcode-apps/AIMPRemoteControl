@@ -31,7 +31,7 @@ The client begins. Once for each page, as the page loads and whatever is on the 
 The app answers with what it can be asked for:
 
 ```json
-{ "type": "hello", "features": ["disconnect", "api", "download"] }
+{ "type": "hello", "features": ["disconnect", "api", "download", "upload", "uploadFolder", "share"] }
 ```
 
 - The client asks the app only for what `features` names, and shows nothing that needs a feature the app did not name. A
@@ -41,24 +41,33 @@ The app answers with what it can be asked for:
 - The app takes a page that has greeted it for the client. On the first screen of such a page Back leaves the app with
   the player connected, since the page has the button that disconnects; on any other page Back disconnects.
 - A greeting is a new page: the app answers nothing the page before it asked.
+- After its answer the app tells the page of its uploads (`uploads`) and of the files another app shared (`shared`),
+  whatever the page can ask for: a client that does not know a message leaves it alone.
 
 ## Messages
 
-| From   | `type`       | Feature      | Fields                                    | What it does                                              |
-| ------ | ------------ | ------------ | ----------------------------------------- | --------------------------------------------------------- |
-| client | `hello`      |              |                                           | Asks who is there; sent once for each page                |
-| app    | `hello`      |              | `features`: `string[]`                    | Names what the app can be asked for                       |
-| client | `disconnect` | `disconnect` |                                           | The app leaves the player for its list of players         |
-| client | `request`    | `api`        | `id`, `method`, `path`, `body`?, `file`?  | Asks the player's API through the app                     |
-| app    | `response`   | `api`        | `id`, and the answer or `error`           | Answers a `request`                                       |
-| client | `abort`      | `api`        | `id`                                      | The answer to that `request` is wanted no more            |
-| client | `events`     | `api`        | `listen`: `boolean`                       | Begins, or ends, the telling of events and the connection |
-| app    | `open`       | `api`        |                                           | The player's stream of events is open                     |
-| app    | `event`      | `api`        | `name`, `data`                            | An event of the stream                                    |
-| app    | `connection` | `api`        | `online`, `checking`, `closed`, `retryAt` | Whether the player is there                               |
-| client | `retry`      | `api`        |                                           | The user asks for the player now                          |
-| client | `download`   | `download`   | `id`, `path`                              | The app saves a file of the player to the device          |
-| app    | `download`   | `download`   | `id`, and the player's refusal or `error` | Tells whether the app began to save it                    |
+| From   | `type`         | Feature      | Fields                                            | What it does                                              |
+| ------ | -------------- | ------------ | ------------------------------------------------- | --------------------------------------------------------- |
+| client | `hello`        |              |                                                   | Asks who is there; sent once for each page                |
+| app    | `hello`        |              | `features`: `string[]`                            | Names what the app can be asked for                       |
+| client | `disconnect`   | `disconnect` |                                                   | The app leaves the player for its list of players         |
+| client | `request`      | `api`        | `id`, `method`, `path`, `body`?, `file`?          | Asks the player's API through the app                     |
+| app    | `response`     | `api`        | `id`, and the answer or `error`                   | Answers a `request`                                       |
+| client | `abort`        | `api`        | `id`                                              | The answer to that `request` is wanted no more            |
+| client | `events`       | `api`        | `listen`: `boolean`                               | Begins, or ends, the telling of events and the connection |
+| app    | `open`         | `api`        |                                                   | The player's stream of events is open                     |
+| app    | `event`        | `api`        | `name`, `data`                                    | An event of the stream                                    |
+| app    | `connection`   | `api`        | `online`, `checking`, `closed`, `retryAt`         | Whether the player is there                               |
+| client | `retry`        | `api`        |                                                   | The user asks for the player now                          |
+| client | `download`     | `download`   | `id`, `path`                                      | The app saves a file of the player to the device          |
+| app    | `download`     | `download`   | `id`, and the player's refusal or `error`         | Tells whether the app began to save it                    |
+| client | `upload`       | `upload`     | `id`, `path`, `playlistId`, `formats`?, `source`? | The user picks files, which the app sends to the player   |
+| app    | `upload`       | `upload`     | `id`, and `files`, or `error`                     | Tells how many files the app sends                        |
+| app    | `uploads`      |              | `uploads`                                         | The app's uploads to the player, whenever they change     |
+| client | `cancel`       | `upload`     | `id`                                              | Cancels one of the app's uploads, or puts it away         |
+| app    | `shared`       |              | `files`, `name`?                                  | The files another app shared, whenever they change        |
+| client | `dropShared`   | `share`      |                                                   | The user sends none of the files shared                   |
+| app    | `showPlaylist` |              | `playlistId`                                      | The user asks to see a playlist, from outside the page    |
 
 ### `disconnect`
 
@@ -74,7 +83,8 @@ itself. The app holds the player's login and makes the requests under it; the we
 request for one. The pages themselves the web view loads from the player as before: they are public.
 
 In the client the choice is made in one place, `app/_api/helpers/transport.ts`: `fetch`, `EventSource` and the browser's
-own downloads in a browser, the bridge in the app. Whatever reaches the API goes through it, saving a file too.
+own downloads in a browser, the bridge in the app. Whatever reaches the API goes through it, saving and sending files
+too, and the screens offer what the transport says it can do: the app's features become its members.
 
 **A request.** `id` is a whole number the client chooses, new for each request. `method` is `GET`, `POST`, `PUT`,
 `PATCH` or `DELETE`. `path` begins at the root and has its query with it: `/api/v1/player`. `body`, where there is one,
@@ -111,8 +121,10 @@ change to either is a change to both. In one thing the app is stricter: it takes
 open and the player has told its state, which the app asks for as the stream opens; `open` is told as before. A request
 that found no player, the app has seen itself; `retry` is the button of the client's banner.
 
-**What the app does not do yet.** The page sends no file: that needs the login. The client hides the upload of files
-where the app names `api`, until the app names a feature for it.
+**Files.** The page sends no file: that needs the login. The client hides the upload of files where the app names `api`
+and not `upload`, and where it names `upload` the app sends the files ([`upload`](#upload)); files dropped on the page
+it refuses in the app. A folder the client offers where the app names `uploadFolder` as well, and it asks where the
+files another app shared go where the app names `share` ([`shared`](#shared)).
 
 ### `download`
 
@@ -141,6 +153,96 @@ is saved anew from its start. With all of it the app asks once more, so that a f
 anew too; one that keeps changing is given up. The page cannot follow it, cancel it or learn how it went: that is the
 notification's.
 
+### `upload`
+
+The page has no login to send files with, and files of gigabytes do not go through the bridge, so the app has the user
+pick them and sends them itself, in the background, with a notification of its own; the page's queue of uploads shows
+them as well. The client offers the upload only where the app names `upload`. `path` is where the files go, a path of
+the API that takes an upload; `playlistId` is the playlist they go to, `null` for a new one, which the app keeps only to
+tell the page; `formats` are the extensions of the files the player takes, for the picker; `source` is what goes:
+`files` the user picks (where it is left out too), a `folder` with all that is in it, or the files another app `shared`:
+
+```json
+{
+  "type": "upload",
+  "id": 4,
+  "path": "/api/v1/playlists/%7B1%7D/upload?placement=end",
+  "playlistId": "{1}",
+  "formats": ["mp3", "flac"]
+}
+```
+
+The app opens the system's picker, of files or of a folder, and answers once the user has picked; the files shared it
+sends at once:
+
+- `{"type":"upload","id":4,"files":3}`: the app sends the 3 files; `0` where the user picked none.
+- `error`: `refused` for a `path` that is no path of the API or is longer than 8192 characters, and for fields that are
+  not as above; `busy` where the user is picking the files of another upload; `too many`, with `files` and `limit`,
+  where the user picked more files than the app sends at once; `empty` where the folder has no file to send; `failed`
+  where the app could not begin to send them, among them too many uploads at once, and the files shared where none are
+  left.
+
+A folder goes as a dropped one goes from a browser: whole, with the paths of its files from its own name on
+(`Album/CD1/01.flac`), but what the systems leave in folders for themselves (names that begin with a dot, `Thumbs.db`,
+`desktop.ini` and the like). The player adds what it plays and keeps the rest beside it.
+
+The app sends the files in one request, as a browser does: the player takes them whole or not at all. Its uploads to the
+player it tells the page of, at once to a page that greets it and again whenever they change, in the order they came:
+
+```json
+{
+  "type": "uploads",
+  "uploads": [
+    {
+      "id": 1000001,
+      "playlistId": "{1}",
+      "name": "One.flac",
+      "total": 3,
+      "state": "sending",
+      "current": 2,
+      "fileName": "Two.flac",
+      "fraction": 0.5
+    }
+  ]
+}
+```
+
+- `id` is the app's, `name` the first file's, and `total` how many there are; the fields are those of the client's queue
+  (`app/_state/Uploads.tsx`), which shows them as they are. A folder has `"folder": true`, and `name` is its own.
+- `state` is `waiting` (for the uploads before it into the same playlist, or for the player), `sending` (the `current`
+  file of them, 1-based, is `fileName`, and `fraction` of all their bytes is sent) or `failed`.
+- A failed upload has `error`: the player's refusal, `status`, `contentType` and `body`, for the client to tell in its
+  own words; or the app's `reason`, in the words of the device's language. It stays until the page puts it away.
+- `{"type":"cancel","id":1000001}` cancels the upload, or puts a failed one away; the next `uploads` leaves it out.
+
+### `shared`
+
+Another app shares sounds or playlists with the app ("Share" of a file manager). The app keeps them and tells the page,
+at once to a page that greets it and again whenever they change; with no player connected it shows the list of players
+first:
+
+```json
+{ "type": "shared", "files": 2, "name": "One.flac" }
+```
+
+`name` is the first file's; `{"type":"shared","files":0}` says there are none, or none any more. The client asks the
+user which playlist they go to, one of the player's or a new one, and sends them with an `upload` whose `source` is
+`shared`; or the user sends none of them, `{"type":"dropShared"}`. Either way the app tells the page that there are
+none. Files shared anew take the place of those that wait.
+
+### `showPlaylist`
+
+The user asks to see a playlist from outside the page: the notification of a finished upload opens the playlist the
+files went to. The app connects the upload's player first, leaving another one, and tells its page once, as it greets
+the app or at once where it has:
+
+```json
+{ "type": "showPlaylist", "playlistId": "{1}" }
+```
+
+The client selects the playlist and shows its screen; one that is gone meanwhile leaves the first one shown, as a
+playlist that is gone does. A client that knows no such message leaves it unread.
+
 ## What the app takes from the page
 
 The page comes from the player over plain HTTP, so anybody who can answer for the player's address in the network can
@@ -161,6 +263,10 @@ write it. The app takes it for that:
   file system takes, and never in place of a file that is there. Of the player's answer it keeps that name, the type,
   the length and the `ETag` (a strong one of plain characters, or none), and of the page the `path`, each of a bounded
   length.
+- The app sends only the files the user picked in the system's picker and those another app shared, documents of other
+  apps only, to a path under `/api/` of the player's address, and only one pick is open at a time. It keeps of the page
+  the `path` and the `playlistId`, each of a bounded length, and gives the picker at most 256 `formats` of up to 16
+  characters, with no slash and no control character. At most 16 uploads wait or run, each of at most 100 files.
 - Nothing the app keeps goes to the page: not the login, not the other players. A page that asks the API through the app
   can do with the player what the user can, and no more.
 - The web view shows the player's pages only. A link to another address opens in the browser, and only when the user
@@ -177,7 +283,3 @@ write it. The app takes it for that:
   `web-client/app/_api/helpers/appTransport.ts` (the API).
 - The client's side is tested without the app, by a stand-in for `window.aimpRemoteControlApp`:
   `web-client/e2e/ui/android-app.spec.ts`. The app's side is tested without a web view: `BridgeSessionTest.kt`.
-
-## To come
-
-Uploads, with a feature and its messages added here: the plan says in which stage.

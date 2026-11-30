@@ -8,6 +8,10 @@ import com.tarasovlabs.aimpremotecontrol.player.PlayerConnection
 import java.util.Base64
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
+import com.tarasovlabs.aimpremotecontrol.transfers.Refusal
+import com.tarasovlabs.aimpremotecontrol.transfers.UploadState
+import com.tarasovlabs.aimpremotecontrol.transfers.UploadView
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -20,7 +24,9 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.boolean
+import kotlinx.serialization.json.double
 import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import mockwebserver3.MockWebServer
@@ -47,12 +53,32 @@ class BridgeSessionTest {
 
     @Volatile
     private var saving = Saved.Started
+    private val uploads = MutableStateFlow(emptyList<UploadView>())
+    private val uploadsAsked = LinkedBlockingQueue<UploadAsk>()
+
+    @Volatile
+    private var uploading: suspend () -> Uploaded = { Uploaded.Started(2) }
+    private val cancelled = LinkedBlockingQueue<Int>()
+    private val shared = MutableStateFlow<SharedView?>(null)
+
+    @Volatile
+    private var sharedDrops = 0
+
+    // As the app has it: the playlist is asked for until the page is told of it.
+    private val shownPlaylist = MutableStateFlow<String?>(null)
     private val session = BridgeSession(
         scope,
         connection,
         { greetings++ },
         { disconnects++ },
         { saved.add(it); saving },
+        uploads,
+        { uploadsAsked.add(it); uploading() },
+        cancelled::add,
+        shared,
+        { sharedDrops++ },
+        shownPlaylist,
+        { shownPlaylist.value = null },
         faults::add
     )
 
@@ -118,8 +144,12 @@ class BridgeSessionTest {
     fun greetsWithWhatTheAppCanDo() {
         tell("""{"type":"hello"}""")
 
-        assertEquals("""{"type":"hello","features":["disconnect","api","download"]}""", told.poll())
+        val features = """["disconnect","api","download","upload","uploadFolder","share"]"""
+        assertEquals("""{"type":"hello","features":$features}""", told.poll())
         assertEquals(1, greetings)
+        // And then the uploads there are, and the files shared, of which there are none.
+        val then = List(2) { told.poll(Patience, TimeUnit.MILLISECONDS) }.toSet()
+        assertEquals(setOf("""{"type":"uploads","uploads":[]}""", """{"type":"shared","files":0}"""), then)
     }
 
     @Test
@@ -272,6 +302,7 @@ class BridgeSessionTest {
         tell("""{"type":"hello"}""")
 
         assertEquals("hello", answer()!!.text("type"))
+        assertEquals(setOf("uploads", "shared"), List(2) { answer()!!.text("type") }.toSet())
         assertNull(answer(PlayerStub.Slow + 1000))
     }
 
@@ -344,7 +375,7 @@ class BridgeSessionTest {
         player()
 
         // Not a file to save, not the API, no path, a path longer than one may be.
-        val long = """"path":"/api/v1/playlists/1/items/file?uri=${"a".repeat(MaxDownloadPath)}""""
+        val long = """"path":"/api/v1/playlists/1/items/file?uri=${"a".repeat(MaxTransferPath)}""""
         for (path in listOf(""""path":"/api/v1/player"""", """"path":"/RPC_JSON"""", """"path":1""", long)) {
             tell("""{"type":"download","id":1,$path}""")
             assertEquals(path, "refused", answer()!!.text("error"))
@@ -386,6 +417,201 @@ class BridgeSessionTest {
         tell("""{"type":"download","id":1,"path":"/api/v1/playlists/1/items/file"}""")
 
         assertEquals("network", answer()!!.text("error"))
+    }
+
+    @Test
+    fun sendsTheFilesTheUserPicks() {
+        player()
+        val path = "/api/v1/playlists/%7B1%7D/upload?placement=end"
+
+        tell("""{"type":"upload","id":4,"path":"$path","playlistId":"{1}","formats":["mp3","FLAC","mp+","iso.wv"]}""")
+
+        val answer = answer()!!
+        assertEquals("upload", answer.text("type"))
+        assertEquals(4, answer.getValue("id").jsonPrimitive.int)
+        assertEquals(2, answer.getValue("files").jsonPrimitive.int)
+        assertEquals(UploadAsk(path, "{1}", listOf("mp3", "FLAC", "mp+", "iso.wv")), uploadsAsked.poll())
+
+        // Into a new playlist, which has no name yet; the page need not name the formats.
+        tell("""{"type":"upload","id":5,"path":"/api/v1/playlists/upload","playlistId":null}""")
+        assertEquals(5, answer()!!.getValue("id").jsonPrimitive.int)
+        assertEquals(UploadAsk("/api/v1/playlists/upload", null, emptyList()), uploadsAsked.poll())
+        // The player is asked nothing yet: the app does that once the user has picked the files.
+        assertEquals(0, server.requestCount)
+
+        // A folder, and the files another app shared.
+        for ((id, source) in listOf(6 to "folder", 7 to "shared", 8 to "files")) {
+            tell("""{"type":"upload","id":$id,"path":"$path","playlistId":"{1}","source":"$source"}""")
+            assertEquals(id, answer()!!.getValue("id").jsonPrimitive.int)
+        }
+        assertEquals(
+            listOf(UploadFrom.Folder, UploadFrom.Shared, UploadFrom.Files),
+            List(3) { uploadsAsked.poll()!!.from }
+        )
+    }
+
+    @Test
+    fun sendsNothingButToTheApi() {
+        player()
+
+        val path = """"path":"/api/v1/playlists/upload""""
+        val tooManyFormats = List(MaxFormats + 1) { "\"mp3\"" }.joinToString(",")
+        val refused = listOf(
+            """"path":"/RPC_JSON"""",
+            """"path":"http://elsewhere/api/v1/playlists/upload"""",
+            """"path":"/api/v1/${"a".repeat(MaxTransferPath)}"""",
+            """"path":1""",
+            """$path,"playlistId":1""",
+            """$path,"playlistId":"${"a".repeat(MaxPlaylistId + 1)}"""",
+            """$path,"formats":"mp3"""",
+            """$path,"formats":["mp3",1]""",
+            """$path,"formats":["../x"]""",
+            """$path,"formats":["a\\b"]""",
+            """$path,"formats":["a\u0001"]""",
+            """$path,"formats":["${"a".repeat(17)}"]""",
+            """$path,"formats":[$tooManyFormats]""",
+            """$path,"source":"disk"""",
+            """$path,"source":"Folder"""",
+            """$path,"source":1"""
+        )
+        for (fields in refused) {
+            tell("""{"type":"upload","id":1,$fields}""")
+            assertEquals(fields.take(100), "refused", answer()!!.text("error"))
+        }
+        assertTrue(uploadsAsked.isEmpty())
+    }
+
+    @Test
+    fun tellsWhatKeptTheAppFromSending() {
+        player()
+        val upload = """{"type":"upload","id":%d,"path":"/api/v1/playlists/upload"}"""
+
+        uploading = { Uploaded.Started(0) }
+        tell(upload.format(1))
+        assertEquals(0, answer()!!.getValue("files").jsonPrimitive.int)
+
+        uploading = { Uploaded.TooMany(150, 100) }
+        tell(upload.format(2))
+        val tooMany = answer()!!
+        assertEquals("too many", tooMany.text("error"))
+        assertEquals(150, tooMany.getValue("files").jsonPrimitive.int)
+        assertEquals(100, tooMany.getValue("limit").jsonPrimitive.int)
+
+        uploading = { Uploaded.Failed }
+        tell(upload.format(3))
+        assertEquals("failed", answer()!!.text("error"))
+
+        uploading = { Uploaded.Empty }
+        tell(upload.format(4))
+        assertEquals("empty", answer()!!.text("error"))
+    }
+
+    @Test
+    fun hasTheUserPickTheFilesOfOneUploadAtATime() {
+        player()
+        val picked = CompletableDeferred<Uploaded>()
+        uploading = { picked.await() }
+        val upload = """{"type":"upload","id":%d,"path":"/api/v1/playlists/upload"}"""
+
+        tell(upload.format(1))
+        assertNotNull(uploadsAsked.poll(Patience, TimeUnit.MILLISECONDS))
+        tell(upload.format(2))
+        val busy = answer()!!
+        assertEquals(2, busy.getValue("id").jsonPrimitive.int)
+        assertEquals("busy", busy.text("error"))
+
+        picked.complete(Uploaded.Started(1))
+        assertEquals(1, answer()!!.getValue("id").jsonPrimitive.int)
+        tell(upload.format(3))
+        assertEquals(3, answer()!!.getValue("id").jsonPrimitive.int)
+    }
+
+    @Test
+    fun tellsThePageOfTheUploads() {
+        tell("""{"type":"hello"}""")
+        repeat(3) { answer() }
+
+        val waiting = UploadView(1000001, "player", "{1}", "One.flac", 3, since = 1)
+        val sending = waiting.copy(state = UploadState.Sending, current = 2, fileName = "Two.flac", fraction = 0.5)
+        uploads.value = listOf(sending)
+        val shown = answer()!!
+        assertEquals("uploads", shown.text("type"))
+        val upload = shown.getValue("uploads").jsonArray.single().jsonObject
+        assertEquals(1000001, upload.getValue("id").jsonPrimitive.int)
+        assertEquals("{1}", upload.text("playlistId"))
+        assertEquals("One.flac", upload.text("name"))
+        assertNull(upload["folder"])
+        assertEquals(3, upload.getValue("total").jsonPrimitive.int)
+        assertEquals("sending", upload.text("state"))
+        assertEquals(2, upload.getValue("current").jsonPrimitive.int)
+        assertEquals("Two.flac", upload.text("fileName"))
+        assertEquals(0.5, upload.getValue("fraction").jsonPrimitive.double, 0.0)
+        assertNull(upload["error"])
+
+        // The player's refusal as it came, for the page to tell in its own words; or the app's reason.
+        val refused = waiting.copy(
+            state = UploadState.Failed,
+            reason = "Read-only",
+            refusal = Refusal(403, "application/json", """{"error":{"code":"playlistReadOnly"}}""")
+        )
+        val failed = waiting.copy(id = 1000002, playlistId = null, state = UploadState.Failed, reason = "Gone")
+        uploads.value = listOf(refused, failed)
+        val (first, second) = answer()!!.getValue("uploads").jsonArray.map { it.jsonObject }
+        val refusal = first.getValue("error").jsonObject
+        assertEquals(403, refusal.getValue("status").jsonPrimitive.int)
+        assertEquals("application/json", refusal.text("contentType"))
+        assertEquals("""{"error":{"code":"playlistReadOnly"}}""", refusal.text("body"))
+        assertNull(refusal["reason"])
+        assertEquals(JsonNull, second["playlistId"])
+        assertEquals("Gone", second.getValue("error").jsonObject.text("reason"))
+
+        // A folder is named by itself, and not by the first of its files.
+        uploads.value = listOf(waiting.copy(name = "Album", folder = true))
+        val folder = answer()!!.getValue("uploads").jsonArray.single().jsonObject
+        assertEquals("Album", folder.text("name"))
+        assertEquals(true, folder.getValue("folder").jsonPrimitive.boolean)
+    }
+
+    @Test
+    fun tellsThePageOfTheSharedFiles() {
+        tell("""{"type":"hello"}""")
+        repeat(3) { answer() }
+
+        shared.value = SharedView(3, "One.flac")
+        assertEquals("""{"type":"shared","files":3,"name":"One.flac"}""", told.poll(Patience, TimeUnit.MILLISECONDS))
+        shared.value = null
+        assertEquals("""{"type":"shared","files":0}""", told.poll(Patience, TimeUnit.MILLISECONDS))
+
+        tell("""{"type":"dropShared"}""")
+        assertEquals(1, sharedDrops)
+    }
+
+    @Test
+    fun tellsThePageOnceOfThePlaylistToShow() {
+        // Asked for before the page greets: it is told as it does.
+        shownPlaylist.value = "{2}"
+        tell("""{"type":"hello"}""")
+        val greeted = List(4) { answer()!! }
+        val show = greeted.single { it.text("type") == "showPlaylist" }
+        assertEquals("{2}", show.text("playlistId"))
+        assertNull(shownPlaylist.value)
+
+        // Asked for while it is there; and not again to a page that greets anew.
+        shownPlaylist.value = "{3}"
+        assertEquals("""{"type":"showPlaylist","playlistId":"{3}"}""", told.poll(Patience, TimeUnit.MILLISECONDS))
+        tell("""{"type":"hello"}""")
+        assertEquals(setOf("hello", "uploads", "shared"), List(3) { answer()!!.text("type") }.toSet())
+        assertNull(answer(500))
+    }
+
+    @Test
+    fun cancelsTheUploadThePageAsksToCancel() {
+        tell("""{"type":"cancel","id":1000001}""")
+        tell("""{"type":"cancel","id":"1000002"}""")
+        tell("""{"type":"cancel","id":9999999999}""")
+
+        assertEquals(1000001, cancelled.poll(Patience, TimeUnit.MILLISECONDS))
+        assertNull(cancelled.poll(500, TimeUnit.MILLISECONDS))
     }
 
     @Test

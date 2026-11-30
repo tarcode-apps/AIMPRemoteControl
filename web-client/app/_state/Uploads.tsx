@@ -1,9 +1,21 @@
 'use client';
 
 import { uploadFiles } from '@/app/_api/files';
+import { useTransport, type FilePicker, type PickedUpload, type SharedFiles } from '@/app/_api/helpers/transport';
 import type { UploadFile, UploadTarget } from '@/app/_api/types';
-import { createContext, useContext, useRef, useState, type ReactNode } from 'react';
+import {
+    createContext,
+    useContext,
+    useEffect,
+    useEffectEvent,
+    useRef,
+    useState,
+    useSyncExternalStore,
+    type ReactNode,
+} from 'react';
 import { useTranslation } from 'react-i18next';
+import { useNavigation } from './Navigation';
+import { usePlaylistSelection } from './PlaylistSelection';
 
 // Chrome opens six connections to a host: one carries the event stream and one is
 // left for everything else.
@@ -41,6 +53,26 @@ export type UploadsContextValue = {
 };
 
 const UploadsContext = createContext<UploadsContextValue | null>(null);
+
+const noUploads: PickedUpload[] = [];
+const subscribeNone = () => () => {};
+
+// What a picker tells, and nothing where there is none.
+function usePicker<T>(picker: FilePicker | undefined, read: (picker: FilePicker) => T, none: T): T {
+    return useSyncExternalStore(
+        picker?.subscribe ?? subscribeNone,
+        () => (picker ? read(picker) : none),
+        () => none,
+    );
+}
+
+// The files another app shared, which wait for the user to say where they go; null
+// while there are none, and where nothing is shared with the client.
+export function useSharedFiles(): (SharedFiles & { drop(): void }) | null {
+    const picker = useTransport()?.picker;
+    const shared = usePicker(picker, found => found.shared(), null);
+    return picker && shared ? { ...shared, drop: picker.dropShared } : null;
+}
 
 export function useUploads(): UploadsContextValue {
     const value = useContext(UploadsContext);
@@ -121,11 +153,42 @@ export function UploadsProvider({ children }: { children: ReactNode }) {
         }
     };
 
-    // What the user picked: its folders and loose files.
+    // What the user picked: the first of it, and how many more.
+    const named = (first: string, count: number) =>
+        count === 1 ? first : t('upload.more', { name: first, count: count - 1 });
+    // Its folders and loose files.
     const nameOf = (files: UploadFile[]) => {
         const picked = [...new Set(files.map(({ path }) => path.split('/')[0]))];
-        return picked.length === 1 ? picked[0] : t('upload.more', { name: picked[0], count: picked.length - 1 });
+        return named(picked[0], picked.length);
     };
+
+    // A transport that has the user pick the files keeps their queue itself; the
+    // page has no files of its own to send there.
+    const picker = useTransport()?.picker;
+    const picked = usePicker(picker, found => found.uploads(), noUploads);
+
+    // Where the user asks to see where an upload went, from the app's notification of it.
+    const { select } = usePlaylistSelection();
+    const { openScreen } = useNavigation();
+    const showPlaylist = useEffectEvent((playlistId: string) => {
+        select(playlistId);
+        openScreen('/');
+    });
+    useEffect(() => picker?.onShowPlaylist(playlistId => showPlaylist(playlistId)), [picker]);
+
+    if (picker) {
+        const pickedValue: UploadsContextValue = {
+            jobs: picked.map(({ folder, ...upload }) => ({
+                ...upload,
+                name: folder ? upload.name : named(upload.name, upload.total),
+            })),
+            start: () => {
+                throw new Error('The transport sends only the files it has the user pick');
+            },
+            cancel: picker.cancel,
+        };
+        return <UploadsContext value={pickedValue}>{children}</UploadsContext>;
+    }
 
     const value: UploadsContextValue = {
         jobs: shown,

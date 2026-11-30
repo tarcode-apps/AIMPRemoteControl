@@ -24,7 +24,8 @@
     "appSave": {
       "denied": "The app has no access to the device's storage",
       "failed": "The app could not save the file"
-    }
+    },
+    "appUpload": "The app could not send the files"
   },
   "connection": {
     "lost": "No connection to the player",
@@ -301,7 +302,8 @@
     "goToPlaying": "Go to the playing track",
     "addFiles": "Files from this computer",
     "addPlaylistFile": "Playlist from this computer",
-    "upload": "Upload from this device",
+    "upload": "Upload files from this device",
+    "uploadFolder": "Upload a folder from this device",
     "addUrl": "Add URL…",
     "addUrlTitle": "Add URL",
     "url": "Enter a link to a playlist, audio, stream or file"
@@ -340,7 +342,14 @@
     "newPlaylist": "New playlist",
     "dropNew": "Drop to create a playlist",
     "waiting": "Waiting to upload:",
-    "queued": "queued"
+    "queued": "queued",
+    "pickInstead": "Dropped files can't be sent from here: pick them with “Upload files from this device”",
+    "sharedTitle": "Upload to AIMP",
+    "sharedMore": "and {{count}} more",
+    "sharedSubmit": "Upload",
+    "sharedTo": "To the playlist",
+    "unavailable": "Files can't be sent from here",
+    "tooManyInApp": "Too many files: {{files}}, the app sends up to {{limit}} at once"
   },
   "trackInfo": {
     "title": "Track information",

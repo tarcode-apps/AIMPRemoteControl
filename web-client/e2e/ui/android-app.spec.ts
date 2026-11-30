@@ -12,7 +12,8 @@ import { t } from './strings';
 // what it is told. A request for the API it makes as the app does, by itself, and
 // marks as its own. A download it looks at as the app does and answers that it saves
 // the file, or that the user did not let it where the test sets `appDenies`. Of
-// events and of the connection it says what a test has it say.
+// events and of the connection it says what a test has it say; what the app tells
+// right after the greeting, a test sets as `appTellsAtHello`.
 async function standInForApp(page: Page, features: string[]) {
     await page.addInitScript(features => {
         const told: string[] = [];
@@ -60,13 +61,22 @@ async function standInForApp(page: Page, features: string[]) {
             postMessage(text) {
                 told.push(text);
                 const message = JSON.parse(text);
-                if (message.type === 'hello') answer({ type: 'hello', features });
+                if (message.type === 'hello') {
+                    answer({ type: 'hello', features });
+                    const then = (window as unknown as { appTellsAtHello?: object[] }).appTellsAtHello ?? [];
+                    for (const told of then) answer(told);
+                }
                 if (message.type === 'request')
                     ask(message).then(answer, () => answer({ type: 'response', id: message.id, error: 'network' }));
                 if (message.type === 'download')
                     download(message).then(answer, () =>
                         answer({ type: 'download', id: message.id, error: 'network' }),
                     );
+                // The user picks two files, unless the test has the app answer otherwise.
+                if (message.type === 'upload') {
+                    const answered = (window as unknown as { appUploads?: object }).appUploads ?? { files: 2 };
+                    answer({ type: 'upload', id: message.id, ...answered });
+                }
             },
         };
     }, features);
@@ -201,6 +211,158 @@ test.describe('in the Android app', () => {
         await page.evaluate(() => Object.assign(window, { appDenies: true }));
         await screen.rowAction('Saved', t('playlist.download'));
         await expect(app.dialog.getByText(t('errors.appSave.denied'))).toBeVisible();
+        expect(own).toEqual([]);
+    });
+
+    test('upload files through the app, and follow them there', async ({ app, page, playlists }) => {
+        const own = ownRequests(page);
+        const playlist = await playlists.create({ tracks: [{ title: 'There' }] });
+        await standInForApp(page, ['api', 'upload']);
+        const screen = new PlaylistScreen(app, playlist.name);
+        await screen.open();
+
+        // The app has the user pick the files, and sends them where the page says.
+        await app.chooseFromMenu(screen.toolbarButton(t('playlist.add')), t('playlist.upload'));
+        const told = async () => (await toldToApp(page)).map(text => JSON.parse(text));
+        await expect.poll(async () => (await told()).filter(message => message.type === 'upload').length).toBe(1);
+        const asked = (await told()).find(message => message.type === 'upload');
+        expect(asked.path).toBe(`/api/v1/playlists/${encodeURIComponent(playlist.id)}/upload?placement=end`);
+        expect(asked.playlistId).toBe(playlist.id);
+        expect(asked.formats).toContain('wav');
+        expect(asked.source).toBe('files');
+        await expect(app.dialog).toBeHidden();
+
+        // Its queue is the app's: the page shows what the app tells of it, and asks it to cancel.
+        const upload = { id: 1000001, playlistId: playlist.id, name: 'One.wav', total: 2, current: 1 };
+        const line = page.getByTestId('upload-job');
+        await appTells(page, {
+            type: 'uploads',
+            uploads: [{ ...upload, state: 'waiting', fileName: 'One.wav', fraction: 0 }],
+        });
+        await expect(line).toContainText(t('upload.waiting'));
+        await expect(line).toContainText(t('upload.more', { name: 'One.wav', count: 1 }));
+        const sending = { ...upload, state: 'sending', current: 2, fileName: 'Two.wav', fraction: 0.5 };
+        await appTells(page, { type: 'uploads', uploads: [sending] });
+        await expect(line).toContainText(t('upload.progress', { current: 2, total: 2 }));
+        await expect(line).toContainText('Two.wav');
+        await expect(line).toContainText('50%');
+        await line.getByRole('button', { name: t('actions.cancel') }).click();
+        await expect.poll(() => toldToApp(page)).toContain('{"type":"cancel","id":1000001}');
+        await appTells(page, { type: 'uploads', uploads: [] });
+        await expect(line).toBeHidden();
+
+        // The player's refusal in its own words, and the app's reason in the device's.
+        const refusal = { status: 403, contentType: 'application/json', body: '{"error":{"code":"x","message":"No"}}' };
+        const failed = { ...upload, state: 'failed', fileName: 'One.wav', fraction: 0 };
+        await appTells(page, { type: 'uploads', uploads: [{ ...failed, error: refusal }] });
+        const name = t('upload.more', { name: 'One.wav', count: 1 });
+        await expect(line).toContainText(t('upload.failed', { name, message: 'No' }));
+        await appTells(page, { type: 'uploads', uploads: [{ ...failed, error: { reason: 'Gone' } }] });
+        await expect(line).toContainText(t('upload.failed', { name, message: 'Gone' }));
+        await line.getByRole('button', { name: t('actions.ok') }).click();
+        await expect.poll(async () => (await told()).filter(message => message.type === 'cancel').length).toBe(2);
+
+        // More files than the app sends at once.
+        await page.evaluate(() => Object.assign(window, { appUploads: { error: 'too many', files: 150, limit: 100 } }));
+        await app.chooseFromMenu(screen.toolbarButton(t('playlist.add')), t('playlist.upload'));
+        await expect(app.toast).toContainText(t('upload.tooManyInApp', { files: 150, limit: 100 }));
+        expect(own).toEqual([]);
+    });
+
+    test('upload a folder through the app', async ({ app, page, playlists }) => {
+        const own = ownRequests(page);
+        const playlist = await playlists.create({ tracks: [{ title: 'There' }] });
+        await standInForApp(page, ['api', 'upload', 'uploadFolder']);
+        const screen = new PlaylistScreen(app, playlist.name);
+        await screen.open();
+
+        await app.chooseFromMenu(screen.toolbarButton(t('playlist.add')), t('playlist.uploadFolder'));
+        const told = async () => (await toldToApp(page)).map(text => JSON.parse(text));
+        await expect.poll(async () => (await told()).filter(message => message.type === 'upload').length).toBe(1);
+        const asked = (await told()).find(message => message.type === 'upload');
+        expect(asked.path).toBe(`/api/v1/playlists/${encodeURIComponent(playlist.id)}/upload?placement=end`);
+        expect(asked.source).toBe('folder');
+
+        // Named by itself in the queue, and not as the first of its files.
+        const upload = { id: 1000001, playlistId: playlist.id, name: 'Album', folder: true, total: 12, current: 1 };
+        await appTells(page, {
+            type: 'uploads',
+            uploads: [{ ...upload, state: 'waiting', fileName: 'Album', fraction: 0 }],
+        });
+        const line = page.getByTestId('upload-job');
+        await expect(line).toContainText('Album');
+        await expect(line).not.toContainText(t('upload.more', { name: 'Album', count: 11 }));
+        await appTells(page, { type: 'uploads', uploads: [] });
+
+        // A folder with nothing to send.
+        await page.evaluate(() => Object.assign(window, { appUploads: { error: 'empty' } }));
+        await app.chooseFromMenu(screen.toolbarButton(t('playlist.add')), t('playlist.uploadFolder'));
+        await expect(app.toast).toContainText(t('upload.nothing'));
+        expect(own).toEqual([]);
+    });
+
+    test('ask where the files another app shared go', async ({ app, page, playlists }) => {
+        const own = ownRequests(page);
+        const playlist = await playlists.create({ tracks: [{ title: 'There' }] });
+        await standInForApp(page, ['api', 'upload', 'share']);
+        const screen = new PlaylistScreen(app, playlist.name);
+        await screen.open();
+        const told = async () => (await toldToApp(page)).map(text => JSON.parse(text));
+        const uploads = async () => (await told()).filter(message => message.type === 'upload');
+
+        // To the playlist on the screen, at its end; the dialog goes as the app sends the files.
+        await appTells(page, { type: 'shared', files: 2, name: 'One.wav' });
+        await expect(app.dialog).toContainText(t('upload.sharedTitle'));
+        await expect(app.dialog).toContainText('One.wav');
+        await expect(app.dialog).toContainText(t('upload.sharedMore', { count: 1 }));
+        await expect(app.dialog.getByRole('radio', { name: playlist.name })).toBeChecked();
+        await app.dialogButton(t('upload.sharedSubmit')).click();
+        await expect.poll(async () => (await uploads()).length).toBe(1);
+        const [toPlaylist] = await uploads();
+        expect(toPlaylist.path).toBe(`/api/v1/playlists/${encodeURIComponent(playlist.id)}/upload?placement=end`);
+        expect(toPlaylist.source).toBe('shared');
+        await appTells(page, { type: 'shared', files: 0 });
+        await expect(app.dialog).toBeHidden();
+
+        // To a new playlist.
+        await appTells(page, { type: 'shared', files: 1, name: 'Solo.wav' });
+        await expect(app.dialog).toContainText('Solo.wav');
+        await app.dialog.getByRole('radio', { name: t('upload.newPlaylist') }).check();
+        await app.dialogButton(t('upload.sharedSubmit')).click();
+        await expect.poll(async () => (await uploads()).length).toBe(2);
+        const toNew = (await uploads())[1];
+        expect(toNew.path).toBe('/api/v1/playlists/upload');
+        expect(toNew.playlistId).toBeNull();
+        await appTells(page, { type: 'shared', files: 0 });
+        await expect(app.dialog).toBeHidden();
+
+        // Nowhere.
+        await appTells(page, { type: 'shared', files: 1, name: 'Solo.wav' });
+        await app.dialogButton(t('actions.cancel')).click();
+        await expect.poll(() => toldToApp(page)).toContain('{"type":"dropShared"}');
+        expect(await uploads()).toHaveLength(2);
+        expect(own).toEqual([]);
+    });
+
+    test('show the playlist an upload went to, as the app asks', async ({ app, page, playlists }) => {
+        const own = ownRequests(page);
+        const project = test.info().project.name;
+        const first = await playlists.create({ name: `rc-e2e First ${project}`, tracks: [{ title: 'First' }] });
+        const target = await playlists.create({ name: `rc-e2e Target ${project}`, tracks: [{ title: 'Target' }] });
+        await standInForApp(page, ['api', 'upload']);
+        // As the app connects the player for the notification of the upload: told once the page greets it.
+        await page.addInitScript(
+            playlistId => Object.assign(window, { appTellsAtHello: [{ type: 'showPlaylist', playlistId }] }),
+            target.id,
+        );
+        await app.goto('/');
+        const shown = new PlaylistScreen(app, target.name);
+        await expect(shown.list).toBeInViewport();
+
+        // And while the page is there, from another playlist.
+        await new PlaylistScreen(app, first.name).show();
+        await appTells(page, { type: 'showPlaylist', playlistId: target.id });
+        await expect(shown.list).toBeInViewport();
         expect(own).toEqual([]);
     });
 

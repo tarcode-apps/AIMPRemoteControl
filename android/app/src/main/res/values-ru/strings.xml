@@ -1,4 +1,4 @@
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="players_saved">Мои плееры</string>
     <string name="players_found">Найдены в сети</string>
     <string name="players_searching">Поиск идёт</string>
@@ -77,19 +77,44 @@
     <string name="call_restore">Восстановить</string>
     <string name="call_resume">Продолжить</string>
 
-    <string name="downloads_channel">Загрузки</string>
+    <string name="downloads_channel">Скачивания</string>
     <string name="downloads_channel_description">Файлы, скачанные с плееров</string>
     <string name="download_running">Скачивание</string>
     <string name="download_done">Скачано</string>
     <string name="download_failed">Не удалось скачать</string>
-    <string name="download_no_player">Плеера больше нет в приложении</string>
-    <string name="download_no_answer">Плеер не отвечает</string>
+    <string name="transfer_no_player">Плеера больше нет в приложении</string>
+    <string name="transfer_no_answer">Плеер не отвечает</string>
     <string name="download_file_gone">Файл удалён</string>
     <string name="download_not_written">Не удалось записать файл: возможно, на устройстве нет места</string>
-    <string name="download_refused">Плеер отказал: HTTP %1$d</string>
+    <string name="transfer_refused">Плеер отказал: HTTP %1$d</string>
     <string name="download_changing">Файл на компьютере постоянно меняется</string>
-    <string name="download_waiting">Нет связи с плеером: загрузка продолжится, когда он ответит</string>
-    <string name="download_resume">Продолжить</string>
+    <string name="download_waiting">Нет связи с плеером: скачивание продолжится, когда он ответит</string>
+    <string name="transfer_resume">Продолжить</string>
+
+    <string name="uploads_channel">Загрузка на плееры</string>
+    <string name="uploads_channel_description">Файлы, отправленные на плееры</string>
+    <string name="upload_running">Загрузка на плеер</string>
+    <string name="upload_done">Загружено на плеер</string>
+    <string name="upload_failed">Не удалось загрузить</string>
+    <string name="upload_more" tools:ignore="PluralsCandidate">%1$s и ещё %2$d</string>
+    <string name="upload_waiting">Нет связи с плеером: загрузка начнётся заново, когда он ответит</string>
+    <string name="upload_file_gone">Файла для отправки больше нет на устройстве</string>
+    <string name="upload_folder_gone">Выбранной папки больше нет на устройстве</string>
+    <string name="upload_file_changed">Не удалось прочитать %1$s: файл удалён или изменился</string>
+    <string name="upload_no_length">Размер файла %1$s неизвестен: его нельзя отправить</string>
+    <string name="upload_unknown">Файлы отправлены, но ответ плеера не пришёл: проверьте плейлист</string>
+    <string name="upload_broken">Плеер раз за разом обрывает загрузку</string>
+    <string name="upload_disabled">Загрузка файлов выключена в настройках плагина</string>
+    <string name="upload_too_large">Файлы больше, чем плеер принимает за раз (%1$s)</string>
+    <string name="upload_too_many">Слишком много файлов: %1$d, плеер принимает за раз до %2$d</string>
+    <plurals name="shared_waiting">
+        <item quantity="one">%d файл ждёт отправки: подключитесь к плееру</item>
+        <item quantity="few">%d файла ждут отправки: подключитесь к плееру</item>
+        <item quantity="many">%d файлов ждут отправки: подключитесь к плееру</item>
+        <item quantity="other">%d файла ждут отправки: подключитесь к плееру</item>
+    </plurals>
+    <string name="shared_drop">Не отправлять</string>
+    <string name="share_target">Загрузить в AIMP</string>
 
     <string name="icon_desktop">Компьютер</string>
     <string name="icon_laptop">Ноутбук</string>

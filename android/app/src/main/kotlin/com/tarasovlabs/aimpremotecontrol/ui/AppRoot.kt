@@ -40,6 +40,8 @@ fun AppRoot(viewModel: PlayersViewModel = viewModel(factory = PlayersViewModel.F
             PlayerWebView(
                 player = connected,
                 connection = viewModel.connection,
+                shownPlaylist = viewModel.shownPlaylist,
+                onPlaylistShown = viewModel::playlistShown,
                 onDisconnect = viewModel::disconnect,
                 onLoginRefused = { viewModel.loginRefused(connected.id) },
                 onLoadFailed = { reason -> viewModel.loadFailed(connected.id, reason) }

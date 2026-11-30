@@ -63,6 +63,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -79,6 +80,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.tarasovlabs.aimpremotecontrol.App
 import com.tarasovlabs.aimpremotecontrol.R
 import kotlin.math.PI
 import kotlin.math.sin
@@ -92,6 +94,8 @@ fun PlayersScreen(viewModel: PlayersViewModel, onEdit: (id: String?) -> Unit) {
     val context = LocalContext.current
     val layout = rememberWindowLayout()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val uploads = (context.applicationContext as App).transfers.uploads
+    val shared by uploads.shared.collectAsStateWithLifecycle()
 
     // The local network is asked for as the list first shows.
     val permissions = rememberPermissions()
@@ -208,6 +212,16 @@ fun PlayersScreen(viewModel: PlayersViewModel, onEdit: (id: String?) -> Unit) {
                     text = stringResource(R.string.webview_outdated, MinWebViewVersion),
                     action = stringResource(R.string.webview_update),
                     onAction = { openWebViewUpdate(context, state.webView.packageName) }
+                )
+            }
+            // Files another app shared wait for a player to go to.
+            shared?.let {
+                Notice(
+                    modifier = NoticePadding,
+                    text = pluralStringResource(R.plurals.shared_waiting, it.files.size, it.files.size),
+                    action = stringResource(R.string.shared_drop),
+                    onAction = uploads::dropShared,
+                    warning = false
                 )
             }
             if (permissions.refused(AppPermission.LocalNetwork)) {
@@ -411,14 +425,25 @@ private fun AddButton(text: String, onClick: () -> Unit) {
     }
 }
 
-/** What keeps the app from what the user wants of it, with the action that helps. */
+/**
+ * What keeps the app from what the user wants of it, with the action that helps; or, not [warning], what waits for
+ * the user, with the action that puts it away.
+ */
 @Composable
-internal fun Notice(text: String, action: String, onAction: () -> Unit, modifier: Modifier = Modifier) {
+internal fun Notice(
+    text: String,
+    action: String,
+    onAction: () -> Unit,
+    modifier: Modifier = Modifier,
+    warning: Boolean = true
+) {
+    val colors = MaterialTheme.colorScheme
+    val content = if (warning) colors.onErrorContainer else colors.onSecondaryContainer
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.errorContainer,
-        contentColor = MaterialTheme.colorScheme.onErrorContainer
+        color = if (warning) colors.errorContainer else colors.secondaryContainer,
+        contentColor = content
     ) {
         Row(
             modifier = Modifier.padding(start = 16.dp, top = 8.dp, end = 4.dp, bottom = 8.dp),
@@ -428,7 +453,7 @@ internal fun Notice(text: String, action: String, onAction: () -> Unit, modifier
             Text(text, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
             TextButton(
                 onClick = onAction,
-                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onErrorContainer)
+                colors = ButtonDefaults.textButtonColors(contentColor = content)
             ) { Text(action) }
         }
     }

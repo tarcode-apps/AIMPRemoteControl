@@ -12,7 +12,8 @@ export type DialogProps = {
     onClose(): void;
     // The content is a form: Enter and a submit button among `actions` submit it.
     onSubmit?(): void;
-    // Below the scrolling content, always in view.
+    // Above the scrolling content and below it, always in view.
+    header?: ReactNode;
     footer?: ReactNode;
     actions?: ReactNode;
     children: ReactNode;
@@ -28,6 +29,7 @@ export function Dialog({
     titleAction,
     onClose,
     onSubmit,
+    header,
     footer,
     actions,
     children,
@@ -64,6 +66,7 @@ export function Dialog({
                     </h2>
                     {titleAction}
                 </div>
+                {header && <div className={styles.header}>{header}</div>}
                 <div className={styles.body}>{children}</div>
                 {footer && <div className={styles.footer}>{footer}</div>}
                 {actions && <div className={styles.actions}>{actions}</div>}

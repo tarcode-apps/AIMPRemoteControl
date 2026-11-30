@@ -73,6 +73,24 @@ export function pickedFiles(files: FileList): UploadFile[] {
     return [...files].map(file => ({ file, path: file.name }));
 }
 
+// Whether the browser's dialog picks a folder. Mobile browsers know the attribute,
+// and pick files all the same, or nothing.
+export function canPickFolders() {
+    return (
+        typeof HTMLInputElement !== 'undefined' &&
+        'webkitdirectory' in HTMLInputElement.prototype &&
+        matchMedia('(any-pointer: fine)').matches
+    );
+}
+
+// The files of a folder picked in a dialog, as a drop of it would have them.
+export function pickedFolder(files: FileList): UploadFile[] {
+    return [...files]
+        .map(file => ({ file, path: file.webkitRelativePath || file.name }))
+        .filter(({ path }) => !path.split('/').some(isSystemEntry))
+        .sort((a, b) => comparePaths(a.path, b.path));
+}
+
 export function totalSize(files: UploadFile[]) {
     return files.reduce((sum, { file }) => sum + file.size, 0);
 }

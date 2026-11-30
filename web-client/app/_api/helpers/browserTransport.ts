@@ -189,4 +189,36 @@ export const browserTransport: Transport = {
         link.click();
         link.remove();
     },
+
+    // By XMLHttpRequest, which tells how much of the body went, as fetch does not.
+    sendFiles(path, files, onProgress, signal) {
+        const cancelled = () => new DOMException('The upload was cancelled', 'AbortError');
+        if (signal.aborted) return Promise.reject(cancelled());
+        return new Promise((resolve, reject) => {
+            const xhr = new XMLHttpRequest();
+            const abort = () => xhr.abort();
+            const settle = (outcome: () => void) => {
+                signal.removeEventListener('abort', abort);
+                outcome();
+            };
+            xhr.open('POST', path);
+            xhr.upload.onprogress = event => onProgress(event.loaded);
+            xhr.onload = () =>
+                settle(() =>
+                    resolve({
+                        status: xhr.status,
+                        contentType: xhr.getResponseHeader('Content-Type'),
+                        text: xhr.responseText,
+                    }),
+                );
+            xhr.onerror = () => settle(() => reject(new NetworkError(undefined)));
+            xhr.onabort = () => settle(() => reject(cancelled()));
+            signal.addEventListener('abort', abort);
+            const form = new FormData();
+            for (const { file, path: name } of files) form.append('file', file, name);
+            xhr.send(form);
+        });
+    },
+
+    direct: true,
 };

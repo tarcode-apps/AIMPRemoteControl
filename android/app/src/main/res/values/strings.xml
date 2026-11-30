@@ -1,4 +1,4 @@
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="app_name" translatable="false">AIMP Remote Control</string>
 
     <string name="players_saved">My players</string>
@@ -87,14 +87,39 @@
     <string name="download_running">Downloading</string>
     <string name="download_done">Downloaded</string>
     <string name="download_failed">Download failed</string>
-    <string name="download_no_player">The player is no longer in the app</string>
-    <string name="download_no_answer">The player does not answer</string>
+    <string name="transfer_no_player">The player is no longer in the app</string>
+    <string name="transfer_no_answer">The player does not answer</string>
     <string name="download_file_gone">The file was deleted</string>
     <string name="download_not_written">Could not write the file: the device may be out of space</string>
-    <string name="download_refused">The player refused: HTTP %1$d</string>
+    <string name="transfer_refused">The player refused: HTTP %1$d</string>
     <string name="download_changing">The file keeps changing on the computer</string>
     <string name="download_waiting">No connection to the player: the download goes on once it answers</string>
-    <string name="download_resume">Continue</string>
+    <string name="transfer_resume">Continue</string>
+
+    <string name="uploads_channel">Uploads</string>
+    <string name="uploads_channel_description">Files sent to the players</string>
+    <string name="upload_running">Uploading</string>
+    <string name="upload_done">Uploaded</string>
+    <string name="upload_failed">Upload failed</string>
+    <!-- The same for any number, as the web client has it. -->
+    <string name="upload_more" tools:ignore="PluralsCandidate">%1$s and %2$d more</string>
+    <string name="upload_waiting">No connection to the player: the upload starts again once it answers</string>
+    <string name="upload_file_gone">A file to send is no longer on the device</string>
+    <string name="upload_folder_gone">The picked folder is no longer on the device</string>
+    <string name="upload_file_changed">Could not read %1$s: the file was deleted or changed</string>
+    <string name="upload_no_length">The size of %1$s is unknown: it cannot be sent</string>
+    <string name="upload_unknown">The files were sent, but the player\'s answer did not come: check the playlist</string>
+    <string name="upload_broken">The player keeps breaking the upload off</string>
+    <string name="upload_disabled">Uploading files is turned off in the plugin settings</string>
+    <string name="upload_too_large">The files are larger than the player takes at once (%1$s)</string>
+    <string name="upload_too_many">Too many files: %1$d, the player takes up to %2$d at once</string>
+    <plurals name="shared_waiting">
+        <item quantity="one">%d shared file waits to be sent: connect to a player</item>
+        <item quantity="other">%d shared files wait to be sent: connect to a player</item>
+    </plurals>
+    <string name="shared_drop">Don\'t send</string>
+    <!-- What the system's Share offers the app as. -->
+    <string name="share_target">Upload to AIMP</string>
 
     <string name="icon_desktop">Computer</string>
     <string name="icon_laptop">Laptop</string>

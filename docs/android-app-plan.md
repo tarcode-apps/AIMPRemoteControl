@@ -137,25 +137,26 @@ it asks another address for.
   player's refusal, which the client shows as before; on a good answer it schedules the job, which asks again. Until the
   app names the feature the client offers no download in the app. The notifications are asked for with the first
   download (Android 13+).
-- In the background: one `JobService` (`transfers/DownloadJob`), a user-initiated data transfer job on Android 14+
-  (`RUN_USER_INITIATED_JOBS`, no time limit, shown among the running apps, its notification set by the job), an ordinary
-  job before that (`setOverrideDeadline(0)`, stopped by the system after ten minutes and started again). A stopped job
-  is rescheduled and resumes from the file's length, with `If-Range` and the `ETag` of the file its bytes are of (the
-  plugin's: size, time of writing and time of the last change of the file's record, so a file written over with its time
-  set back is another; see web-api.md). A file the player has changed meanwhile comes whole, and the download starts
-  over; so does one whose length in `Content-Range` is another, that answers `416` short of its length, or whose rest
-  comes without the tag it was asked for under. A tag is kept only if it is of the plain characters a header takes: with
-  any other the request for the rest could not be made, and the job would fail each time it ran. What a download learns
-  of the player's file is kept apart from its job, in the app's preferences under the file it writes to
-  (`DownloadStates`, `downloads.xml`, out of backups: on another device it names nothing): the system runs a job again
-  with what it was scheduled with, so one that started over would ask for the rest of the file it began with and start
-  over on every run, without end where a run is too short for the file (ten minutes before Android 14). The file is
-  emptied before the new tag is kept, so what is kept never names bytes of another file; a state that is lost costs one
-  more start. The tag is of the file as an answer begins, and a file written to while it is sent comes as a mix of two
-  under the tag of the first. So with the file whole the app asks for the rest once more, under the tag: `416` with the
-  same tag ends the download, anything else starts it over. A download that started over three times is given up with a
-  word of it: a file that is being written, a radio capture, is another each time it is asked for, and so cannot be
-  saved until it is done. A broken connection is tried again within the run after 2, 4, 8, 15 and 30 s while nothing
+- In the background: one `JobService` (`transfers/TransferJob`, of the uploads too: `Transfers` has what the two share,
+  the jobs, their notifications and buttons, the retries and the waiting), a user-initiated data transfer job on Android
+  14+ (`RUN_USER_INITIATED_JOBS`, no time limit, shown among the running apps, its notification set by the job), an
+  ordinary job before that (`setOverrideDeadline(0)`, stopped by the system after ten minutes and started again). A
+  stopped job is rescheduled and resumes from the file's length, with `If-Range` and the `ETag` of the file its bytes
+  are of (the plugin's: size, time of writing and time of the last change of the file's record, so a file written over
+  with its time set back is another; see web-api.md). A file the player has changed meanwhile comes whole, and the
+  download starts over; so does one whose length in `Content-Range` is another, that answers `416` short of its length,
+  or whose rest comes without the tag it was asked for under. A tag is kept only if it is of the plain characters a
+  header takes: with any other the request for the rest could not be made, and the job would fail each time it ran. What
+  a download learns of the player's file is kept apart from its job, in the app's preferences under the file it writes
+  to (`DownloadStates`, `downloads.xml`, out of backups: on another device it names nothing): the system runs a job
+  again with what it was scheduled with, so one that started over would ask for the rest of the file it began with and
+  start over on every run, without end where a run is too short for the file (ten minutes before Android 14). The file
+  is emptied before the new tag is kept, so what is kept never names bytes of another file; a state that is lost costs
+  one more start. The tag is of the file as an answer begins, and a file written to while it is sent comes as a mix of
+  two under the tag of the first. So with the file whole the app asks for the rest once more, under the tag: `416` with
+  the same tag ends the download, anything else starts it over. A download that started over three times is given up
+  with a word of it: a file that is being written, a radio capture, is another each time it is asked for, and so cannot
+  be saved until it is done. A broken connection is tried again within the run after 2, 4, 8, 15 and 30 s while nothing
   more comes, a minute in all (a restart of the player, a moment without Wi-Fi). After that the download waits instead
   of failing: it keeps what it has, its notification says there is no connection, with Continue (the job scheduled anew,
   at once) and Cancel, and the job is handed back to the system with its backoff (`jobFinished(params, true)`, 30 s
@@ -201,14 +202,76 @@ it asks another address for.
 ### Uploads
 
 - The page has no login to send a file with, and a file of gigabytes does not go through the bridge, so the app sends:
-  the client asks over the bridge for an upload to a playlist and a place in it, and the app opens the picker, streams
-  one multipart as the server expects (see the drag & drop upload in [web-api.md](web-api.md)) and tells the client's
-  upload queue of the progress and the outcome. Until the app names the feature the client offers no upload in the app.
-- **Files:** `ACTION_OPEN_DOCUMENT`, filtered by the formats the player takes.
-- **Folders:** `ACTION_OPEN_DOCUMENT_TREE`, walked with `DocumentFile` and sent with relative names
-  (`Album/CD1/01.flac`).
-- Uploads run in the same kind of job as downloads, so that they outlive the page in the background.
-- A share target: "Send to AIMP" for audio files from other apps.
+  the client asks over the bridge for an upload to a path of the API (`upload`), the app opens the picker, streams one
+  multipart as the server expects (see the drag & drop upload in [web-api.md](web-api.md)) and tells the client's upload
+  queue of the progress and the outcome (`uploads`, the whole list whenever it changes, and at once to a page that
+  greets); the queue's Cancel and OK are the app's (`cancel`). The notification tells the same, with its own Cancel: the
+  user's choice was both. Until the app names the feature the client offers no upload in the app, and in the app it
+  takes no files dropped on the page: the page could not send them. The client asks the transport what it can do, never
+  whether it runs in the app: `sendFiles` (a browser: its own dialog and drops), `picker` (the app: files, a folder
+  where it names `uploadFolder`, and the files shared).
+- **Files:** `ACTION_OPEN_DOCUMENT` with several, filtered by the types of the formats the player takes (those the
+  system knows, and any audio); at most 100 in one upload (each is named in the job), and the page is told how many more
+  were picked.
+- **Grants:** the picker's grant of a file, and that of a file shared, belongs to the screen (seen on the emulator: its
+  owner is the activity), and an upload outlives the screen and the process. The job of an upload holds the grant itself
+  (`JobInfo.setClipData`, with the prefix flag for a folder): the system keeps it for as long as the job is there, hands
+  it to the job it schedules in place of one (a stop, a backoff, the app scheduling it anew while it holds it), and
+  drops it with the job. Seen on the emulator: the screen gone, the job's grant alone read the file through a stop by
+  the system and through a wait for the player. A job the system dropped has no grant to go on with: its upload fails as
+  a file that is gone. Stage 10 took lasting grants instead (`takePersistableUriPermission`), at most 128 of an app (512
+  from Android 11), which a file shared does not offer.
+- **Folders:** `ACTION_OPEN_DOCUMENT_TREE`, walked with `DocumentsContract` each time the upload is sent and sent whole
+  with relative names (`Album/CD1/01.flac`), as a folder dropped in a browser: the same system files left out
+  (`droppedFiles.ts`), the same order by path with numbers by value. The page is told `empty` for a folder with no file.
+  The player's `uploadFileLimit` is checked with its settings before the files go. In a browser the menu offers a folder
+  too, through `<input webkitdirectory>`, where a fine pointer is (mobile browsers pick files instead).
+- Uploads run in the job of downloads, so that they outlive the page in the background. An upload is one request, which
+  the player takes whole or not at all: one that broke off, or whose job the system stopped, is sent again from the
+  start; one whose player is not there waits for it as a download does, and goes on as the app finds the player. One
+  whose body went whole and whose answer was lost is given up with a word of it: sent again, its files could go to the
+  playlist twice. For the same reason a job stopped once the body went whole is not run again, and tells what became of
+  the files as it ends. Before the files go the app asks for the player's settings: the Digest challenge comes then and
+  not in the middle of the files, and an upload the player would refuse (uploads turned off, larger than it takes) is
+  refused before it goes, for a player that refuses a request before its body has come closes the connection, and the
+  answer is lost in the files being sent. A player that keeps breaking an upload off while it answers otherwise refuses
+  it. The uploads of a playlist go one after another, in the order they came, as from a browser. Before Android 14 an
+  ordinary job is stopped after ten minutes and sent again from the start, so an upload longer than that never ends
+  there; a foreground service would have to be justified to Google Play.
+- The notification of a finished upload opens the playlist the files went to (`showPlaylist`; a new one by the `id` of
+  the player's answer): the app connects the upload's player, leaving another one through the list, which shows the
+  connection being made; the page is told once, as it greets the app. Other apps may send the activity the same intent,
+  but know no id of a player: those are the app's own.
+- Tried on the Android 17 emulator against a player with a login: three files, one of 53 MB with a Cyrillic name, went
+  in one upload, with the page's queue and the notification telling of it, and the file on the player matched; Cancel on
+  the page mid-upload (the player kept nothing, the grant given back); the job stopped as by the system's timeout
+  (`cmd jobscheduler stop -s 3`), run again and sent from the start (matched); the player killed mid-upload (waited,
+  went on as it came back, and told the player's refusal: the killed player had a new playlist). Not tried: a phone,
+  Android 8–13.
+- **Shared files:** the activity takes `SEND` and `SEND_MULTIPLE` of `audio/*` and of the types of playlists (CUE, M3U,
+  XSPF, WPL, ASX), offered as “Upload to AIMP” (the filter's label; Android 10+ shows it below the app's name), and the
+  player takes what it plays, as from a drop (`singleTask`: one activity in the app's own task, the files come in
+  `onNewIntent`), documents of other apps only (`content:` of a provider that is not the app's: one naming the app's own
+  files would have it send them to the player). The app keeps them until the page says where they go: the page of the
+  connected player asks (`shared`: one of its playlists, at its end, or a new one), and sends them with an `upload` of
+  the source `shared`; with no player connected the list of players shows how many wait, with Don't send, and the page
+  asks once a player is connected. Files shared anew take the place of those that wait; the process gone, they are gone.
+  An app opened again from the recent ones gets the intent it was first opened with (`LAUNCHED_FROM_HISTORY`): files
+  shared then are not taken again, the grant of them went with that screen. Not `application/octet-stream` (the user's
+  choice: the app would be offered for any file of no known type), which is what the system gives a CUE sheet
+  (MediaStore, Android 17): a sheet alone is not offered, one shared with its audio is, for a mixed choice goes as
+  `*/*`, which any filter of types matches; a sheet goes with a folder too. M3U is `audio/x-mpegurl` there, XSPF
+  `application/xspf+xml`.
+- Tried on the Android 17 emulator (stage 11): a folder with a Cyrillic name, a subfolder and system files (`Thumbs.db`,
+  a dot file) went whole, matched, the system files left behind; a 210 MB file, its job stopped by the system's timeout
+  and the screen removed, sent from the start on the job's grant alone (matched); the player killed mid-upload, the
+  screen removed: the job waited, and the system ran it again later on the grant it handed on (matched); with the screen
+  there the app ran it as it found the player. A file shared with no player connected showed on the list of players, and
+  the page asked once connected; Cancel dropped it. Not tried: a phone, Android 8–13. Seen: after the screen was
+  removed, the app did not run the waiting job itself as it found the player again; the system did, later. Shared from
+  the Files app: an XSPF of a stream (its URL went into the playlist), an XSPF with a WAV, a CUE with its WAV (its
+  tracks went in twice: the player's `AddList`, given a sheet and its audio as files of their own, expands both into the
+  sheet's tracks, as from a browser's drop; in a folder they go in once).
 
 ### Notification and volume
 
@@ -416,8 +479,8 @@ uploaded by hand: the API cannot create the app.
 Built: the project, the list of players with their settings, discovery over mDNS, logins kept with the players and
 checked before the web view opens, the web view with back navigation.
 
-The stages, in this order; the first nine are built too. Each stage is one finished change: it is reviewed and tried on
-a device before the next one begins, and builds only on the stages before it.
+The stages, in this order; the first eleven are built too. Each stage is one finished change: it is reviewed and tried
+on a device before the next one begins, and builds only on the stages before it.
 
 1. **HTTP base** (built). OkHttp with a Digest session per player; the check made before connecting moves onto it, so
    that the app has one HTTP stack. On a device: connecting, a wrong password and a player that is off behave as before.
@@ -440,8 +503,8 @@ a device before the next one begins, and builds only on the stages before it.
 7. **Ordinary calls** (built): the receiver, the actions, the record of what was changed; they work with the app closed.
 8. **Calls in messengers** (built), while the service runs.
 9. **Downloads** (built), asked of the app over the bridge.
-10. **Uploads of files,** picked and sent by the app.
-11. **Uploads of folders** and the share target.
+10. **Uploads of files** (built), picked and sent by the app.
+11. **Uploads of folders** and the share target (built).
 12. **Polish,** each a change of its own: binding to Wi-Fi without internet, predictive back, Russian and English
     throughout.
 13. **Release:** signing, CI, Play internal track, F-Droid submission.

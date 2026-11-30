@@ -3,6 +3,7 @@ import { ApiProvider } from './_api/helpers/ApiProvider';
 import { ConnectionBanner } from './_components/connection';
 import { AppKeys } from './_components/keys';
 import { PlayerPanel, PlayerPanelProvider } from './_components/player';
+import { SharedFilesDialog } from './_components/playlists';
 import { Drawer, DrawerContainer, DrawerContent, Sidebar } from './_components/sidenav';
 import { DocumentTitle } from './_components/title';
 import { ToastProvider } from './_components/toast';
@@ -52,6 +53,7 @@ export default function RootLayout({
                                                 <DrawerContent>{children}</DrawerContent>
                                                 <PlayerPanel />
                                             </DrawerContainer>
+                                            <SharedFilesDialog />
                                         </PlayerPanelProvider>
                                     </FileDragProvider>
                                 </UploadsProvider>

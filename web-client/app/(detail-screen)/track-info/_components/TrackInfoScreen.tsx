@@ -2,6 +2,7 @@
 
 import { itemCoverUrl } from '@/app/_api/covers';
 import { ApiError, errorMessage } from '@/app/_api/helpers/errors';
+import { useTransport } from '@/app/_api/helpers/transport';
 import { useLyrics, useTrackInfo } from '@/app/_api/playlists';
 import type { Lyrics, TrackInfo } from '@/app/_api/types';
 import { ToolbarButton, useHoldGesture } from '@/app/_components/buttons';
@@ -12,7 +13,6 @@ import { Screen } from '@/app/_components/pages';
 import { useToast } from '@/app/_components/toast';
 import { useMediaQuery } from '@/app/_hooks/useMediaQuery';
 import { media } from '@/app/_styles/media';
-import { useAppFeature } from '@/app/_utils/androidApp';
 import { formatKilobytes, formatPreciseDuration } from '@/app/_utils/format';
 import clsx from 'clsx';
 import type { TFunction } from 'i18next';
@@ -195,10 +195,9 @@ export function TrackInfoScreen() {
     const toast = useToast();
     const [hasCover, setHasCover] = useState(false);
     const [viewing, setViewing] = useState(false);
-    // A browser shows the image from its address, and saves it under the name the
-    // address offers. In the Android app the page has no login of its own, and the
-    // image comes as the rest of the API does.
-    const loadsCover = useAppFeature('api');
+    // Shown from its address where that works, and then saved under the name the
+    // address offers; otherwise the image comes as the rest of the API does.
+    const loadsCover = useTransport()?.direct === false;
     const original = info && viewing ? originalCoverUrl(info) : undefined;
     const loaded = useCoverLoad(loadsCover ? original : undefined);
     const coverButton = useRef<HTMLButtonElement>(null);

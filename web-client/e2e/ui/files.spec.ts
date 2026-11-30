@@ -107,6 +107,23 @@ test.describe('adding tracks', () => {
         expect(fs.readFileSync(path.join(uploadDir, name)).equals(fs.readFileSync(source))).toBe(true);
     });
 
+    test('a folder uploaded from this device goes up whole', async ({ api, app, media }) => {
+        test.skip(test.info().project.name === 'ui-mobile', 'a phone picks no folder');
+        const album = `rc-e2e Folder ${test.info().project.name}`;
+        media.track('Folder A', { folder: album, name: '1.wav' });
+        media.track('Folder B', { folder: path.join(album, 'CD2'), name: '2.wav' });
+        fs.writeFileSync(path.join(media.dir, album, 'Thumbs.db'), 'junk');
+        const chooser = app.page.waitForEvent('filechooser');
+        await openAddMenu(screen, t('playlist.uploadFolder'));
+        await (await chooser).setFiles(path.join(media.dir, album));
+        await expect.poll(() => api.playlistItemCount(playlist.id)).toBe(2);
+        const items = await api.allItems(playlist.id);
+        expect(items.map(item => path.basename(item.fileUri))).toEqual(['1.wav', '2.wav']);
+        const uploaded = path.dirname(items[0].fileUri);
+        expect(path.dirname(uploaded)).toBe(uploadDir);
+        expect(fs.existsSync(path.join(uploaded, 'Thumbs.db'))).toBe(false);
+    });
+
     // Every folder entered is an entry of the browser's history, so back walks up.
     test('back goes up a folder at a time, and from the drives back to the playlist', async ({
         app,

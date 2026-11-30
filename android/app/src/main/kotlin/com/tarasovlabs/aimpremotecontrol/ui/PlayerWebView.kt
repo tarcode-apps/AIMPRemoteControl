@@ -17,6 +17,8 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -39,19 +41,28 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import com.tarasovlabs.aimpremotecontrol.App
 import com.tarasovlabs.aimpremotecontrol.bridge.BridgeSession
 import com.tarasovlabs.aimpremotecontrol.bridge.Saved
+import com.tarasovlabs.aimpremotecontrol.bridge.SharedView
+import com.tarasovlabs.aimpremotecontrol.bridge.UploadAsk
+import com.tarasovlabs.aimpremotecontrol.bridge.UploadFrom
+import com.tarasovlabs.aimpremotecontrol.bridge.Uploaded
 import com.tarasovlabs.aimpremotecontrol.bridge.WebBridge
 import com.tarasovlabs.aimpremotecontrol.network.playerRoot
 import com.tarasovlabs.aimpremotecontrol.network.sameOrigin
 import com.tarasovlabs.aimpremotecontrol.player.PlayerConnection
 import com.tarasovlabs.aimpremotecontrol.players.Player
+import com.tarasovlabs.aimpremotecontrol.transfers.pickedTypes
 import java.io.ByteArrayInputStream
+import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
@@ -61,7 +72,8 @@ private const val Tag = "PlayerWebView"
  * The web client of the connected player, loaded from the player itself. The pages are the player's public
  * ones; what needs the login, the client asks of the app over the bridge, and the app asks the player
  * through [connection]. [onLoginRefused] comes when the player takes the kept login no more, and
- * [onLoadFailed] when the page does not load.
+ * [onLoadFailed] when the page does not load. The page is told to show [shownPlaylist] as it greets the app, or at
+ * once where it has; [onPlaylistShown] comes then.
  *
  * Back on the client's first screen leaves the app with the player connected, as the player's own app
  * would. The way to the other players is to disconnect, which the client offers: [onDisconnect].
@@ -75,19 +87,54 @@ private const val Tag = "PlayerWebView"
 fun PlayerWebView(
     player: Player,
     connection: StateFlow<PlayerConnection?>,
+    shownPlaylist: Flow<String?>,
+    onPlaylistShown: () -> Unit,
     onDisconnect: () -> Unit,
     onLoginRefused: () -> Unit,
     onLoadFailed: (reason: String) -> Unit
 ) {
     val activity = LocalActivity.current
-    val downloads = (LocalContext.current.applicationContext as App).downloads
+    val transfers = (LocalContext.current.applicationContext as App).transfers
     // A file the page saves may need the downloads folder, and its progress is told in a notification.
     val permissions = rememberPermissions()
+    val uploads = remember(player.id) { transfers.uploads.shown(player.id) }
+    val shared = remember { transfers.uploads.shared.map { it?.let { SharedView(it.files.size, it.name) } } }
+    // What the user picks for an upload, as the system's picker gives it: the files, or the folder.
+    val picking = remember { AtomicReference<CompletableDeferred<List<Uri>>?>() }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { files ->
+        picking.getAndSet(null)?.complete(files)
+    }
+    val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { folder ->
+        picking.getAndSet(null)?.complete(listOfNotNull(folder))
+    }
+    // Has the user pick what the page asked for, and sends it.
+    suspend fun upload(ask: UploadAsk): Uploaded {
+        if (ask.from == UploadFrom.Shared) return transfers.uploads.startShared(player.id, ask.path, ask.playlistId)
+        val picked = CompletableDeferred<List<Uri>>()
+        // One picker at a time: that of a page that is gone may be open still, and would answer for this one.
+        if (!picking.compareAndSet(null, picked)) return Uploaded.Failed
+        try {
+            if (ask.from == UploadFrom.Folder) folderPicker.launch(null) else picker.launch(pickedTypes(ask.formats))
+        } catch (e: ActivityNotFoundException) {
+            Log.w(Tag, "no picker of files: $e")
+            picking.set(null)
+            return Uploaded.Failed
+        }
+        val files = picked.await()
+        return when {
+            files.isEmpty() -> Uploaded.Started(0)
+            ask.from == UploadFrom.Folder ->
+                transfers.uploads.startFolder(player.id, ask.path, ask.playlistId, files.single())
+
+            else -> transfers.uploads.start(player.id, ask.path, ask.playlistId, files)
+        }
+    }
     // Where the requests of the page run: on the main thread, as the bridge hears the page and answers it.
     val scope = remember { MainScope() }
     DisposableEffect(scope) { onDispose { scope.cancel() } }
     val root = remember(player.host, player.port) { playerRoot(player.host, player.port) }
     val disconnect by rememberUpdatedState(onDisconnect)
+    val playlistShown by rememberUpdatedState(onPlaylistShown)
     val refused by rememberUpdatedState(onLoginRefused)
     val loadFailed by rememberUpdatedState(onLoadFailed)
     var view by remember { mutableStateOf<WebView?>(null) }
@@ -133,11 +180,23 @@ fun PlayerWebView(
                             permissions.ask(AppPermission.Storage, AppPermission.Notifications)
                             permissions.answered()
                             if (permissions.allowed(AppPermission.Storage)) {
-                                downloads.start(player.id, saving)
+                                transfers.downloads.start(player.id, saving)
                             } else {
                                 Saved.Denied
                             }
                         },
+                        uploads = uploads,
+                        onUpload = { ask ->
+                            // Its progress is told in a notification as well.
+                            permissions.ask(AppPermission.Notifications)
+                            permissions.answered()
+                            upload(ask)
+                        },
+                        onCancelUpload = transfers.uploads::cancel,
+                        shared = shared,
+                        onDropShared = transfers.uploads::dropShared,
+                        shownPlaylist = shownPlaylist,
+                        onPlaylistShown = { playlistShown() },
                         log = WebBridge::log
                     )
                 }

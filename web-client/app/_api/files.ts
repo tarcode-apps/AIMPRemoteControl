@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { NetworkError } from './helpers/errors';
 import { basePath, request, responseError } from './helpers/request';
+import { transport, type PickSource } from './helpers/transport';
 import type {
     AddItemsRequest,
     FileFormats,
@@ -58,37 +58,25 @@ function uploadUrl(target: UploadTarget) {
     return `${basePath}/playlists/${encodeURIComponent(target.playlistId)}/upload?${query}`;
 }
 
+// Where the transport has the user pick the files and sends them itself, keeping
+// their queue (FilePicker). Resolves to how many go.
+export async function uploadPicked(target: UploadTarget, formats: string[], source: PickSource): Promise<number> {
+    const { picker } = await transport;
+    if (!picker) throw new Error('The transport has no files picked');
+    return picker.pick(uploadUrl(target), target.playlistId, formats, source);
+}
+
 // Sends the files in one request, which the player takes whole or not at all;
 // `onProgress` gets the bytes sent so far. Resolves to the playlist they went to.
-export function uploadFiles(
+export async function uploadFiles(
     target: UploadTarget,
     files: UploadFile[],
     onProgress: (sent: number) => void,
     signal: AbortSignal,
 ): Promise<string> {
-    const cancelled = () => new DOMException('The upload was cancelled', 'AbortError');
-    if (signal.aborted) return Promise.reject(cancelled());
-    return new Promise((resolve, reject) => {
-        const xhr = new XMLHttpRequest();
-        const abort = () => xhr.abort();
-        const settle = (outcome: () => void) => {
-            signal.removeEventListener('abort', abort);
-            outcome();
-        };
-        xhr.open('POST', uploadUrl(target));
-        xhr.upload.onprogress = event => onProgress(event.loaded);
-        xhr.onload = () =>
-            settle(() => {
-                if (xhr.status < 200 || xhr.status >= 300)
-                    reject(responseError(xhr.status, xhr.getResponseHeader('Content-Type'), xhr.responseText));
-                else if (target.playlistId === null) resolve((JSON.parse(xhr.responseText) as { id: string }).id);
-                else resolve(target.playlistId);
-            });
-        xhr.onerror = () => settle(() => reject(new NetworkError(undefined)));
-        xhr.onabort = () => settle(() => reject(cancelled()));
-        signal.addEventListener('abort', abort);
-        const form = new FormData();
-        for (const { file, path } of files) form.append('file', file, path);
-        xhr.send(form);
-    });
+    const { sendFiles } = await transport;
+    if (!sendFiles) throw new Error('The transport sends no files of the page');
+    const { status, contentType, text } = await sendFiles(uploadUrl(target), files, onProgress, signal);
+    if (status < 200 || status >= 300) throw responseError(status, contentType, text);
+    return target.playlistId ?? (JSON.parse(text) as { id: string }).id;
 }

@@ -1,0 +1,54 @@
+{
+    // The plugin, the web client and the Android app each open as a folder of
+    // their own, with their own settings, tasks and launch configurations; the
+    // repository root holds the rest (docs, CI) and the plugin's debug configs.
+    "folders": [
+        { "name": "AIMPRemoteControl", "path": "." },
+        { "name": "plugin", "path": "plugin" },
+        { "name": "web-client", "path": "web-client" },
+        { "name": "android", "path": "android" }
+    ],
+    "settings": {
+        // Each project shows in its own folder only. The names match nothing at
+        // the top of the other folders.
+        "files.exclude": {
+            "plugin": true,
+            "web-client": true,
+            "android": true
+        },
+        // The plugin is CMake's project in its own folder; the root, whose
+        // settings point CMake at plugin/ when it is opened alone, would
+        // configure it a second time.
+        "cmake.exclude": ["${workspaceFolder:AIMPRemoteControl}"],
+        // For the plugin folder, as .vscode/c_cpp_properties.json at the root.
+        "C_Cpp.default.compileCommands": "${workspaceFolder}/out/build/x64-release/compile_commands.json",
+        "C_Cpp.default.cppStandard": "c++20",
+        // The Java language server cannot import an Android Gradle project and
+        // only reports that it failed.
+        "java.import.gradle.enabled": false
+    },
+    "launch": {
+        "version": "0.2.0",
+        "configurations": [],
+        "compounds": [
+            {
+                // The Debug plugin in AIMP under the debugger and the web client
+                // from the dev server, which sends the API to that AIMP.
+                "name": "AIMP + Next Dev",
+                "configurations": [
+                    { "name": "AIMP (Windows)", "folder": "AIMPRemoteControl" },
+                    { "name": "Next Dev", "folder": "web-client" }
+                ],
+                "stopAll": true
+            }
+        ]
+    },
+    "extensions": {
+        "recommendations": [
+            "ms-vscode.cpptools",
+            "ms-vscode.cmake-tools",
+            "dbaeumer.vscode-eslint",
+            "esbenp.prettier-vscode"
+        ]
+    }
+}

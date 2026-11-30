@@ -8,6 +8,14 @@
       "request": "launch",
       "preLaunchTask": "npm: dev",
       "url": "http://localhost:3334/"
+    },
+    {
+      // Builds the client into the running AIMP and opens it there.
+      "name": "Web client in AIMP",
+      "type": "chrome",
+      "request": "launch",
+      "preLaunchTask": "npm: build",
+      "url": "http://localhost:3333/"
     }
   ]
 }

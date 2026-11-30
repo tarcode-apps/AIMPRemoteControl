@@ -140,6 +140,13 @@ The binary cannot run on its own: you debug it inside AIMP. Both IDEs carry the 
 for Debug first and leave AIMP stopped, for the debugger to start it. Debugging in WSL needs `gdb` in the distro
 (`sudo apt-get install -y gdb`).
 
+[AIMPRemoteControl.code-workspace](AIMPRemoteControl.code-workspace) opens the plugin, the web client and the Android
+app in one VS Code window, each as a folder with its own configurations: _Next Dev_ runs the client from the dev server,
+_Web client in AIMP_ builds it into `web-client/out`, which the deployed plugin serves, and opens it there; _AIMP + Next
+Dev_ runs the plugin under the debugger with the client beside it. The task _Deploy Android app_ builds the debug app
+with [android/deploy.ps1](android/deploy.ps1), installs it over adb on the device, or on the emulator it starts when
+there is none, and starts it.
+
 Breakpoints bind only against the symbols of the binary AIMP actually loaded: on Windows the `.pdb` has to sit next to
 the DLL — the build script copies it into `plugin/dist/` whenever it exists — and on Linux `strip` runs for Release
 only, so build with `--debug`.

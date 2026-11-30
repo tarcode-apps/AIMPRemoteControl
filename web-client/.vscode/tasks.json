@@ -19,6 +19,14 @@
           }
         }
       }
+    },
+    {
+      // Writes out/, which the plugin's wwwroot links to after deploy-windows.ps1:
+      // the running AIMP serves the new build at once.
+      "type": "npm",
+      "script": "build",
+      "problemMatcher": [],
+      "group": "build"
     }
   ]
 }

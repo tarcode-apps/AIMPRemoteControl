@@ -1,18 +1,6 @@
-@use "@fontsource-utils/scss" as fontsource;
-@use "@fontsource-variable/material-symbols-outlined/scss" as material-symbols;
 @use "colors";
 @use "mixins";
 @use "typography";
-
-@include fontsource.faces(
-    $metadata: material-symbols.$metadata,
-    $directory: "~@fontsource-variable/material-symbols-outlined/files",
-    $axes: (
-        fill,
-        wght,
-    ),
-    $display: block
-);
 
 // Registered so that a script reading it through getComputedStyle gets a resolved
 // length instead of the raw calc() expression.

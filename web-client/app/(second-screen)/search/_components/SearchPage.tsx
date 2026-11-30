@@ -42,6 +42,9 @@ import { useVirtualizer } from '@tanstack/react-virtual';
 import clsx from 'clsx';
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
+import HeartPlusIcon from '~icons/material-symbols/heart-plus';
+import PlaylistAddIcon from '~icons/material-symbols/playlist-add';
+import PlaylistPlayIcon from '~icons/material-symbols/playlist-play';
 import { useSearchMode } from './SearchMode';
 
 const pendingRows = 12;
@@ -172,17 +175,17 @@ export function SearchPage() {
         return [
             {
                 label: t('playlist.enqueue'),
-                icon: 'playlist_add',
+                icon: PlaylistAddIcon,
                 onSelect: () => enqueueGroup(false),
             },
             {
                 label: t('playlist.enqueueFirst'),
-                icon: 'playlist_play',
+                icon: PlaylistPlayIcon,
                 onSelect: () => enqueueGroup(true),
             },
             {
                 label: t('favorites.add'),
-                icon: 'heart_plus',
+                icon: HeartPlusIcon,
                 onSelect: () => {
                     const selection = mode.groupSelection(group);
                     if (selection) void favoriteActions.addSelection(selection).catch(showError);

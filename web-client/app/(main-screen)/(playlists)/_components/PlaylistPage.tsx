@@ -75,6 +75,17 @@ import {
     type MouseEvent,
 } from 'react';
 import { useTranslation } from 'react-i18next';
+import BlockIcon from '~icons/material-symbols/block';
+import CheckBoxIcon from '~icons/material-symbols/check-box';
+import CheckBoxOutlineBlankIcon from '~icons/material-symbols/check-box-outline-blank';
+import CloseIcon from '~icons/material-symbols/close';
+import HeartPlusIcon from '~icons/material-symbols/heart-plus';
+import IndeterminateCheckBoxIcon from '~icons/material-symbols/indeterminate-check-box';
+import PlaylistAddIcon from '~icons/material-symbols/playlist-add';
+import PlaylistPlayIcon from '~icons/material-symbols/playlist-play';
+import ShuffleIcon from '~icons/material-symbols/shuffle';
+import VerticalAlignBottomIcon from '~icons/material-symbols/vertical-align-bottom';
+import VerticalAlignTopIcon from '~icons/material-symbols/vertical-align-top';
 import { usePlaylistMode } from './PlaylistMode';
 import { usePlaylistLayout } from './usePlaylistLayout';
 
@@ -305,7 +316,7 @@ export function PlaylistPage({ playlist }: PlaylistPageProps) {
     const switchMenuItem = (item: PlaylistItem) => ({
         // The icon shows the switch as it is, the label what the item does to it.
         label: t(item.enabled ? 'playlist.disable' : 'playlist.enable'),
-        icon: item.enabled ? 'check_box' : 'check_box_outline_blank',
+        icon: item.enabled ? CheckBoxIcon : CheckBoxOutlineBlankIcon,
         onSelect: () =>
             setItemEnabled.mutate(
                 { playlistId: playlist.id, index: item.index, enabled: !item.enabled },
@@ -392,17 +403,17 @@ export function PlaylistPage({ playlist }: PlaylistPageProps) {
         return [
             {
                 label: t('playlist.enqueue'),
-                icon: 'playlist_add',
+                icon: PlaylistAddIcon,
                 onSelect: () => enqueueGroup(group, false),
             },
             {
                 label: t('playlist.enqueueFirst'),
-                icon: 'playlist_play',
+                icon: PlaylistPlayIcon,
                 onSelect: () => enqueueGroup(group, true),
             },
             {
                 label: t('favorites.add'),
-                icon: 'heart_plus',
+                icon: HeartPlusIcon,
                 onSelect: () => void favoriteActions.addSelection(groupSelection(group)).catch(showError),
             },
             ...(switches && !docked
@@ -410,10 +421,10 @@ export function PlaylistPage({ playlist }: PlaylistPageProps) {
                       {
                           label: t(allOn ? 'playlist.disable' : 'playlist.enable'),
                           icon: allOn
-                              ? 'check_box'
+                              ? CheckBoxIcon
                               : group.enabledCount
-                                ? 'indeterminate_check_box'
-                                : 'check_box_outline_blank',
+                                ? IndeterminateCheckBoxIcon
+                                : CheckBoxOutlineBlankIcon,
                           onSelect: () => switchGroup(group, !allOn),
                       },
                   ]
@@ -586,15 +597,15 @@ export function PlaylistPage({ playlist }: PlaylistPageProps) {
         dropItems = [
             {
                 label: t('upload.here'),
-                icon: 'playlist_add',
+                icon: PlaylistAddIcon,
                 disabled: disabled || dropMenu.index === null,
                 onSelect: send({ kind: 'at', index: dropMenu.index ?? 0 }),
             },
-            { label: t('upload.atStart'), icon: 'vertical_align_top', disabled, onSelect: send({ kind: 'start' }) },
-            { label: t('upload.atEnd'), icon: 'vertical_align_bottom', disabled, onSelect: send({ kind: 'end' }) },
-            { label: t('upload.scatter'), icon: 'shuffle', disabled, onSelect: send({ kind: 'scatter' }) },
+            { label: t('upload.atStart'), icon: VerticalAlignTopIcon, disabled, onSelect: send({ kind: 'start' }) },
+            { label: t('upload.atEnd'), icon: VerticalAlignBottomIcon, disabled, onSelect: send({ kind: 'end' }) },
+            { label: t('upload.scatter'), icon: ShuffleIcon, disabled, onSelect: send({ kind: 'scatter' }) },
             menuSeparator,
-            { label: t('actions.cancel'), icon: 'close', onSelect: () => {} },
+            { label: t('actions.cancel'), icon: CloseIcon, onSelect: () => {} },
         ];
     }
     let dropLine;
@@ -832,7 +843,7 @@ export function PlaylistPage({ playlist }: PlaylistPageProps) {
             )}
             {dragOver && uploadRefusal && (
                 <div className={styles.dropRefused} data-testid="drop-refused">
-                    <Icon>block</Icon>
+                    <Icon icon={BlockIcon} />
                     <span>{uploadRefusal}</span>
                 </div>
             )}

@@ -9,6 +9,7 @@ import { useMediaQuery } from '@/app/_hooks/useMediaQuery';
 import clsx from 'clsx';
 import { useEffect, useEffectEvent, useRef, useState, type PointerEvent } from 'react';
 import { useTranslation } from 'react-i18next';
+import ArrowRightAltIcon from '~icons/material-symbols/arrow-right-alt';
 import { useErrorToast } from '../toast';
 import styles from './Lyrics.module.scss';
 
@@ -228,7 +229,11 @@ export function Lyrics({ playlistId, fileUri, enabled, className }: LyricsProps)
                         onDoubleClick: () => seek(line),
                     })}
                 >
-                    {synced && i === current && <span className={styles.arrow} />}
+                    {synced && i === current && (
+                        <span className={styles.arrow}>
+                            <ArrowRightAltIcon />
+                        </span>
+                    )}
                     {line.text || blank}
                 </p>
             ))}

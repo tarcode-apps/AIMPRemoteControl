@@ -5,6 +5,11 @@ import { formatDuration } from '@/app/_utils/format';
 import clsx from 'clsx';
 import { useEffect, useRef, type CSSProperties, type PointerEvent } from 'react';
 import { useTranslation } from 'react-i18next';
+import DisabledByDefaultIcon from '~icons/material-symbols/disabled-by-default';
+import DragIndicatorIcon from '~icons/material-symbols/drag-indicator';
+import ExpandLessIcon from '~icons/material-symbols/expand-less';
+import ExpandMoreIcon from '~icons/material-symbols/expand-more';
+import MoreVertIcon from '~icons/material-symbols/more-vert';
 import { IconButton, useHoldGesture } from '../buttons';
 import { ItemCover } from '../cover';
 import { Icon } from '../icons';
@@ -95,9 +100,13 @@ function SwitchedOffMark() {
     const held = useHoldGesture<HTMLSpanElement>(title);
     return (
         <>
-            <Icon className={styles.switchedOff} title={title} style={held.style()} {...held.handlers()}>
-                disabled_by_default
-            </Icon>
+            <Icon
+                className={styles.switchedOff}
+                title={title}
+                style={held.style()}
+                {...held.handlers()}
+                icon={DisabledByDefaultIcon}
+            />
             {held.tooltip}
         </>
     );
@@ -149,7 +158,7 @@ export function DragHandle({
             title={onDragStart && t('playlist.dragHandle')}
             onPointerDown={onDragStart}
         >
-            <Icon>drag_indicator</Icon>
+            <Icon icon={DragIndicatorIcon} />
         </span>
     );
 }
@@ -277,7 +286,7 @@ export function RowMenuIcon({ title, menu }: { title: string; menu: RowMenuButto
                 menu.onClick(event);
             }}
         >
-            <Icon>more_vert</Icon>
+            <Icon icon={MoreVertIcon} />
         </IconButton>
     );
 }
@@ -355,7 +364,7 @@ export function GroupRow({ group, onToggle }: { group: PlaylistGroup; onToggle?(
         >
             <div className={styles.groupName}>{group.name}</div>
             <div className={styles.groupCount}>{group.count}</div>
-            <Icon className={styles.groupChevron}>{group.expanded ? 'expand_less' : 'expand_more'}</Icon>
+            <Icon className={styles.groupChevron} icon={group.expanded ? ExpandLessIcon : ExpandMoreIcon} />
         </button>
     );
 }

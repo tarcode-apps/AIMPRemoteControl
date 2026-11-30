@@ -4,6 +4,8 @@ import { useConnection } from '@/app/_api/helpers/connection';
 import { usePlayerCommand, useSeekBy } from '@/app/_api/player';
 import clsx from 'clsx';
 import { useTranslation } from 'react-i18next';
+import SkipNextIcon from '~icons/material-symbols/skip-next';
+import SkipPreviousIcon from '~icons/material-symbols/skip-previous';
 import { IconButton } from '../buttons';
 import { Icon } from '../icons';
 import { useErrorToast } from '../toast';
@@ -35,7 +37,7 @@ export function SkipButton({ direction, className }: SkipButtonProps) {
             hold={{ delay: seekHoldDelay, repeat: seekInterval, action: () => seekBy(step, showError) }}
             onClick={() => command.mutate(direction, { onError: showError })}
         >
-            <Icon>{direction === 'next' ? 'skip_next' : 'skip_previous'}</Icon>
+            <Icon icon={direction === 'next' ? SkipNextIcon : SkipPreviousIcon} />
         </IconButton>
     );
 }

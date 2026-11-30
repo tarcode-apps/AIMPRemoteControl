@@ -9,6 +9,7 @@ import screenStyles from '@/app/_components/pages/Screen.module.scss';
 import { useErrorToast } from '@/app/_components/toast';
 import { sumSummaries, summaryOf } from '@/app/_utils/summary';
 import { useTranslation } from 'react-i18next';
+import PauseCircleIcon from '~icons/material-symbols/pause-circle';
 import { QueueModeProvider, useQueueMode } from './_components/QueueMode';
 import { QueuePage } from './_components/QueuePage';
 import { QueueToolbar } from './_components/QueueToolbar';
@@ -41,7 +42,7 @@ function QueueScreen() {
             notice={
                 queue?.suspended && (
                     <>
-                        <Icon className={screenStyles.noticeIcon}>pause_circle</Icon>
+                        <Icon className={screenStyles.noticeIcon} icon={PauseCircleIcon} />
                         <span className={screenStyles.noticeText}>{t('queue.suspended')}</span>
                         <TextButton
                             className={screenStyles.noticeButton}

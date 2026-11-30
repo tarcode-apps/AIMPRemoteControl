@@ -23,6 +23,23 @@ import { media } from '@/app/_styles/media';
 import { canPickFolders, pickedFiles, pickedFolder } from '@/app/_utils/droppedFiles';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import AddIcon from '~icons/material-symbols/add';
+import AudioFileIcon from '~icons/material-symbols/audio-file';
+import CheckBoxIcon from '~icons/material-symbols/check-box';
+import CheckBoxOutlineBlankIcon from '~icons/material-symbols/check-box-outline-blank';
+import ChecklistIcon from '~icons/material-symbols/checklist';
+import DeleteSweepIcon from '~icons/material-symbols/delete-sweep';
+import DriveFolderUploadIcon from '~icons/material-symbols/drive-folder-upload';
+import HeartPlusIcon from '~icons/material-symbols/heart-plus';
+import LinkIcon from '~icons/material-symbols/link';
+import ManageSearchIcon from '~icons/material-symbols/manage-search';
+import MyLocationIcon from '~icons/material-symbols/my-location';
+import PlaylistAddIcon from '~icons/material-symbols/playlist-add';
+import PlaylistPlayIcon from '~icons/material-symbols/playlist-play';
+import QueueMusicIcon from '~icons/material-symbols/queue-music';
+import SortIcon from '~icons/material-symbols/sort';
+import SortByAlphaIcon from '~icons/material-symbols/sort-by-alpha';
+import UploadFileIcon from '~icons/material-symbols/upload-file';
 import { usePlaylistMode } from './PlaylistMode';
 import { PlaylistSortDialog } from './SortDialog';
 
@@ -68,13 +85,13 @@ export function PlaylistToolbar() {
         ? [
               {
                   label: t('playlist.enableSelected'),
-                  icon: 'check_box',
+                  icon: CheckBoxIcon,
                   disabled: mode.nothingSelected,
                   onSelect: () => switchSelected(true),
               },
               {
                   label: t('playlist.disableSelected'),
-                  icon: 'check_box_outline_blank',
+                  icon: CheckBoxOutlineBlankIcon,
                   disabled: mode.nothingSelected,
                   onSelect: () => switchSelected(false),
               },
@@ -84,7 +101,7 @@ export function PlaylistToolbar() {
     // finds the plain playlist.
     const extendedSearch = {
         label: t('search.title'),
-        icon: 'manage_search',
+        icon: ManageSearchIcon,
         onSelect: () => {
             const url = mode.text ? `/search/?q=${encodeURIComponent(mode.text)}` : '/search/';
             mode.leaveThen(() => openSecondScreen(url));
@@ -96,7 +113,7 @@ export function PlaylistToolbar() {
         ? [
               {
                   label: t('playlist.removeNonExistent'),
-                  icon: 'delete_sweep',
+                  icon: DeleteSweepIcon,
                   disabled: selected.readOnly,
                   onSelect: () =>
                       removeNonExistent.mutate(selected.id, {
@@ -141,25 +158,25 @@ export function PlaylistToolbar() {
             ? [
                   {
                       label: t('playlist.addFiles'),
-                      icon: 'audio_file',
+                      icon: AudioFileIcon,
                       onSelect: () => mode.leaveThen(() => openSecondScreen(filesScreenHref(selected.id, 'audio'))),
                   },
                   {
                       label: t('playlist.addPlaylistFile'),
-                      icon: 'queue_music',
+                      icon: QueueMusicIcon,
                       onSelect: () => mode.leaveThen(() => openSecondScreen(filesScreenHref(selected.id, 'playlist'))),
                   },
               ]
             : [];
     const uploadEntries: MenuEntry[] = [
         ...(canUpload
-            ? [{ label: t('playlist.upload'), icon: 'upload_file', onSelect: () => pick(fileInput.current, 'files') }]
+            ? [{ label: t('playlist.upload'), icon: UploadFileIcon, onSelect: () => pick(fileInput.current, 'files') }]
             : []),
         ...(canUploadFolder
             ? [
                   {
                       label: t('playlist.uploadFolder'),
-                      icon: 'drive_folder_upload',
+                      icon: DriveFolderUploadIcon,
                       onSelect: () => pick(folderInput.current, 'folder'),
                   },
               ]
@@ -170,7 +187,7 @@ export function PlaylistToolbar() {
         ...browseEntries,
         ...uploadEntries,
         ...separator,
-        { label: t('playlist.addUrl'), icon: 'link', onSelect: () => setUrlDialog(true) },
+        { label: t('playlist.addUrl'), icon: LinkIcon, onSelect: () => setUrlDialog(true) },
     ];
 
     return (
@@ -182,27 +199,27 @@ export function PlaylistToolbar() {
                     <>
                         <Menu
                             title={t('playlist.add')}
-                            icon="add"
+                            icon={AddIcon}
                             Button={ToolbarButton}
                             disabled={!selected || selected.readOnly}
                             items={addEntries}
                         />
                         <ToolbarButton title={t('playlist.select')} onClick={() => mode.setMode('select')}>
-                            <Icon>checklist</Icon>
+                            <Icon icon={ChecklistIcon} />
                         </ToolbarButton>
                         <ToolbarButton
                             title={t('playlist.sort')}
                             disabled={!selected}
                             onClick={() => mode.setMode('sort')}
                         >
-                            <Icon>sort</Icon>
+                            <Icon icon={SortIcon} />
                         </ToolbarButton>
                     </>
                 }
                 moreActions={[
                     {
                         label: t('playlist.goToPlaying'),
-                        icon: 'my_location',
+                        icon: MyLocationIcon,
                         disabled: !playing,
                         onSelect: () => {
                             if (playing) showTrack({ playlistId: playing.playlistId, index: playing.index });
@@ -214,19 +231,19 @@ export function PlaylistToolbar() {
                 selectedActions={[
                     {
                         label: t('playlist.enqueue'),
-                        icon: 'playlist_add',
+                        icon: PlaylistAddIcon,
                         disabled: mode.nothingSelected,
                         onSelect: () => enqueueSelected(false),
                     },
                     {
                         label: t('playlist.enqueueFirst'),
-                        icon: 'playlist_play',
+                        icon: PlaylistPlayIcon,
                         disabled: mode.nothingSelected,
                         onSelect: () => enqueueSelected(true),
                     },
                     {
                         label: t('favorites.add'),
-                        icon: 'heart_plus',
+                        icon: HeartPlusIcon,
                         disabled: mode.nothingSelected,
                         onSelect: addSelectedToFavorites,
                     },
@@ -243,7 +260,7 @@ export function PlaylistToolbar() {
                             className={toolbarStyles.active}
                             onClick={() => mode.setMode(null)}
                         >
-                            <Icon>sort</Icon>
+                            <Icon icon={SortIcon} />
                         </ToolbarButton>
                         {!docked && <span />}
                         <ToolbarButton
@@ -251,7 +268,7 @@ export function PlaylistToolbar() {
                             disabled={!selected || selected.readOnly}
                             onClick={() => setSortDialog(true)}
                         >
-                            <Icon>sort_by_alpha</Icon>
+                            <Icon icon={SortByAlphaIcon} />
                         </ToolbarButton>
                         {selected && (
                             <PlaylistSortDialog

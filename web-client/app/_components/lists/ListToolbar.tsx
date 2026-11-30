@@ -7,6 +7,11 @@ import { media } from '@/app/_styles/media';
 import clsx from 'clsx';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import ChecklistIcon from '~icons/material-symbols/checklist';
+import DeselectIcon from '~icons/material-symbols/deselect';
+import MoreHorizIcon from '~icons/material-symbols/more-horiz';
+import SearchIcon from '~icons/material-symbols/search';
+import SelectAllIcon from '~icons/material-symbols/select-all';
 import { ToolbarButton } from '../buttons';
 import { Icon } from '../icons';
 import { SearchField } from '../inputs';
@@ -72,7 +77,7 @@ export function ListToolbar({
                     title={t(mode.allSelected ? 'playlist.deselectAll' : 'playlist.selectAll')}
                     onClick={mode.toggleAll}
                 >
-                    <Icon>{mode.allSelected ? 'deselect' : 'select_all'}</Icon>
+                    <Icon icon={mode.allSelected ? DeselectIcon : SelectAllIcon} />
                 </ToolbarButton>
                 {mode.mode === 'select' ? (
                     <ToolbarButton
@@ -80,7 +85,7 @@ export function ListToolbar({
                         className={styles.active}
                         onClick={() => mode.setMode(null)}
                     >
-                        <Icon>checklist</Icon>
+                        <Icon icon={ChecklistIcon} />
                     </ToolbarButton>
                 ) : (
                     <span />
@@ -93,14 +98,14 @@ export function ListToolbar({
                             className={styles.active}
                             onClick={() => mode.setQuery(null)}
                         >
-                            <Icon>search</Icon>
+                            <Icon icon={SearchIcon} />
                         </ToolbarButton>
                     ) : (
                         <span />
                     ))}
                 <Menu
                     title={t('playlist.selectedActions')}
-                    icon="more_horiz"
+                    icon={MoreHorizIcon}
                     Button={ToolbarButton}
                     items={selectedActions}
                 />
@@ -119,10 +124,10 @@ export function ListToolbar({
                             className={clsx(mode.query !== null && styles.active)}
                             onClick={() => mode.setQuery(mode.query === null ? '' : null)}
                         >
-                            <Icon>search</Icon>
+                            <Icon icon={SearchIcon} />
                         </ToolbarButton>
                     ))}
-                <Menu title={t('playlist.more')} icon="more_horiz" Button={ToolbarButton} items={moreActions} />
+                <Menu title={t('playlist.more')} icon={MoreHorizIcon} Button={ToolbarButton} items={moreActions} />
             </>
         );
 

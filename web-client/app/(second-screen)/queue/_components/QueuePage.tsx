@@ -32,6 +32,7 @@ import { useVirtualizer } from '@tanstack/react-virtual';
 import clsx from 'clsx';
 import { useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
+import DeleteIcon from '~icons/material-symbols/delete';
 import { useQueueMode } from './QueueMode';
 
 const pendingRows = 6;
@@ -75,7 +76,7 @@ export function QueuePage() {
     const rowMenu = useRowMenu((item: QueueItem) => [
         trackActions.infoItem(item),
         favoriteActions.favoriteMenuItem({ ...item, revision: revisions.get(item.playlistId) }),
-        { label: t('queue.remove'), icon: 'delete', onSelect: () => mode.removeFromQueue([item]) },
+        { label: t('queue.remove'), icon: DeleteIcon, onSelect: () => mode.removeFromQueue([item]) },
     ]);
 
     const drag = usePlaylistDrag({

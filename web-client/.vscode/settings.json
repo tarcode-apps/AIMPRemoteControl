@@ -20,5 +20,8 @@
   },
   "search.exclude": {
     "**/out": true
-  }
+  },
+  // The one set the client imports from, ~icons/material-symbols/<name>: no other
+  // set's prefix is taken for an icon in the code.
+  "iconify.includes": ["material-symbols"]
 }

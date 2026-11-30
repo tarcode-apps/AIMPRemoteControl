@@ -3,6 +3,7 @@
 import { coverPixels, coverStep, type CoverSize } from '@/app/_api/covers';
 import clsx from 'clsx';
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import MusicNoteIcon from '~icons/material-symbols/music-note';
 import { Icon } from '../icons';
 import styles from './Cover.module.scss';
 import { useCoverLoad } from './useCoverLoad';
@@ -66,7 +67,7 @@ export function Cover({ id, urlFor, size, className, style, onLoaded }: CoverPro
 
     return (
         <div ref={box} className={clsx(styles.cover, className)} style={style}>
-            <Icon>music_note</Icon>
+            <Icon icon={MusicNoteIcon} />
             {previous && (
                 // The plugin serves the images itself; there is no optimizer for next/image to use.
                 // eslint-disable-next-line @next/next/no-img-element

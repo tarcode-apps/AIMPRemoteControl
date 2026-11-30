@@ -42,9 +42,8 @@
 }
 
 // Drawn before the current line's first word, out of the text's flow, so that the
-// line does not move when it is reached: the icon font's arrow, the same on
-// every platform, centred on the line. Inline-level, so that its place is
-// where the text starts rather than the box's edge.
+// line does not move when it is reached, and centred on the line. Inline-level,
+// so that its place is where the text starts rather than the box's edge.
 .arrow {
     position: absolute;
     display: inline-flex;
@@ -52,16 +51,9 @@
     height: 22px;
     transform: translateX(calc(-100% - 4px));
 
-    &::before {
-        content: "arrow_right_alt";
-        font-family: var(--font-family-icon);
-        font-size: 24px;
-        font-weight: var(--font-weight-regular);
-        font-style: normal;
-        line-height: 1;
-        font-variation-settings: "FILL" 1;
-        font-feature-settings: "liga";
-        white-space: nowrap;
+    > svg {
+        width: 24px;
+        height: 24px;
     }
 }
 

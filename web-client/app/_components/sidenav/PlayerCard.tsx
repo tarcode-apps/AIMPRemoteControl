@@ -4,6 +4,7 @@ import { useAbout, type About } from '@/app/_api/about';
 import { disconnect, useAppFeature } from '@/app/_utils/androidApp';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import CloseIcon from '~icons/material-symbols/close';
 import { IconButton, TextButton } from '../buttons';
 import { Dialog } from '../dialogs';
 import { Icon } from '../icons';
@@ -34,7 +35,7 @@ export function PlayerCard() {
                 </button>
                 {canDisconnect && (
                     <IconButton title={t('nav.disconnect')} className={styles.disconnect} onClick={disconnect}>
-                        <Icon>close</Icon>
+                        <Icon icon={CloseIcon} />
                     </IconButton>
                 )}
             </div>

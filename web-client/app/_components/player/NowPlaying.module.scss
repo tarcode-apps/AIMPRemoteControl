@@ -262,10 +262,6 @@ $lyrics-page-height: 6 * 22px;
     }
 }
 
-.unfilled {
-    --icon-fill: 0;
-}
-
 .title {
     @include mixins.ellipsis;
 

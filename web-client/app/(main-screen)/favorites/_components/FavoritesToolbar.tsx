@@ -13,6 +13,14 @@ import { favoritesSortModes, useFavorites } from '@/app/_state/Favorites';
 import { media } from '@/app/_styles/media';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import ChecklistIcon from '~icons/material-symbols/checklist';
+import DeleteSweepIcon from '~icons/material-symbols/delete-sweep';
+import HeartMinusIcon from '~icons/material-symbols/heart-minus';
+import PlaylistAddIcon from '~icons/material-symbols/playlist-add';
+import PlaylistPlayIcon from '~icons/material-symbols/playlist-play';
+import SortIcon from '~icons/material-symbols/sort';
+import SortByAlphaIcon from '~icons/material-symbols/sort-by-alpha';
+import ViewListIcon from '~icons/material-symbols/view-list';
 import { selectionOf, useFavoritesMode } from './FavoritesMode';
 import { GroupingDialog } from './GroupingDialog';
 
@@ -44,18 +52,18 @@ export function FavoritesToolbar() {
                             disabled={empty}
                             onClick={() => mode.setMode('select')}
                         >
-                            <Icon>checklist</Icon>
+                            <Icon icon={ChecklistIcon} />
                         </ToolbarButton>
                         <ToolbarButton title={t('playlist.sort')} disabled={empty} onClick={() => mode.setMode('sort')}>
-                            <Icon>sort</Icon>
+                            <Icon icon={SortIcon} />
                         </ToolbarButton>
                     </>
                 }
                 moreActions={[
-                    { label: t('favorites.groupBy'), icon: 'view_list', onSelect: () => setDialog('grouping') },
+                    { label: t('favorites.groupBy'), icon: ViewListIcon, onSelect: () => setDialog('grouping') },
                     {
                         label: t('favorites.clear'),
-                        icon: 'delete_sweep',
+                        icon: DeleteSweepIcon,
                         disabled: favorites.records.length === 0,
                         onSelect: () => favorites.clear(),
                     },
@@ -63,19 +71,19 @@ export function FavoritesToolbar() {
                 selectedActions={[
                     {
                         label: t('playlist.enqueue'),
-                        icon: 'playlist_add',
+                        icon: PlaylistAddIcon,
                         disabled: mode.nothingSelected,
                         onSelect: () => enqueueSelected(false),
                     },
                     {
                         label: t('playlist.enqueueFirst'),
-                        icon: 'playlist_play',
+                        icon: PlaylistPlayIcon,
                         disabled: mode.nothingSelected,
                         onSelect: () => enqueueSelected(true),
                     },
                     {
                         label: t('favorites.remove'),
-                        icon: 'heart_minus',
+                        icon: HeartMinusIcon,
                         disabled: mode.nothingSelected,
                         onSelect: () => mode.removeFavorites(selected),
                     },
@@ -90,11 +98,11 @@ export function FavoritesToolbar() {
                             className={toolbarStyles.active}
                             onClick={() => mode.setMode(null)}
                         >
-                            <Icon>sort</Icon>
+                            <Icon icon={SortIcon} />
                         </ToolbarButton>
                         {!docked && <span />}
                         <ToolbarButton title={t('playlist.sortBy')} onClick={() => setDialog('sort')}>
-                            <Icon>sort_by_alpha</Icon>
+                            <Icon icon={SortByAlphaIcon} />
                         </ToolbarButton>
                     </>
                 }

@@ -6,6 +6,7 @@ import { itemFileUrl } from '@/app/_api/playlists';
 import { useSettings } from '@/app/_api/settings';
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import DownloadIcon from '~icons/material-symbols/download';
 import { TextButton } from '../buttons';
 import { Dialog } from '../dialogs';
 import type { MenuItem } from '../menus';
@@ -40,7 +41,7 @@ export function useTrackDownload(): TrackDownload {
                 ? [
                       {
                           label: t(track.inContainer ? 'playlist.downloadAlbum' : 'playlist.download'),
-                          icon: 'download',
+                          icon: DownloadIcon,
                           disabled: track.isUrl,
                           onSelect: () => void save(itemFileUrl(track.playlistId, track.fileUri)).catch(setError),
                       },

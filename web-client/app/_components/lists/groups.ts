@@ -1,6 +1,10 @@
 import type { PlaylistGroup } from '@/app/_api/types';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import ExpandLessIcon from '~icons/material-symbols/expand-less';
+import ExpandMoreIcon from '~icons/material-symbols/expand-more';
+import UnfoldLessIcon from '~icons/material-symbols/unfold-less';
+import UnfoldMoreIcon from '~icons/material-symbols/unfold-more';
 import type { MenuItem } from '../menus';
 
 // An inclusive span of positions.
@@ -59,11 +63,11 @@ export function useFoldingItems() {
     return (group: PlaylistGroup, { toggle, setAll, disabled = false }: GroupFolding): MenuItem[] => [
         {
             label: t(group.expanded ? 'playlist.collapseGroup' : 'playlist.expandGroup'),
-            icon: group.expanded ? 'expand_less' : 'expand_more',
+            icon: group.expanded ? ExpandLessIcon : ExpandMoreIcon,
             disabled,
             onSelect: () => toggle(group),
         },
-        { label: t('playlist.collapseAll'), icon: 'unfold_less', disabled, onSelect: () => setAll(false) },
-        { label: t('playlist.expandAll'), icon: 'unfold_more', disabled, onSelect: () => setAll(true) },
+        { label: t('playlist.collapseAll'), icon: UnfoldLessIcon, disabled, onSelect: () => setAll(false) },
+        { label: t('playlist.expandAll'), icon: UnfoldMoreIcon, disabled, onSelect: () => setAll(true) },
     ];
 }

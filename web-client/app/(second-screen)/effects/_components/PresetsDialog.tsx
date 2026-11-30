@@ -21,6 +21,10 @@ import { useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import DeleteIcon from '~icons/material-symbols/delete';
+import EditIcon from '~icons/material-symbols/edit';
+import EditNoteIcon from '~icons/material-symbols/edit-note';
+import SaveIcon from '~icons/material-symbols/save';
 import styles from './Effects.module.scss';
 import { PresetNameDialog } from './PresetNameDialog';
 
@@ -126,7 +130,7 @@ export function PresetsDialog({ equalizer, onClose }: PresetsDialogProps) {
                         className={styles.manageButton}
                         onClick={toggleManaging}
                     >
-                        <Icon>edit_note</Icon>
+                        <Icon icon={EditNoteIcon} />
                     </IconButton>
                 }
                 className={clsx(!managing && styles.translucent)}
@@ -155,21 +159,21 @@ export function PresetsDialog({ equalizer, onClose }: PresetsDialogProps) {
                                     disabled={restoring}
                                     onClick={() => setAction({ kind: 'replace', name: preset.name })}
                                 >
-                                    <Icon>save</Icon>
+                                    <Icon icon={SaveIcon} />
                                 </IconButton>
                                 <IconButton
                                     title={t('effects.renamePreset')}
                                     className={styles.presetAction}
                                     onClick={() => setAction({ kind: 'rename', name: preset.name })}
                                 >
-                                    <Icon>edit</Icon>
+                                    <Icon icon={EditIcon} />
                                 </IconButton>
                                 <IconButton
                                     title={t('effects.removePreset')}
                                     className={styles.presetAction}
                                     onClick={() => setAction({ kind: 'remove', name: preset.name })}
                                 >
-                                    <Icon>delete</Icon>
+                                    <Icon icon={DeleteIcon} />
                                 </IconButton>
                             </li>
                         ))}

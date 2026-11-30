@@ -6,6 +6,10 @@ import { useEnqueue } from '@/app/_api/queue';
 import type { MenuItem } from '@/app/_components/menus';
 import { useErrorToast } from '@/app/_components/toast';
 import { useTranslation } from 'react-i18next';
+import InfoIcon from '~icons/material-symbols/info';
+import MyLocationIcon from '~icons/material-symbols/my-location';
+import PlaylistAddIcon from '~icons/material-symbols/playlist-add';
+import PlaylistPlayIcon from '~icons/material-symbols/playlist-play';
 import { useNavigation } from './Navigation';
 import { usePlaylistSelection } from './PlaylistSelection';
 
@@ -37,18 +41,18 @@ export function useTrackActions() {
             const enqueueTrack = (atBeginning: boolean) =>
                 enqueue.mutate({ ...selectionOfTracks([track]), atBeginning }, { onError: showError });
             return [
-                { label: t('playlist.enqueue'), icon: 'playlist_add', onSelect: () => enqueueTrack(false) },
-                { label: t('playlist.enqueueFirst'), icon: 'playlist_play', onSelect: () => enqueueTrack(true) },
+                { label: t('playlist.enqueue'), icon: PlaylistAddIcon, onSelect: () => enqueueTrack(false) },
+                { label: t('playlist.enqueueFirst'), icon: PlaylistPlayIcon, onSelect: () => enqueueTrack(true) },
             ];
         },
         showItem: (track: TrackRef): MenuItem => ({
             label: t('playlist.goToTrack'),
-            icon: 'my_location',
+            icon: MyLocationIcon,
             onSelect: () => showTrack(track),
         }),
         infoItem: (track: TrackFile): MenuItem => ({
             label: t('trackInfo.open'),
-            icon: 'info',
+            icon: InfoIcon,
             onSelect: () => openDetailScreen(trackInfoHref(track)),
         }),
     };

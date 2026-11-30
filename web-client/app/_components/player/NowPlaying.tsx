@@ -15,6 +15,26 @@ import { formatDuration } from '@/app/_utils/format';
 import clsx from 'clsx';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import ArticleIcon from '~icons/material-symbols/article';
+import ExpandMoreIcon from '~icons/material-symbols/expand-more';
+import FavoriteIcon from '~icons/material-symbols/favorite';
+import FavoriteOutlineIcon from '~icons/material-symbols/favorite-outline';
+import MenuIcon from '~icons/material-symbols/menu';
+import MoreHorizIcon from '~icons/material-symbols/more-horiz';
+import NoSoundIcon from '~icons/material-symbols/no-sound';
+import PauseIcon from '~icons/material-symbols/pause';
+import PlayArrowIcon from '~icons/material-symbols/play-arrow';
+import QueueMusicIcon from '~icons/material-symbols/queue-music';
+import RepeatIcon from '~icons/material-symbols/repeat';
+import RepeatOneIcon from '~icons/material-symbols/repeat-one';
+import SensorsIcon from '~icons/material-symbols/sensors';
+import ShuffleIcon from '~icons/material-symbols/shuffle';
+import StopIcon from '~icons/material-symbols/stop';
+import TitleIcon from '~icons/material-symbols/title';
+import VolumeDownIcon from '~icons/material-symbols/volume-down';
+import VolumeMuteIcon from '~icons/material-symbols/volume-mute';
+import VolumeOffIcon from '~icons/material-symbols/volume-off';
+import VolumeUpIcon from '~icons/material-symbols/volume-up';
 import { IconButton } from '../buttons';
 import { TrackCover } from '../cover';
 import { Icon } from '../icons';
@@ -47,9 +67,9 @@ const minSlideTime = 200;
 const parseLyricsShown = (stored: unknown) => (typeof stored === 'boolean' ? stored : undefined);
 
 function volumeIcon(volume: number, mute: boolean) {
-    if (mute) return 'volume_off';
-    if (volume < 0.05) return 'volume_mute';
-    return volume < 0.3 ? 'volume_down' : 'volume_up';
+    if (mute) return VolumeOffIcon;
+    if (volume < 0.05) return VolumeMuteIcon;
+    return volume < 0.3 ? VolumeDownIcon : VolumeUpIcon;
 }
 
 export function NowPlaying() {
@@ -135,7 +155,7 @@ export function NowPlaying() {
                   ? 'player.trackTitle'
                   : 'player.lyrics',
         ),
-        icon: !roomy && lyricsShown ? 'title' : 'article',
+        icon: !roomy && lyricsShown ? TitleIcon : ArticleIcon,
         onSelect: () => setLyricsShown(!lyricsShown),
     };
 
@@ -148,7 +168,7 @@ export function NowPlaying() {
                   menuSeparator,
                   {
                       label: t('player.goToPlaylist'),
-                      icon: 'queue_music',
+                      icon: QueueMusicIcon,
                       onSelect: () => showTrack(playingRef),
                   },
                   menuSeparator,
@@ -242,7 +262,7 @@ export function NowPlaying() {
         <div className={styles.nowPlaying}>
             <header className={styles.header}>
                 <IconButton title={t('nav.menu')} className={styles.nav} onClick={open}>
-                    <Icon>menu</Icon>
+                    <Icon icon={MenuIcon} />
                 </IconButton>
                 {track && !track.isUrl && !volumeOpen && (
                     <Rating
@@ -263,7 +283,7 @@ export function NowPlaying() {
                             disabled={!track?.isUrl || !online}
                             onClick={() => patchPlayer({ radioCapture: !capturing })}
                         >
-                            <Icon>sensors</Icon>
+                            <Icon icon={SensorsIcon} />
                         </IconButton>
                     )}
                     <div ref={volumeRef} className={clsx(styles.volumeArea, volumeOpen && styles.volumeOpen)}>
@@ -278,7 +298,7 @@ export function NowPlaying() {
                                         patchPlayer({ mute: !mute });
                                     }}
                                 >
-                                    <Icon>no_sound</Icon>
+                                    <Icon icon={NoSoundIcon} />
                                 </IconButton>
                                 <Slider
                                     title={t('player.volume')}
@@ -298,11 +318,11 @@ export function NowPlaying() {
                             disabled={!online}
                             onClick={() => setVolumeOpen(!volumeOpen)}
                         >
-                            <Icon>{volumeIcon(shownVolume, mute)}</Icon>
+                            <Icon icon={volumeIcon(shownVolume, mute)} />
                         </IconButton>
                     </div>
                     <IconButton title={t('player.collapse')} className={styles.collapse} onClick={collapse}>
-                        <Icon>expand_more</Icon>
+                        <Icon icon={ExpandMoreIcon} />
                     </IconButton>
                 </div>
             </header>
@@ -325,7 +345,7 @@ export function NowPlaying() {
                         className={clsx(styles.sideButton, styles.sideStart, isFavorite && styles.on)}
                         onClick={favoriteItem.onSelect}
                     >
-                        <Icon className={clsx(!isFavorite && styles.unfilled)}>favorite</Icon>
+                        <Icon icon={isFavorite ? FavoriteIcon : FavoriteOutlineIcon} />
                     </IconButton>
                 ) : (
                     <span />
@@ -365,7 +385,7 @@ export function NowPlaying() {
                 {playing ? (
                     <Menu
                         title={t('player.trackMenu')}
-                        icon="more_horiz"
+                        icon={MoreHorizIcon}
                         items={trackMenu}
                         buttonClassName={clsx(styles.sideButton, styles.sideEnd)}
                     />
@@ -382,7 +402,7 @@ export function NowPlaying() {
                     disabled={!online}
                     onClick={() => player && patchPlayer({ shuffle: !player.shuffle })}
                 >
-                    <Icon>shuffle</Icon>
+                    <Icon icon={ShuffleIcon} />
                 </IconButton>
                 <SkipButton direction="previous" className={styles.wide} />
                 {docked ? (
@@ -393,7 +413,7 @@ export function NowPlaying() {
                             className={clsx(transport.button, styles.wide)}
                             onClick={() => runCommand('stop')}
                         >
-                            <Icon>stop</Icon>
+                            <Icon icon={StopIcon} />
                         </IconButton>
                         <IconButton
                             title={t('player.play')}
@@ -401,7 +421,7 @@ export function NowPlaying() {
                             className={clsx(transport.button, styles.big)}
                             onClick={() => runCommand('play')}
                         >
-                            <Icon>play_arrow</Icon>
+                            <Icon icon={PlayArrowIcon} />
                         </IconButton>
                         <IconButton
                             title={t('player.pause')}
@@ -409,7 +429,7 @@ export function NowPlaying() {
                             className={clsx(transport.button, styles.wide)}
                             onClick={() => runCommand('pause')}
                         >
-                            <Icon>pause</Icon>
+                            <Icon icon={PauseIcon} />
                         </IconButton>
                     </>
                 ) : (
@@ -430,7 +450,7 @@ export function NowPlaying() {
                 >
                     {/* The font has no crossed-out repeat, so the stroke is drawn over it. */}
                     <span className={clsx(styles.repeatIcon, repeat === 'off' && styles.struck)}>
-                        <Icon>{repeat === 'track' ? 'repeat_one' : 'repeat'}</Icon>
+                        <Icon icon={repeat === 'track' ? RepeatOneIcon : RepeatIcon} />
                     </span>
                 </IconButton>
             </div>

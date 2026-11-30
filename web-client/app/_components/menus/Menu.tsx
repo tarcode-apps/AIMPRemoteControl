@@ -12,12 +12,12 @@ import {
     type ToggleEvent,
 } from 'react';
 import { IconButton, type IconButtonProps } from '../buttons';
-import { Icon } from '../icons';
+import { Icon, type IconSvg } from '../icons';
 import styles from './Menu.module.scss';
 
 export type MenuItem = {
     label: string;
-    icon?: string;
+    icon?: IconSvg;
     disabled?: boolean;
     onSelect(): void;
 };
@@ -135,7 +135,7 @@ export function MenuPopover({ id, anchor, items, heading, onClose }: MenuPopover
                             item.onSelect();
                         }}
                     >
-                        {item.icon && <Icon>{item.icon}</Icon>}
+                        {item.icon && <Icon icon={item.icon} />}
                         <span>{item.label}</span>
                     </button>
                 ),
@@ -146,7 +146,7 @@ export function MenuPopover({ id, anchor, items, heading, onClose }: MenuPopover
 
 export type MenuProps = {
     title: string;
-    icon: string;
+    icon: IconSvg;
     items: MenuEntry[];
     disabled?: boolean;
     className?: string;
@@ -168,7 +168,7 @@ export function Menu({ title, icon, items, disabled, className, buttonClassName,
                 popoverTarget={id}
                 style={{ anchorName: anchor } as CSSProperties}
             >
-                <Icon>{icon}</Icon>
+                <Icon icon={icon} />
             </Button>
             <MenuPopover id={id} anchor={anchor} items={items} />
         </div>

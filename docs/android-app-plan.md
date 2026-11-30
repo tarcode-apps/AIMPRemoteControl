@@ -444,17 +444,15 @@ extended by the later ones):
 - one way to the API, made twice, for a browser and for the bridge: requests, images, events and the connection state;
 - the download of a track and the upload of files asked of the app, and hidden in the app until it can do them.
 
-Planned for stage 12, the icons as SVG in place of the icon font. Over a slow link (seen through a VPN that leads back
-to the player) the font of 1.1 MB comes later than the three seconds a browser hides its text for, and the buttons show
-the names of their icons. Each icon becomes an import: `unplugin-icons` for webpack with
-`@iconify-json/material-symbols`, which is the same Material Symbols (Apache 2.0, weight 400) under the names of
-fonts.google.com with hyphens for underscores, `-outline` for the unfilled one. Only the imported icons reach the
-bundle, a wrong name fails the build, and nothing waits for a font; subsetting the font instead needs a list of names
-kept by hand, for they come from properties and data, and a ligature font keeps every ligature of the letters left in
-it. A probe on one component comes first: the plugin with Next 16 and webpack, the licence in
-`third-party-licenses.txt`, the rendering beside the font's, and whether a fill is animated anywhere (two drawings do
-not blend as an axis does). A name computed at run time becomes a table of components, and the arrow of the lyrics'
-line, a `::before` in the font, an element or a mask.
+Done in stage 12, the icons as SVG in place of the icon font. Over a slow link (seen through a VPN that leads back to
+the player) the font of 1.1 MB came later than the three seconds a browser hides its text for, and the buttons showed
+the names of their icons. Each icon is an import: `unplugin-icons` for webpack with `@iconify-json/material-symbols`,
+the same Material Symbols (Apache 2.0, weight 400) under the names of fonts.google.com with hyphens for underscores,
+`-outline` for the unfilled one. Only the imported icons reach the bundle, a wrong name fails the build, and nothing
+waits for a font; the icons are in the exported HTML. Subsetting the font instead would need a list of names kept by
+hand, for they come from properties and data, and a ligature font keeps every ligature of the letters left in it. The
+drawings match the font's at 18 to 40 px; no fill was animated. The set ships no licence file, so its text comes from
+`web-client/licenses/`.
 
 ## Repository and builds
 
@@ -539,7 +537,7 @@ on a device before the next one begins, and builds only on the stages before it.
 10. **Uploads of files** (built), picked and sent by the app.
 11. **Uploads of folders** and the share target (built).
 12. **Polish,** each a change of its own: binding to Wi-Fi without internet (built), predictive back, Russian and
-    English throughout, the web client's icons as SVG.
+    English throughout, the web client's icons as SVG (built).
 13. **Release:** signing, CI, Play internal track, F-Droid submission.
 
 Stages 7 to 11 depend on nothing after stage 5 and may change places; stages 1 to 6 may not. The covers, once a stage of

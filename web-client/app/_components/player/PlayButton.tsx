@@ -4,6 +4,8 @@ import { useConnection } from '@/app/_api/helpers/connection';
 import { usePlayer, usePlayerCommand } from '@/app/_api/player';
 import clsx from 'clsx';
 import { useTranslation } from 'react-i18next';
+import PauseIcon from '~icons/material-symbols/pause';
+import PlayArrowIcon from '~icons/material-symbols/play-arrow';
 import { IconButton } from '../buttons';
 import { Icon } from '../icons';
 import { useErrorToast } from '../toast';
@@ -33,7 +35,7 @@ export function PlayButton({ className }: { className?: string }) {
             }}
             onClick={() => command.mutate(playing ? 'pause' : 'play', { onError: showError })}
         >
-            <Icon>{playing ? 'pause' : 'play_arrow'}</Icon>
+            <Icon icon={playing ? PauseIcon : PlayArrowIcon} />
         </IconButton>
     );
 }

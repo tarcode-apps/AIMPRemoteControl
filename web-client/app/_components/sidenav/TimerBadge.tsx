@@ -7,7 +7,15 @@ import type { ActiveTimer, TimerAction } from '@/app/_api/types';
 import { useRemaining } from '@/app/_hooks/useRemaining';
 import { formatDuration } from '@/app/_utils/format';
 import { useTranslation } from 'react-i18next';
-import { Icon } from '../icons';
+import BedtimeIcon from '~icons/material-symbols/bedtime';
+import CloseIcon from '~icons/material-symbols/close';
+import LogoutIcon from '~icons/material-symbols/logout';
+import PauseIcon from '~icons/material-symbols/pause';
+import PlaylistPlayIcon from '~icons/material-symbols/playlist-play';
+import PowerSettingsNewIcon from '~icons/material-symbols/power-settings-new';
+import QueueMusicIcon from '~icons/material-symbols/queue-music';
+import RestartAltIcon from '~icons/material-symbols/restart-alt';
+import { Icon, type IconSvg } from '../icons';
 import styles from './TimerBadge.module.scss';
 
 // The heaviest action is the one shown: the computer's over the player's over a pause.
@@ -20,19 +28,19 @@ const actionsByWeight: readonly TimerAction[] = [
     'closePlayer',
     'pause',
 ];
-const actionIcons: Record<TimerAction, string> = {
-    shutdown: 'power_settings_new',
-    reboot: 'restart_alt',
-    logOff: 'logout',
-    hibernate: 'bedtime',
-    sleep: 'bedtime',
-    closePlayer: 'close',
-    pause: 'pause',
+const actionIcons: Record<TimerAction, IconSvg> = {
+    shutdown: PowerSettingsNewIcon,
+    reboot: RestartAltIcon,
+    logOff: LogoutIcon,
+    hibernate: BedtimeIcon,
+    sleep: BedtimeIcon,
+    closePlayer: CloseIcon,
+    pause: PauseIcon,
 };
 const triggerIcons = {
-    playlistEnd: 'playlist_play',
-    queueEnd: 'queue_music',
-} as const;
+    playlistEnd: PlaylistPlayIcon,
+    queueEnd: QueueMusicIcon,
+};
 
 // The ring runs along the edge of the sidebar's round badge, its stroke inside it.
 const size = 36;
@@ -116,8 +124,8 @@ export function TimerBadge({ timer }: TimerBadgeProps) {
     let inside;
     if (timer.trigger === 'trackEnd') inside = <span className={styles.count}>{timer.tracksLeft}</span>;
     else if (timer.trigger === 'playlistEnd' || timer.trigger === 'queueEnd')
-        inside = <Icon className={styles.icon}>{triggerIcons[timer.trigger]}</Icon>;
-    else inside = <Icon className={styles.icon}>{actionIcons[action]}</Icon>;
+        inside = <Icon className={styles.icon} icon={triggerIcons[timer.trigger]} />;
+    else inside = <Icon className={styles.icon} icon={actionIcons[action]} />;
 
     let ring;
     if (timed)

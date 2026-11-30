@@ -5,6 +5,9 @@ import { useNavigation } from '@/app/_state/Navigation';
 import { usePlaylistSelection } from '@/app/_state/PlaylistSelection';
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import DeleteIcon from '~icons/material-symbols/delete';
+import EditIcon from '~icons/material-symbols/edit';
+import PlaylistAddIcon from '~icons/material-symbols/playlist-add';
 import type { MenuItem } from '../menus';
 import { useDrawer } from '../sidenav/Drawer';
 import { PlaylistNameDialog } from './PlaylistNameDialog';
@@ -53,15 +56,15 @@ export function usePlaylistActions(onCreated?: () => void): PlaylistActions {
 
     return {
         create,
-        createItem: () => ({ label: t('playlists.create'), icon: 'playlist_add', onSelect: create }),
+        createItem: () => ({ label: t('playlists.create'), icon: PlaylistAddIcon, onSelect: create }),
         renameItem: playlist => ({
             label: t('playlists.rename'),
-            icon: 'edit',
+            icon: EditIcon,
             onSelect: () => setDialog({ kind: 'rename', playlist }),
         }),
         removeItem: playlist => ({
             label: t('playlists.remove'),
-            icon: 'delete',
+            icon: DeleteIcon,
             onSelect: () => setDialog({ kind: 'remove', playlist }),
         }),
         dialogs,

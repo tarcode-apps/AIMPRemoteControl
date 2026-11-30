@@ -10,6 +10,12 @@ import { useFavoriteRelink } from '@/app/_state/Favorites';
 import { useFavoriteActions } from '@/app/_state/useFavoriteActions';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import ChecklistIcon from '~icons/material-symbols/checklist';
+import HeartPlusIcon from '~icons/material-symbols/heart-plus';
+import PlaylistAddIcon from '~icons/material-symbols/playlist-add';
+import PlaylistPlayIcon from '~icons/material-symbols/playlist-play';
+import QueueMusicIcon from '~icons/material-symbols/queue-music';
+import TuneIcon from '~icons/material-symbols/tune';
 import { SearchFieldsDialog } from './SearchFieldsDialog';
 import { useSearchMode } from './SearchMode';
 import { SearchPlaylistsDialog } from './SearchPlaylistsDialog';
@@ -41,37 +47,37 @@ export function SearchToolbar() {
                 idle={
                     <>
                         <ToolbarButton title={t('search.fields')} onClick={() => setDialog('fields')}>
-                            <Icon>tune</Icon>
+                            <Icon icon={TuneIcon} />
                         </ToolbarButton>
                         <ToolbarButton
                             title={t('playlist.select')}
                             disabled={mode.rows.count === 0 || relinking !== null}
                             onClick={() => mode.setMode('select')}
                         >
-                            <Icon>checklist</Icon>
+                            <Icon icon={ChecklistIcon} />
                         </ToolbarButton>
                         <span />
                     </>
                 }
                 moreActions={[
-                    { label: t('search.playlists'), icon: 'queue_music', onSelect: () => setDialog('playlists') },
+                    { label: t('search.playlists'), icon: QueueMusicIcon, onSelect: () => setDialog('playlists') },
                 ]}
                 selectedActions={[
                     {
                         label: t('playlist.enqueue'),
-                        icon: 'playlist_add',
+                        icon: PlaylistAddIcon,
                         disabled: mode.nothingSelected,
                         onSelect: () => enqueueSelected(false),
                     },
                     {
                         label: t('playlist.enqueueFirst'),
-                        icon: 'playlist_play',
+                        icon: PlaylistPlayIcon,
                         disabled: mode.nothingSelected,
                         onSelect: () => enqueueSelected(true),
                     },
                     {
                         label: t('favorites.add'),
-                        icon: 'heart_plus',
+                        icon: HeartPlusIcon,
                         disabled: mode.nothingSelected,
                         onSelect: addSelectedToFavorites,
                     },

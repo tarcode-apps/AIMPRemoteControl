@@ -4,6 +4,11 @@ import { retryConnection, useConnection } from '@/app/_api/helpers/connection';
 import clsx from 'clsx';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
+import CheckCircleIcon from '~icons/material-symbols/check-circle';
+import CloudOffIcon from '~icons/material-symbols/cloud-off';
+import PowerSettingsNewIcon from '~icons/material-symbols/power-settings-new';
+import RefreshIcon from '~icons/material-symbols/refresh';
+import WifiOffIcon from '~icons/material-symbols/wifi-off';
 import { IconButton } from '../buttons';
 import { Icon } from '../icons';
 import styles from './ConnectionBanner.module.scss';
@@ -65,18 +70,18 @@ export function ConnectionBanner() {
     }, [shown]);
 
     const [text, icon] = online
-        ? (['restored', 'check_circle'] as const)
+        ? (['restored', CheckCircleIcon] as const)
         : !deviceOnline
-          ? (['deviceOffline', 'wifi_off'] as const)
+          ? (['deviceOffline', WifiOffIcon] as const)
           : closed
-            ? (['closed', 'power_settings_new'] as const)
-            : (['lost', 'cloud_off'] as const);
+            ? (['closed', PowerSettingsNewIcon] as const)
+            : (['lost', CloudOffIcon] as const);
 
     return (
         <div className={styles.banner} aria-hidden={!shown} inert={!shown} data-testid="connection-banner">
             {/* Mounted anew with each flash, which plays its animation again. */}
             <div key={flashes} className={clsx(styles.content, flashes > 0 && styles.flash)}>
-                <Icon className={styles.icon}>{icon}</Icon>
+                <Icon className={styles.icon} icon={icon} />
                 <div className={styles.text}>
                     <span role="status" className={styles.title}>
                         {t(`connection.${text}`)}
@@ -89,7 +94,7 @@ export function ConnectionBanner() {
                 </div>
                 {!online && (
                     <IconButton title={t('connection.retry')} disabled={retryAt === null} onClick={retryConnection}>
-                        <Icon>refresh</Icon>
+                        <Icon icon={RefreshIcon} />
                     </IconButton>
                 )}
             </div>

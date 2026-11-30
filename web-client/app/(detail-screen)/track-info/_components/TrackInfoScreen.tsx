@@ -8,7 +8,7 @@ import type { Lyrics, TrackInfo } from '@/app/_api/types';
 import { ToolbarButton, useHoldGesture } from '@/app/_components/buttons';
 import { ItemCover } from '@/app/_components/cover';
 import { useCoverLoad } from '@/app/_components/cover/useCoverLoad';
-import { Icon } from '@/app/_components/icons';
+import { Icon, type IconSvg } from '@/app/_components/icons';
 import { Screen } from '@/app/_components/pages';
 import { useToast } from '@/app/_components/toast';
 import { useMediaQuery } from '@/app/_hooks/useMediaQuery';
@@ -19,6 +19,18 @@ import type { TFunction } from 'i18next';
 import { useSearchParams } from 'next/navigation';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import AlbumIcon from '~icons/material-symbols/album';
+import ArticleIcon from '~icons/material-symbols/article';
+import CalendarMonthIcon from '~icons/material-symbols/calendar-month';
+import ContentCopyIcon from '~icons/material-symbols/content-copy';
+import DraftIcon from '~icons/material-symbols/draft';
+import GroupIcon from '~icons/material-symbols/group';
+import ListAltIcon from '~icons/material-symbols/list-alt';
+import MusicNoteIcon from '~icons/material-symbols/music-note';
+import PersonIcon from '~icons/material-symbols/person';
+import PersonEditIcon from '~icons/material-symbols/person-edit';
+import PianoIcon from '~icons/material-symbols/piano';
+import TagIcon from '~icons/material-symbols/tag';
 import { CoverViewer } from './CoverViewer';
 import styles from './TrackInfo.module.scss';
 
@@ -47,7 +59,7 @@ type FieldKey =
 type Line = {
     key: FieldKey;
     value: string | undefined;
-    icon?: string;
+    icon?: IconSvg;
     multiline?: boolean;
 };
 
@@ -80,13 +92,13 @@ function summaryLines(info: TrackInfo, t: TFunction, locale: string): Line[] {
 
 function tagLines(info: TrackInfo): Line[] {
     return [
-        { key: 'title', value: info.title, icon: 'music_note' },
-        { key: 'artist', value: info.artist, icon: 'person' },
-        { key: 'album', value: info.album, icon: 'album' },
-        { key: 'albumArtist', value: info.albumArtist, icon: 'group' },
-        { key: 'genre', value: info.genre, icon: 'piano' },
-        { key: 'year', value: info.year, icon: 'calendar_month' },
-        { key: 'trackNumber', value: info.trackNumber, icon: 'tag' },
+        { key: 'title', value: info.title, icon: MusicNoteIcon },
+        { key: 'artist', value: info.artist, icon: PersonIcon },
+        { key: 'album', value: info.album, icon: AlbumIcon },
+        { key: 'albumArtist', value: info.albumArtist, icon: GroupIcon },
+        { key: 'genre', value: info.genre, icon: PianoIcon },
+        { key: 'year', value: info.year, icon: CalendarMonthIcon },
+        { key: 'trackNumber', value: info.trackNumber, icon: TagIcon },
     ];
 }
 
@@ -94,8 +106,8 @@ function tagLines(info: TrackInfo): Line[] {
 // track, as plain lines; undefined while they are being looked for.
 function lyricsLines(info: TrackInfo, lyrics: string | undefined): Line[] {
     return [
-        { key: 'lyricist', value: info.lyricist, icon: 'person_edit' },
-        { key: 'lyrics', value: lyrics, icon: 'article', multiline: true },
+        { key: 'lyricist', value: info.lyricist, icon: PersonEditIcon },
+        { key: 'lyrics', value: lyrics, icon: ArticleIcon, multiline: true },
     ];
 }
 
@@ -159,7 +171,7 @@ function InfoLine({ line, labelled, onCopy, className }: InfoLineProps) {
     };
     return (
         <div className={clsx(styles.line, className)} data-testid="track-info-line">
-            {line.icon && <Icon className={styles.icon}>{line.icon}</Icon>}
+            {line.icon && <Icon className={styles.icon} icon={line.icon} />}
             <dt className={clsx(styles.label, !labelled && styles.heldLabel)}>{label}</dt>
             <dd className={clsx(styles.value, line.value === '' && styles.empty, line.multiline && styles.multiline)}>
                 <button
@@ -218,10 +230,10 @@ export function TrackInfoScreen() {
                 disabled={!info}
                 onClick={() => setPage(page === 'tags' ? 'lyrics' : 'tags')}
             >
-                <Icon>{page === 'tags' ? 'article' : 'list_alt'}</Icon>
+                <Icon icon={page === 'tags' ? ArticleIcon : ListAltIcon} />
             </ToolbarButton>
             <ToolbarButton title={t('trackInfo.copy')} className={styles.copy} disabled={!info} onClick={copyAll}>
-                <Icon>content_copy</Icon>
+                <Icon icon={ContentCopyIcon} />
             </ToolbarButton>
         </div>
     );
@@ -286,7 +298,7 @@ export function TrackInfoScreen() {
                         <dl className={clsx(styles.fields, styles.fileSection)}>
                             <InfoLine
                                 // On a mobile the path alone, its icon gone with the label.
-                                line={{ key: 'file', value: info.fileUri, icon: docked ? 'draft' : undefined }}
+                                line={{ key: 'file', value: info.fileUri, icon: docked ? DraftIcon : undefined }}
                                 labelled={docked}
                                 onCopy={copy}
                                 className={styles.file}

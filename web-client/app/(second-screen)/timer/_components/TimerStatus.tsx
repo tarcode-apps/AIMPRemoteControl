@@ -9,6 +9,7 @@ import { Screen } from '@/app/_components/pages';
 import { useRemaining } from '@/app/_hooks/useRemaining';
 import { formatDuration } from '@/app/_utils/format';
 import { useTranslation } from 'react-i18next';
+import SelectCheckBoxIcon from '~icons/material-symbols/select-check-box';
 import styles from './Timer.module.scss';
 
 export type TimerStatusScreenProps = {
@@ -68,7 +69,7 @@ export function TimerStatusScreen({ timer }: TimerStatusScreenProps) {
                     <ul className={styles.actionList}>
                         {timer.actions.map(action => (
                             <li key={action} className={styles.action}>
-                                <Icon className={styles.actionIcon}>select_check_box</Icon>
+                                <Icon className={styles.actionIcon} icon={SelectCheckBoxIcon} />
                                 {t(`timer.actions.${action}`)}
                             </li>
                         ))}

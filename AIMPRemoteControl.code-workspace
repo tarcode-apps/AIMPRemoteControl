@@ -48,7 +48,8 @@
             "ms-vscode.cpptools",
             "ms-vscode.cmake-tools",
             "dbaeumer.vscode-eslint",
-            "esbenp.prettier-vscode"
+            "esbenp.prettier-vscode",
+            "antfu.iconify"
         ]
     }
 }

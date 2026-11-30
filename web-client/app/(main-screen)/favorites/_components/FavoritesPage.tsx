@@ -39,6 +39,10 @@ import { useVirtualizer } from '@tanstack/react-virtual';
 import clsx from 'clsx';
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
+import HeartMinusIcon from '~icons/material-symbols/heart-minus';
+import ManageSearchIcon from '~icons/material-symbols/manage-search';
+import PlaylistAddIcon from '~icons/material-symbols/playlist-add';
+import PlaylistPlayIcon from '~icons/material-symbols/playlist-play';
 import { selectionOf, useFavoritesMode, type FavoriteEntry } from './FavoritesMode';
 
 // What a row shows of a favorite that is not in its playlist: its snapshot.
@@ -151,14 +155,14 @@ export function FavoritesPage() {
         const { record, located } = entry;
         const remove = {
             label: t('favorites.remove'),
-            icon: 'heart_minus',
+            icon: HeartMinusIcon,
             onSelect: () => mode.removeFavorites([entry]),
         };
         if (!located)
             return [
                 {
                     label: t('favorites.find'),
-                    icon: 'manage_search',
+                    icon: ManageSearchIcon,
                     onSelect: () => {
                         startRelink(record.fileUri);
                         mode.leaveThen(() => openSecondScreen(`/search/?q=${encodeURIComponent(record.displayText)}`));
@@ -192,19 +196,19 @@ export function FavoritesPage() {
         return [
             {
                 label: t('playlist.enqueue'),
-                icon: 'playlist_add',
+                icon: PlaylistAddIcon,
                 disabled: noTracks,
                 onSelect: () => enqueueMembers(false),
             },
             {
                 label: t('playlist.enqueueFirst'),
-                icon: 'playlist_play',
+                icon: PlaylistPlayIcon,
                 disabled: noTracks,
                 onSelect: () => enqueueMembers(true),
             },
             {
                 label: t('favorites.remove'),
-                icon: 'heart_minus',
+                icon: HeartMinusIcon,
                 onSelect: () => mode.removeFavorites(members),
             },
             menuSeparator,

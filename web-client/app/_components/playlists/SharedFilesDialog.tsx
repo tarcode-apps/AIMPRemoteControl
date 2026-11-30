@@ -8,6 +8,10 @@ import { useSharedFiles } from '@/app/_state/Uploads';
 import clsx from 'clsx';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import LockIcon from '~icons/material-symbols/lock';
+import PlaylistAddIcon from '~icons/material-symbols/playlist-add';
+import QueueMusicIcon from '~icons/material-symbols/queue-music';
+import UploadFileIcon from '~icons/material-symbols/upload-file';
 import { TextButton } from '../buttons';
 import { Dialog } from '../dialogs';
 import dialogStyles from '../dialogs/Dialog.module.scss';
@@ -61,7 +65,7 @@ function OpenSharedFilesDialog({ shared }: OpenSharedFilesDialogProps) {
             onSubmit={submit}
             header={
                 <div className={styles.files}>
-                    <Icon className={styles.filesIcon}>upload_file</Icon>
+                    <Icon className={styles.filesIcon} icon={UploadFileIcon} />
                     <div className={styles.filesText}>
                         <span className={styles.fileName}>{shared.name}</span>
                         {shared.files > 1 && (
@@ -87,7 +91,7 @@ function OpenSharedFilesDialog({ shared }: OpenSharedFilesDialogProps) {
                     </p>
                     <div role="radiogroup" aria-labelledby={sectionId}>
                         <label className={dialogStyles.option}>
-                            <Icon className={styles.rowIcon}>playlist_add</Icon>
+                            <Icon className={styles.rowIcon} icon={PlaylistAddIcon} />
                             <span className={dialogStyles.label}>{t('upload.newPlaylist')}</span>
                             <Radio name="playlist" checked={choice === null} onChange={() => setChoice(null)} />
                         </label>
@@ -96,7 +100,7 @@ function OpenSharedFilesDialog({ shared }: OpenSharedFilesDialogProps) {
                                 key={playlist.id}
                                 className={clsx(dialogStyles.option, playlist.readOnly && dialogStyles.disabled)}
                             >
-                                <Icon className={styles.rowIcon}>{playlist.readOnly ? 'lock' : 'queue_music'}</Icon>
+                                <Icon className={styles.rowIcon} icon={playlist.readOnly ? LockIcon : QueueMusicIcon} />
                                 <span className={dialogStyles.label}>{playlist.name}</span>
                                 <Radio
                                     name="playlist"

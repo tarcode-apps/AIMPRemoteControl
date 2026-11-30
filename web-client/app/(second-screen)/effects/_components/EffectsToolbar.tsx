@@ -7,6 +7,11 @@ import { Switch } from '@/app/_components/inputs';
 import { Menu, menuSeparator, type MenuEntry } from '@/app/_components/menus';
 import clsx from 'clsx';
 import { useTranslation } from 'react-i18next';
+import GraphicEqIcon from '~icons/material-symbols/graphic-eq';
+import ListIcon from '~icons/material-symbols/list';
+import MoreHorizIcon from '~icons/material-symbols/more-horiz';
+import RestartAltIcon from '~icons/material-symbols/restart-alt';
+import SaveIcon from '~icons/material-symbols/save';
 import styles from './Effects.module.scss';
 
 export type EffectsViewKind = 'equalizer' | 'effects';
@@ -40,8 +45,8 @@ export function EffectsToolbar({
     const { t } = useTranslation();
     const equalizer = combined || view === 'equalizer';
     const presetItems: MenuEntry[] = [
-        { label: t('effects.presets'), icon: 'list', onSelect: onPresets },
-        { label: t('effects.saveAs'), icon: 'save', onSelect: onSaveAs },
+        { label: t('effects.presets'), icon: ListIcon, onSelect: onPresets },
+        { label: t('effects.saveAs'), icon: SaveIcon, onSelect: onSaveAs },
     ];
     const auto = state?.equalizer.auto ?? false;
 
@@ -82,12 +87,12 @@ export function EffectsToolbar({
                     aria-pressed={!equalizer}
                     onClick={() => onViewChange(equalizer ? 'effects' : 'equalizer')}
                 >
-                    <Icon>graphic_eq</Icon>
+                    <Icon icon={GraphicEqIcon} />
                 </ToolbarButton>
             )}
             <Menu
                 title={t('effects.more')}
-                icon="more_horiz"
+                icon={MoreHorizIcon}
                 Button={ToolbarButton}
                 disabled={!state}
                 items={
@@ -95,16 +100,16 @@ export function EffectsToolbar({
                     combined
                         ? [
                               ...presetItems,
-                              { label: t('effects.resetEqualizer'), icon: 'restart_alt', onSelect: onResetEqualizer },
+                              { label: t('effects.resetEqualizer'), icon: RestartAltIcon, onSelect: onResetEqualizer },
                               menuSeparator,
-                              { label: t('effects.resetEffects'), icon: 'restart_alt', onSelect: onResetEffects },
+                              { label: t('effects.resetEffects'), icon: RestartAltIcon, onSelect: onResetEffects },
                           ]
                         : equalizer
                           ? [
                                 ...presetItems,
-                                { label: t('effects.reset'), icon: 'restart_alt', onSelect: onResetEqualizer },
+                                { label: t('effects.reset'), icon: RestartAltIcon, onSelect: onResetEqualizer },
                             ]
-                          : [{ label: t('effects.resetEffects'), icon: 'restart_alt', onSelect: onResetEffects }]
+                          : [{ label: t('effects.resetEffects'), icon: RestartAltIcon, onSelect: onResetEffects }]
                 }
             />
         </div>

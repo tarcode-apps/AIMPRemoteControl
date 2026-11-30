@@ -7,6 +7,8 @@ import { useSettings } from '@/app/_api/settings';
 import type { ItemsSelection } from '@/app/_api/types';
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import DeleteIcon from '~icons/material-symbols/delete';
+import PlaylistRemoveIcon from '~icons/material-symbols/playlist-remove';
 import { TextButton } from '../buttons';
 import { Dialog } from '../dialogs';
 import type { MenuItem } from '../menus';
@@ -85,7 +87,7 @@ export function useItemRemoval(): ItemRemoval {
         const entries: MenuItem[] = [
             {
                 label: t('playlist.removeFromPlaylist'),
-                icon: 'playlist_remove',
+                icon: PlaylistRemoveIcon,
                 disabled,
                 onSelect: () => start(removal, false),
             },
@@ -93,7 +95,7 @@ export function useItemRemoval(): ItemRemoval {
         if (canDelete)
             entries.push({
                 label: t('playlist.deleteFromDisk'),
-                icon: 'delete',
+                icon: DeleteIcon,
                 disabled: disabled || noFile,
                 onSelect: () => start(removal, true),
             });

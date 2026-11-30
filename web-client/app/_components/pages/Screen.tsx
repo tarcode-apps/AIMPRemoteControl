@@ -4,8 +4,10 @@ import { useNavigation } from '@/app/_state/Navigation';
 import clsx from 'clsx';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import ArrowBackIcon from '~icons/material-symbols/arrow-back';
+import MenuIcon from '~icons/material-symbols/menu';
 import { IconButton } from '../buttons';
-import { Icon } from '../icons';
+import { Icon, type IconSvg } from '../icons';
 import { useDrawer } from '../sidenav';
 import styles from './Screen.module.scss';
 
@@ -18,7 +20,7 @@ export type ScreenProps = {
     // Shows a back arrow that does this instead of the usual navigation.
     onBack?(): void;
     // Another icon and title for that button, such as an arrow up a folder.
-    backIcon?: string;
+    backIcon?: IconSvg;
     backTitle?: string;
     actions?: ReactNode;
     // A strip under the app bar for a state the whole list is in.
@@ -36,7 +38,7 @@ export function Screen({
     tabs,
     search,
     onBack,
-    backIcon = 'arrow_back',
+    backIcon = ArrowBackIcon,
     backTitle,
     actions,
     notice,
@@ -83,11 +85,11 @@ export function Screen({
                         className={clsx(styles.nav, detail && styles.navDocked)}
                         onClick={onBack ?? goBack}
                     >
-                        <Icon>{backIcon}</Icon>
+                        <Icon icon={backIcon} />
                     </IconButton>
                 ) : (
                     <IconButton title={t('nav.menu')} className={styles.nav} onClick={open}>
-                        <Icon>menu</Icon>
+                        <Icon icon={MenuIcon} />
                     </IconButton>
                 )}
                 {tabs && <div className={styles.tabs}>{tabs}</div>}

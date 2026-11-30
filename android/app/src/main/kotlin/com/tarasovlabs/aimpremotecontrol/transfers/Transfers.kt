@@ -9,6 +9,8 @@ import android.app.job.JobScheduler
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
@@ -52,6 +54,16 @@ private const val Timeout = 30_000L
 // all, through a restart of the player or a moment without Wi-Fi. After them the job waits for the system, which
 // runs it again when it sees fit: from Android 14 on it holds a job that needs the network for up to half an hour.
 private val RetryMs = listOf(2_000L, 4_000L, 8_000L, 15_000L, 30_000L)
+
+// The network a job of the user's needs: any, as NETWORK_TYPE_ANY, but not only one the system has found the internet
+// through, which a player's Wi-Fi may have none of.
+private val AnyNetwork by lazy {
+    NetworkRequest.Builder()
+        .removeCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        .removeCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+        .removeCapability(NetworkCapabilities.NET_CAPABILITY_NOT_RESTRICTED)
+        .build()
+}
 
 // How long a transfer waits for its player: one that has moved nothing for that long is given up.
 private const val MaxWaitMs = 24 * 60 * 60 * 1000L
@@ -193,7 +205,7 @@ class Transfers(
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             val user = job()
                 .setUserInitiated(true)
-                .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+                .setRequiredNetwork(AnyNetwork)
                 .apply { if (transfer is Download && transfer.length > 0) setEstimatedNetworkBytes(transfer.length, 0) }
                 .build()
             // Refused where the app is out of sight: the user left as the player was asked, or continues the transfer

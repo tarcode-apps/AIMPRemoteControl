@@ -4,6 +4,7 @@ import android.app.Application
 import android.app.PendingIntent
 import android.content.Context
 import com.tarasovlabs.aimpremotecontrol.calls.Calls
+import com.tarasovlabs.aimpremotecontrol.network.LocalNetworks
 import com.tarasovlabs.aimpremotecontrol.network.httpCacheDirectory
 import com.tarasovlabs.aimpremotecontrol.player.ConnectedPlayer
 import com.tarasovlabs.aimpremotecontrol.players.PlayersStore
@@ -60,6 +61,7 @@ class App : Application() {
     override fun onCreate() {
         super.onCreate()
         httpCacheDirectory = cacheDir.resolve("http")
+        LocalNetworks.watch(this)
         // The transfers that a restart of the device ended leave files behind.
         transfers.discardLeftovers()
         // The transfers that wait for the connected player go on as the app finds it again: after the screen has

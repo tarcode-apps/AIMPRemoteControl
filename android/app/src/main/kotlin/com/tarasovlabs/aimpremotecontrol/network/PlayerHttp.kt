@@ -33,6 +33,8 @@ private val BaseClient by lazy {
     OkHttpClient.Builder()
         .connectTimeout(ConnectTimeout, TimeUnit.MILLISECONDS)
         .readTimeout(ReadTimeout, TimeUnit.MILLISECONDS)
+        .socketFactory(LocalSocketFactory)
+        .dns(LocalDns)
         .apply { httpCacheDirectory?.let { cache(Cache(it, CacheSize)) } }
         .build()
 }

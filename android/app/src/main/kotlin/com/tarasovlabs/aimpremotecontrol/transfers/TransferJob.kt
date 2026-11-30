@@ -48,6 +48,9 @@ class TransferJob : JobService() {
         return (application as App).transfers.stopped(transfer, byUser, unconnected)
     }
 
+    // Nothing to do: each socket of a transfer finds its network as it connects (LocalNetworks).
+    override fun onNetworkChanged(params: JobParameters) = Unit
+
     override fun onDestroy() {
         scope.cancel()
         super.onDestroy()

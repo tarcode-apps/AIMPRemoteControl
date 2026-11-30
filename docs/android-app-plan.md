@@ -84,7 +84,24 @@ Three rules keep the code where it is first put:
 
 - **Cleartext HTTP** to the local network is allowed by a `network_security_config`; the player serves no HTTPS.
 - **Wi-Fi without internet:** Android moves traffic to mobile data when Wi-Fi has no internet, which loses the player.
-  The process is bound to the Wi-Fi network (`ConnectivityManager.bindProcessToNetwork`), the `WebView` included.
+  The app follows its Wi-Fi and Ethernet networks and their subnets (`network/LocalNetworks.kt`). Each socket of the
+  app's HTTP client is bound, as it connects, to the network whose subnet holds the player's address, and a name the
+  default network does not know is looked up in those networks: the connection, the checks of the list, the calls with
+  the app closed and the transfers all go there, whichever player they are for. The web view makes its sockets itself,
+  so while it shows a player the whole process is bound to that player's network (`bindProcessToNetwork`), and the web
+  view is made only after that; a socket of the app to a player elsewhere is bound to the default network meanwhile.
+  Only a private address is taken for a network's own (10/8, 172.16/12, 192.168/16, fc00::/7): a network may name any
+  subnet, and one the system has found no internet through would take what is meant for the internet. A player in no
+  such subnet (behind a router, through a VPN) is reached through the default network as before, and so is one whose
+  network a VPN refuses to bind: a VPN that takes all traffic lets no app past it unless it says otherwise, both
+  bindings are refused (`EPERM`), and the player is reached only where the VPN itself leads to it. Not binding the whole
+  process always: the calls and the transfers run without the web view, and a player through a VPN or the internet would
+  be lost. The jobs of the transfers ask for any network, not one validated as `NETWORK_TYPE_ANY` does. Tried on Android
+  11 (a OnePlus, whose "intelligent" switch keeps such a Wi-Fi and sends the traffic to mobile data): connecting, the
+  web view, the controls and the search work; with a VPN that takes all traffic the player is lost until the VPN is off,
+  and slow where the VPN leads back to it; a VPN that leaves the local network alone changes nothing. On the emulator of
+  Android 17 the system takes that request and runs the job; a Wi-Fi without internet is not tried on Android 14 or
+  later.
 - **Digest:** OkHttp has no Digest of its own, and the app signs requests itself (the probe showed it is enough): one
   session per player with `nonce`, `cnonce`, an atomic `nc`, a retry on `stale=true`. The server answers a reused `nc`
   with `stale=true` (see [remote-control-protocol.md](remote-control-protocol.md)), so parallel requests share one
@@ -196,8 +213,7 @@ it asks another address for.
   justify, and a second way of doing the same. A plain coroutine dies with the process. Tried on the emulators (Android
   17 and 11): a 400 MB file with a Cyrillic name, a connection broken by the server (httplib's write timeout of 5 s,
   when the starved emulator read too slowly) and a job stopped by the system both resumed, the checksum matched; cancel
-  deletes the pending file. Not tried: a phone, Android 8–9, Wi-Fi without internet (the transfer job needs a network,
-  which the system may take to be one with internet: stage 12).
+  deletes the pending file. Not tried: a phone, Android 8–9, Wi-Fi without internet (stage 12, see Network).
 
 ### Uploads
 
@@ -401,6 +417,11 @@ the call the volume or the playback comes back unless the user changed it meanwh
 - mDNS: the plugin announces the service `_aimp-remote._tcp`, and the app looks for it with `NsdManager`. The UDP
   discovery on port 3332 stays for the old app alone. A kept player is its address and nothing else: the app connects to
   the kept address only. `GET /api/v1/settings` tells whether a login is needed (`401`).
+- Before Android 14 the system resolves one found service at a time for each `NsdManager` and cannot cancel a
+  resolution, and one that never ends stops the others for as long as the process lives: seen with a record Windows kept
+  without its TXT (`Home PC(1)`, left where a registration was once taken back by the wanted name and not the one the
+  system gave). The app resolves through one queue for the process, gives a resolution ten seconds, then leaves its
+  manager for a new one and does not ask for that service again until the system has lost it.
 - Passwords are kept in DataStore, in a file of their own in the app's private storage, and not sealed with a key of the
   Android Keystore: such a key stays on its device, and the passwords would not survive a move to a new one. A backup
   takes them only where nobody but the user can read the copy: a transfer from device to device, and a copy in the cloud
@@ -422,6 +443,18 @@ extended by the later ones):
 - detecting the app, and the button that disconnects from the player;
 - one way to the API, made twice, for a browser and for the bridge: requests, images, events and the connection state;
 - the download of a track and the upload of files asked of the app, and hidden in the app until it can do them.
+
+Planned for stage 12, the icons as SVG in place of the icon font. Over a slow link (seen through a VPN that leads back
+to the player) the font of 1.1 MB comes later than the three seconds a browser hides its text for, and the buttons show
+the names of their icons. Each icon becomes an import: `unplugin-icons` for webpack with
+`@iconify-json/material-symbols`, which is the same Material Symbols (Apache 2.0, weight 400) under the names of
+fonts.google.com with hyphens for underscores, `-outline` for the unfilled one. Only the imported icons reach the
+bundle, a wrong name fails the build, and nothing waits for a font; subsetting the font instead needs a list of names
+kept by hand, for they come from properties and data, and a ligature font keeps every ligature of the letters left in
+it. A probe on one component comes first: the plugin with Next 16 and webpack, the licence in
+`third-party-licenses.txt`, the rendering beside the font's, and whether a fill is animated anywhere (two drawings do
+not blend as an axis does). A name computed at run time becomes a table of components, and the arrow of the lyrics'
+line, a `::before` in the font, an element or a mask.
 
 ## Repository and builds
 
@@ -505,8 +538,8 @@ on a device before the next one begins, and builds only on the stages before it.
 9. **Downloads** (built), asked of the app over the bridge.
 10. **Uploads of files** (built), picked and sent by the app.
 11. **Uploads of folders** and the share target (built).
-12. **Polish,** each a change of its own: binding to Wi-Fi without internet, predictive back, Russian and English
-    throughout.
+12. **Polish,** each a change of its own: binding to Wi-Fi without internet (built), predictive back, Russian and
+    English throughout, the web client's icons as SVG.
 13. **Release:** signing, CI, Play internal track, F-Droid submission.
 
 Stages 7 to 11 depend on nothing after stage 5 and may change places; stages 1 to 6 may not. The covers, once a stage of

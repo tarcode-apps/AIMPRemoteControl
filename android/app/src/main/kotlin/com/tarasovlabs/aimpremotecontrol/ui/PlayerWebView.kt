@@ -46,6 +46,7 @@ import com.tarasovlabs.aimpremotecontrol.bridge.UploadAsk
 import com.tarasovlabs.aimpremotecontrol.bridge.UploadFrom
 import com.tarasovlabs.aimpremotecontrol.bridge.Uploaded
 import com.tarasovlabs.aimpremotecontrol.bridge.WebBridge
+import com.tarasovlabs.aimpremotecontrol.network.LocalNetworks
 import com.tarasovlabs.aimpremotecontrol.network.playerRoot
 import com.tarasovlabs.aimpremotecontrol.network.sameOrigin
 import com.tarasovlabs.aimpremotecontrol.player.PlayerConnection
@@ -144,6 +145,9 @@ fun PlayerWebView(
     var greeted by remember { mutableStateOf(false) }
     // Counts the web views made for the player: one whose renderer is gone is good for nothing.
     var generation by remember { mutableIntStateOf(0) }
+    // The web view connects through the process's network, which is to be the player's before the page loads.
+    var networkSettled by remember(root) { mutableStateOf(false) }
+    LaunchedEffect(root) { LocalNetworks.holdProcess(root.host) { networkSettled = true } }
 
     BackHandler {
         when {
@@ -169,7 +173,7 @@ fun PlayerWebView(
                 .fillMaxSize()
                 .safeDrawingPadding()
         ) {
-            key(player.id, generation) {
+            if (networkSettled) key(player.id, generation) {
                 val bridge = remember {
                     BridgeSession(
                         scope = scope,

@@ -1,6 +1,8 @@
 package com.tarasovlabs.aimpremotecontrol.discovery
 
+import android.annotation.SuppressLint
 import android.content.Context
+import android.content.res.Configuration
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.os.Build
@@ -13,6 +15,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+
+private const val Tag = "PlayerDiscovery"
 
 /** A player as its plugin announces it. The addresses and the attributes come with the resolution. */
 data class DiscoveredPlayer(
@@ -63,8 +67,6 @@ class PlayerDiscovery(context: Context) {
 
     private var listener: NsdManager.DiscoveryListener? = null
     private val watched = HashMap<String, NsdManager.ServiceInfoCallback>()
-    private val toResolve = ArrayDeque<NsdServiceInfo>()
-    private var resolving = false
 
     fun start() {
         if (listener != null) return
@@ -103,9 +105,10 @@ class PlayerDiscovery(context: Context) {
         }
         if (Build.VERSION.SDK_INT >= 34) {
             watched.values.forEach(::unwatch)
+        } else {
+            LegacyResolver.cancel(this)
         }
         watched.clear()
-        toResolve.clear()
         players = emptyMap()
     }
 
@@ -118,18 +121,15 @@ class PlayerDiscovery(context: Context) {
     private fun found(info: NsdServiceInfo) {
         val name = info.serviceName
         if (players[name] == null) players = players + (name to DiscoveredPlayer(name))
-        if (Build.VERSION.SDK_INT >= 34) {
-            watch(info)
-        } else {
-            toResolve.addLast(info)
-            resolveNext()
-        }
+        if (Build.VERSION.SDK_INT >= 34) watch(info) else resolve(info)
     }
 
     private fun lost(name: String) {
         players = players - name
         if (Build.VERSION.SDK_INT >= 34) {
             watched.remove(name)?.let(::unwatch)
+        } else {
+            LegacyResolver.forget(name)
         }
     }
 
@@ -167,34 +167,15 @@ class PlayerDiscovery(context: Context) {
         }
     }
 
-    // Before Android 14 the system resolves one service at a time and refuses a second request meanwhile.
-    private fun resolveNext() {
-        if (resolving) return
-        val info = toResolve.removeFirstOrNull() ?: return
+    private fun resolve(info: NsdServiceInfo) {
         val name = info.serviceName
         val asked = listener
-        resolving = true
-        val resolved = object : NsdManager.ResolveListener {
-            override fun onResolveFailed(serviceInfo: NsdServiceInfo, errorCode: Int) {
-                Log.w(Tag, "No address of $name: error $errorCode")
-                finish { it }
-            }
-
-            @Suppress("DEPRECATION")
-            override fun onServiceResolved(serviceInfo: NsdServiceInfo) = finish {
-                describe(serviceInfo, listOfNotNull(serviceInfo.host))
-            }
-
-            private fun finish(change: (DiscoveredPlayer) -> DiscoveredPlayer) {
-                main.post {
-                    resolving = false
-                    if (listener === asked) players[name]?.let { players = players + (name to change(it)) }
-                    resolveNext()
-                }
+        LegacyResolver.resolve(context, info, this) { resolved ->
+            if (listener === asked) {
+                @Suppress("DEPRECATION")
+                players[name]?.let { players = players + (name to describe(resolved, listOfNotNull(resolved.host))) }
             }
         }
-        @Suppress("DEPRECATION")
-        nsd.resolveService(info, resolved)
     }
 
     private fun describe(info: NsdServiceInfo, addresses: List<InetAddress>): DiscoveredPlayer {
@@ -207,7 +188,85 @@ class PlayerDiscovery(context: Context) {
     }
 
     companion object {
-        private const val Tag = "PlayerDiscovery"
         const val ServiceType = "_aimp-remote._tcp"
+    }
+}
+
+/**
+ * Resolves the services before Android 14, on the main thread, for all the searches of the process: the system
+ * resolves one service at a time for each manager and refuses another meanwhile, and a resolution that never
+ * ends, as of a service announced without its TXT record, is not to be cancelled. One that takes too long is
+ * given up on with its manager, whose resolutions would be refused from then on; its service is not asked for
+ * again until the system has lost it.
+ */
+@SuppressLint("StaticFieldLeak")
+private object LegacyResolver {
+    private const val Timeout = 10_000L
+
+    private class Request(val info: NsdServiceInfo, val owner: Any, val resolved: (NsdServiceInfo) -> Unit)
+
+    private val main = Handler(Looper.getMainLooper())
+
+    // The application's, which lives as long.
+    private lateinit var context: Context
+    private var nsd: NsdManager? = null
+    private val queue = ArrayDeque<Request>()
+    private var current: Request? = null
+    private val unanswered = HashSet<String>()
+
+    private val expire = Runnable {
+        val request = current ?: return@Runnable
+        val name = request.info.serviceName
+        Log.w(Tag, "No address of $name in $Timeout ms: its manager is given up on")
+        unanswered += name
+        nsd = null
+        current = null
+        next()
+    }
+
+    fun resolve(context: Context, info: NsdServiceInfo, owner: Any, resolved: (NsdServiceInfo) -> Unit) {
+        if (info.serviceName in unanswered) return
+        this.context = context.applicationContext
+        queue.addLast(Request(info, owner, resolved))
+        next()
+    }
+
+    /** Leaves the requests of [owner] unasked; the one being asked still answers. */
+    fun cancel(owner: Any) {
+        queue.removeAll { it.owner === owner }
+    }
+
+    fun forget(name: String) {
+        unanswered -= name
+    }
+
+    private fun next() {
+        if (current != null) return
+        val request = queue.removeFirstOrNull() ?: return
+        // Each context has a manager of its own.
+        val manager = nsd ?: context.createConfigurationContext(Configuration())
+            .getSystemService(NsdManager::class.java).also { nsd = it }
+        current = request
+        val name = request.info.serviceName
+        val listener = object : NsdManager.ResolveListener {
+            override fun onResolveFailed(serviceInfo: NsdServiceInfo, errorCode: Int) = finish {
+                Log.w(Tag, "No address of $name: error $errorCode")
+            }
+
+            override fun onServiceResolved(serviceInfo: NsdServiceInfo) = finish { request.resolved(serviceInfo) }
+
+            private fun finish(action: () -> Unit) {
+                main.post {
+                    if (current !== request) return@post
+                    main.removeCallbacks(expire)
+                    current = null
+                    action()
+                    next()
+                }
+            }
+        }
+        main.postDelayed(expire, Timeout)
+        @Suppress("DEPRECATION")
+        manager.resolveService(request.info, listener)
     }
 }

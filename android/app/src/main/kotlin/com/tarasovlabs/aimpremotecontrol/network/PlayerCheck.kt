@@ -78,7 +78,7 @@ private val lookups = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 /** The addresses a host name stands for; none when it stands for nothing. */
 suspend fun resolveHost(host: String): Set<InetAddress> = lookups.async {
     try {
-        InetAddress.getAllByName(host).toSet()
+        LocalDns.lookup(host).toSet()
     } catch (_: UnknownHostException) {
         emptySet()
     }

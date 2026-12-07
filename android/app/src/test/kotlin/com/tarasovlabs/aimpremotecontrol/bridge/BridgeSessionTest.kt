@@ -5,6 +5,7 @@ import com.tarasovlabs.aimpremotecontrol.network.PlayerStub
 import com.tarasovlabs.aimpremotecontrol.network.StreamStub
 import com.tarasovlabs.aimpremotecontrol.player.ConnectionTimes
 import com.tarasovlabs.aimpremotecontrol.player.PlayerConnection
+import com.tarasovlabs.aimpremotecontrol.players.PlayerIcon
 import java.util.Base64
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
@@ -66,9 +67,13 @@ class BridgeSessionTest {
 
     // As the app has it: the playlist is asked for until the page is told of it.
     private val shownPlaylist = MutableStateFlow<String?>(null)
+    @Volatile
+    private var icon = PlayerIcon.Desktop
+
     private val session = BridgeSession(
         scope,
         connection,
+        { icon },
         { greetings++ },
         { disconnects++ },
         { saved.add(it); saving },
@@ -116,6 +121,7 @@ class BridgeSessionTest {
         told.poll(patience, TimeUnit.MILLISECONDS)?.let { Json.parseToJsonElement(it).jsonObject }
 
     private fun JsonObject.text(name: String) = getValue(name).jsonPrimitive.content
+    private fun JsonObject.icon() = getValue("player").jsonObject.text("icon")
 
     /** The paths the player was asked for, in the order they came; the first of a login comes twice. */
     private fun asked(): List<String> = List(server.requestCount) { server.takeRequest().target }
@@ -141,11 +147,23 @@ class BridgeSessionTest {
     }
 
     @Test
+    fun greetsWithTheIconThePlayerHasNow() {
+        icon = PlayerIcon.LivingRoom
+        tell("""{"type":"hello"}""")
+        assertEquals("livingRoom", answer()!!.icon())
+
+        // Changed in the list since: the next page is told the new one.
+        icon = PlayerIcon.Tv
+        tell("""{"type":"hello"}""")
+        assertEquals("tv", generateSequence { answer() }.first { it.text("type") == "hello" }.icon())
+    }
+
+    @Test
     fun greetsWithWhatTheAppCanDo() {
         tell("""{"type":"hello"}""")
 
         val features = """["disconnect","api","download","upload","uploadFolder","share"]"""
-        assertEquals("""{"type":"hello","features":$features}""", told.poll())
+        assertEquals("""{"type":"hello","features":$features,"player":{"icon":"desktop"}}""", told.poll())
         assertEquals(1, greetings)
         // And then the uploads there are, and the files shared, of which there are none.
         val then = List(2) { told.poll(Patience, TimeUnit.MILLISECONDS) }.toSet()

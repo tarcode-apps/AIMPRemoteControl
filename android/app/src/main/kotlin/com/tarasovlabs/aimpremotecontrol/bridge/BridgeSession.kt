@@ -5,6 +5,7 @@ import com.tarasovlabs.aimpremotecontrol.network.StreamSignal
 import com.tarasovlabs.aimpremotecontrol.network.read
 import com.tarasovlabs.aimpremotecontrol.player.ConnectionStatus
 import com.tarasovlabs.aimpremotecontrol.player.PlayerConnection
+import com.tarasovlabs.aimpremotecontrol.players.PlayerIcon
 import com.tarasovlabs.aimpremotecontrol.transfers.UploadState
 import com.tarasovlabs.aimpremotecontrol.transfers.UploadView
 import com.tarasovlabs.aimpremotecontrol.transfers.attachmentName
@@ -50,8 +51,11 @@ import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Response
 
-/** The app's answer to the client's greeting: what the client may ask the app for. */
-private val Greeting = buildJsonObject {
+/**
+ * The app's answer to the client's greeting: what the client may ask the app for, and the icon the player has
+ * in the user's list of players, for the client to show it by.
+ */
+private fun greeting(icon: PlayerIcon) = buildJsonObject {
     put("type", "hello")
     putJsonArray("features") {
         add("disconnect")
@@ -61,7 +65,25 @@ private val Greeting = buildJsonObject {
         add("uploadFolder")
         add("share")
     }
+    putJsonObject("player") { put("icon", icon.bridgeName) }
 }.toString()
+
+/** The icons by the names the client knows them by: an icon renamed here keeps its name there. */
+private val PlayerIcon.bridgeName: String
+    get() = when (this) {
+        PlayerIcon.Desktop -> "desktop"
+        PlayerIcon.Laptop -> "laptop"
+        PlayerIcon.LivingRoom -> "livingRoom"
+        PlayerIcon.Study -> "study"
+        PlayerIcon.Bedroom -> "bedroom"
+        PlayerIcon.Kitchen -> "kitchen"
+        PlayerIcon.Garage -> "garage"
+        PlayerIcon.Home -> "home"
+        PlayerIcon.Speaker -> "speaker"
+        PlayerIcon.Tv -> "tv"
+        PlayerIcon.Headphones -> "headphones"
+        PlayerIcon.Music -> "music"
+    }
 
 /**
  * The longest message the app reads, in characters. The page is not to be trusted with more: reading a
@@ -214,6 +236,7 @@ private fun isApi(url: HttpUrl): Boolean =
  *
  * @param scope where the page's requests run; [onGreeting] and [onDisconnect] are called where [receive] is.
  * @param connection the connection to the player the web view shows; the requests wait for it to be there.
+ * @param icon the icon the player has in the user's list, as a page that greets is to be told.
  * @param onGreeting the page that is loaded knows of the app.
  * @param onDisconnect the user leaves the player for the list of players.
  * @param onSave saves a file of the player the page asked for, called where [receive] is.
@@ -229,6 +252,7 @@ private fun isApi(url: HttpUrl): Boolean =
 class BridgeSession(
     private val scope: CoroutineScope,
     private val connection: StateFlow<PlayerConnection?>,
+    private val icon: () -> PlayerIcon,
     private val onGreeting: () -> Unit,
     private val onDisconnect: () -> Unit,
     private val onSave: suspend (Saving) -> Saved,
@@ -267,7 +291,7 @@ class BridgeSession(
             "hello" -> {
                 page.cancel()
                 page = SupervisorJob(session)
-                reply(Greeting)
+                reply(greeting(icon()))
                 onGreeting()
                 // The uploads that are there, and then whatever changes.
                 scope.launch(page) { uploads.collect { reply(uploadsMessage(it)) } }

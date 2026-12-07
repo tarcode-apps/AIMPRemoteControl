@@ -185,9 +185,9 @@
 
 // Seen only as the cover grows out of the mini player's, and drawn as that: its
 // image, or without one its placeholder, the icon at the share of the box it has
-// there (28px of 48, MiniPlayer.module.scss) and its background.
+// there (22px of 48, MiniPlayer.module.scss) and its background.
 .coverPreview {
-    --icon-size: calc(min(100cqw, 100cqh) * 28 / 48);
+    --icon-size: calc(min(100cqw, 100cqh) * 22 / 48);
 
     opacity: 0;
     background: var(--color-surface-raised);
@@ -444,13 +444,13 @@ $lyrics-page-height: 6 * 22px;
     }
 
     // Without an image, one placeholder for the whole way, the mini one's layer
-    // left out: its icon and its colour go from the mini player's (28px of 48,
+    // left out: its icon and its colour go from the mini player's (22px of 48,
     // the raised surface) to its own in step with the box. The icon's size is
     // set in the box, which the transform scales.
     .coverBox:not(:has(img)) {
         --icon-size: calc(
             (
-                    var(--cover-start) * 28 / 48 * 1px * (1 - var(--cover-grown)) + min(96px, 40cqw, 40cqh) *
+                    var(--cover-start) * 22 / 48 * 1px * (1 - var(--cover-grown)) + min(96px, 40cqw, 40cqh) *
                         var(--cover-grown)
                 ) /
                 var(--cover-scale)

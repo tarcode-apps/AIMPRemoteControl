@@ -13,9 +13,11 @@ import { t } from './strings';
 // marks as its own. A download it looks at as the app does and answers that it saves
 // the file, or that the user did not let it where the test sets `appDenies`. Of
 // events and of the connection it says what a test has it say; what the app tells
-// right after the greeting, a test sets as `appTellsAtHello`.
-async function standInForApp(page: Page, features: string[]) {
-    await page.addInitScript(features => {
+// right after the greeting, a test sets as `appTellsAtHello`. `player` is what
+// the app's list of players shows the player by, which an older app does not tell.
+async function standInForApp(page: Page, features: string[], player?: { icon: string }) {
+    const greeting = { type: 'hello', features, player };
+    await page.addInitScript(greeting => {
         const told: string[] = [];
         const tell = (message: object) => window.aimpRemoteControlApp?.onmessage?.({ data: JSON.stringify(message) });
         // As the app does, not within the client's own call.
@@ -62,7 +64,7 @@ async function standInForApp(page: Page, features: string[]) {
                 told.push(text);
                 const message = JSON.parse(text);
                 if (message.type === 'hello') {
-                    answer({ type: 'hello', features });
+                    answer(greeting);
                     const then = (window as unknown as { appTellsAtHello?: object[] }).appTellsAtHello ?? [];
                     for (const told of then) answer(told);
                 }
@@ -79,7 +81,7 @@ async function standInForApp(page: Page, features: string[]) {
                 }
             },
         };
-    }, features);
+    }, greeting);
 }
 
 type AppWindow = { toldToApp: string[]; appTells(message: object): void };
@@ -138,6 +140,28 @@ test.describe('in the Android app', () => {
         await expect(app.navigation.getByRole('button').filter({ hasText: os.hostname() })).toBeVisible();
         await expect(app.navigation.getByRole('button', { name: t('nav.disconnect'), exact: true })).toBeHidden();
         expect(await toldToApp(app.page)).toEqual(['{"type":"hello"}']);
+    });
+
+    // The client's logo is a disc with its sign cut out by a mask; an icon has none.
+    test('show the player by the icon it has in the app', async ({ app, player }) => {
+        await standInForApp(app.page, [], { icon: 'livingRoom' });
+        await app.goto('/');
+        await player.collapse();
+        await app.openDrawer();
+
+        const card = app.navigation.getByRole('button').filter({ hasText: os.hostname() });
+        await expect(card.locator('svg')).toHaveCount(1);
+        await expect(card.locator('mask')).toHaveCount(0);
+    });
+
+    test('show its logo where the app names an icon it does not have', async ({ app, player }) => {
+        await standInForApp(app.page, [], { icon: 'spaceship' });
+        await app.goto('/');
+        await player.collapse();
+        await app.openDrawer();
+
+        const card = app.navigation.getByRole('button').filter({ hasText: os.hostname() });
+        await expect(card.locator('mask')).toHaveCount(1);
     });
 
     test('offer no disconnecting in a browser', async ({ app, player }) => {

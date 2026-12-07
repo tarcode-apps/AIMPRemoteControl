@@ -3,6 +3,7 @@ package com.tarasovlabs.aimpremotecontrol.playback
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.drawable.DrawableCompat
@@ -11,27 +12,27 @@ import java.io.ByteArrayOutputStream
 
 private const val Size = 512
 
-// The web client's player without a cover, in its dark theme: the surface, and the note in secondary text.
-private const val Surface = 0xFF35363A.toInt()
-private const val Note = 0xFF9E9EA0.toInt()
+// The web client's secondary text, in its dark theme.
+private const val Sign = 0xFF9E9EA0.toInt()
 
-// Of the side of the cover, as the web client sizes the note.
-private const val NoteShare = 0.4f
+// Of the side of the cover.
+private const val SignShare = 0.4f
 
 /**
- * The cover of a track that has none, and of a player that plays nothing: the web client's, a note on its
- * surface, as an image file. The dark one alone: the system's media card is dark.
+ * The cover of a track that has none, and of a player that plays nothing: the app's sign on black, as an image
+ * file. Black, as the player's own mobile app has it: the system's media card is dark, and a lock screen that
+ * takes the cover for its background stays dark under the clock.
  */
 fun noCoverImage(context: Context): ByteArray {
-    val note = checkNotNull(ContextCompat.getDrawable(context, R.drawable.ic_music_note)).mutate()
-    DrawableCompat.setTint(note, Note)
+    val sign = checkNotNull(ContextCompat.getDrawable(context, R.drawable.ic_app_symbol)).mutate()
+    DrawableCompat.setTint(sign, Sign)
     val bitmap = createBitmap(Size, Size)
     val canvas = Canvas(bitmap)
-    canvas.drawColor(Surface)
-    val side = (Size * NoteShare).toInt()
+    canvas.drawColor(Color.BLACK)
+    val side = (Size * SignShare).toInt()
     val inset = (Size - side) / 2
-    note.setBounds(inset, inset, inset + side, inset + side)
-    note.draw(canvas)
+    sign.setBounds(inset, inset, inset + side, inset + side)
+    sign.draw(canvas)
     return ByteArrayOutputStream().use { out ->
         bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
         bitmap.recycle()

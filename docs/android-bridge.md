@@ -28,14 +28,23 @@ The client begins. Once for each page, as the page loads and whatever is on the 
 { "type": "hello" }
 ```
 
-The app answers with what it can be asked for:
+The app answers with what it can be asked for, and with what the user's list of players in the app shows this player by:
 
 ```json
-{ "type": "hello", "features": ["disconnect", "api", "download", "upload", "uploadFolder", "share"] }
+{
+  "type": "hello",
+  "features": ["disconnect", "api", "download", "upload", "uploadFolder", "share"],
+  "player": { "icon": "livingRoom" }
+}
 ```
 
 - The client asks the app only for what `features` names, and shows nothing that needs a feature the app did not name. A
   feature is added to the app and to this document together; a name is never given another meaning.
+- `player.icon` names the icon the user gave the player: `desktop`, `laptop`, `livingRoom`, `study`, `bedroom`,
+  `kitchen`, `garage`, `home`, `speaker`, `tv`, `headphones` or `music`. The client shows the player by it where it
+  would show its own logo. An icon is added to the app and to this document together, and a name is never given another
+  icon; a client that does not know a name, or is told none by an app older than this, shows its logo. The icon is the
+  one the player has as the page greets.
 - Until the answer comes the client has no features, and asks the player for nothing: the answer tells it how the player
   is reached.
 - The app takes a page that has greeted it for the client. On the first screen of such a page Back leaves the app with
@@ -49,7 +58,7 @@ The app answers with what it can be asked for:
 | From   | `type`         | Feature      | Fields                                            | What it does                                              |
 | ------ | -------------- | ------------ | ------------------------------------------------- | --------------------------------------------------------- |
 | client | `hello`        |              |                                                   | Asks who is there; sent once for each page                |
-| app    | `hello`        |              | `features`: `string[]`                            | Names what the app can be asked for                       |
+| app    | `hello`        |              | `features`: `string[]`, `player`?: `{ icon }`     | What the app can be asked for, and the player's icon      |
 | client | `disconnect`   | `disconnect` |                                                   | The app leaves the player for its list of players         |
 | client | `request`      | `api`        | `id`, `method`, `path`, `body`?, `file`?          | Asks the player's API through the app                     |
 | app    | `response`     | `api`        | `id`, and the answer or `error`                   | Answers a `request`                                       |

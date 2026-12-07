@@ -30,7 +30,7 @@
 // PlayerPanel.tsx), it fades out with the rest of the bar instead. A tap on it
 // is one on the bar under it.
 .cover {
-    --icon-size: 28px;
+    --icon-size: 22px;
     --sheet-progress: inherit;
 
     opacity: calc(var(--cover-opacity, 1) - var(--sheet-progress) * 1000 * var(--cover-flies, 1));

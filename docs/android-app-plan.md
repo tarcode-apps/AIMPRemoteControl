@@ -296,7 +296,7 @@ it asks another address for.
   also the most Media3 allows), then leaves the foreground and keeps a dismissible notification. Media session
   notifications are exempt from the notification permission of Android 13.
 - The session shows the track the player is on and whether it plays. A stopped player is shown by its name, as
-  `Stopped`, with the web client's cover for a track that has none (a note), as the player's own mobile app shows an
+  `Stopped`, with the cover of a track that has none (the app's sign on black), as the player's own mobile app shows an
   empty player: the session is never empty, for Media3 takes the notification away at once when it is, and the
   foreground with it, and the app would then never hear the player begin again. A lost player keeps its track and plays
   no more.

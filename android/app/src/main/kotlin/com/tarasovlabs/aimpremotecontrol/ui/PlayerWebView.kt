@@ -175,11 +175,14 @@ fun PlayerWebView(
                 .fillMaxSize()
                 .imePadding()
         ) {
+            // The page is told the icon as it greets: one changed since shows on the next page.
+            val icon by rememberUpdatedState(player.icon)
             if (networkSettled) key(player.id, generation) {
                 val bridge = remember {
                     BridgeSession(
                         scope = scope,
                         connection = connection,
+                        icon = { icon },
                         onGreeting = { greeted = true },
                         onDisconnect = { disconnect() },
                         onSave = { saving ->

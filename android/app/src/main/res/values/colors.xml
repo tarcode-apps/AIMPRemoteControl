@@ -5,4 +5,9 @@
         system's splash screen does not take a colour written into the theme itself.
     -->
     <color name="window_background">#FFFFFF</color>
+    <!--
+        Behind the app's icon on the home screen: the black of the logo's own disc would be lost on a black
+        wallpaper, so it is the dark grey the player's own app has there. One colour, whatever the theme.
+    -->
+    <color name="launcher_background">#1A1A1A</color>
 </resources>

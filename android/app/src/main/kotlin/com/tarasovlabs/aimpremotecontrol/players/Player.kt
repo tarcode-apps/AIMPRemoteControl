@@ -38,6 +38,6 @@ data class Player(
     companion object {
         const val DefaultPort = 3333
         val Ports = 1..65535
-        const val DefaultCallVolume = 20
+        const val DefaultCallVolume = 15
     }
 }

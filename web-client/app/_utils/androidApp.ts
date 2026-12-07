@@ -25,6 +25,9 @@ const maxAppMessageLength = 1024 * 1024;
 
 const none: readonly string[] = [];
 let features = none;
+// The icon the player has in the app's list of players, by its name in the
+// greeting; an app older than that tells none.
+let playerIcon: string | undefined;
 const listeners = new Set<() => void>();
 const handlers = new Map<string, Set<(message: AppMessage) => void>>();
 
@@ -62,6 +65,8 @@ export const appFeatures: Promise<readonly string[]> = new Promise(resolve => {
     };
     onAppMessage('hello', message => {
         features = message.features as string[];
+        const player = message.player as { icon?: unknown } | undefined;
+        if (typeof player?.icon === 'string') playerIcon = player.icon;
         resolve(features);
         for (const listener of listeners) listener();
     });
@@ -79,6 +84,15 @@ export function useAppFeature(feature: AppFeature): boolean {
         subscribe,
         () => features.includes(feature),
         () => false,
+    );
+}
+
+// The name of the icon the user gave the player in the app, where the app tells it.
+export function useAppPlayerIcon(): string | undefined {
+    return useSyncExternalStore(
+        subscribe,
+        () => playerIcon,
+        () => undefined,
     );
 }
 

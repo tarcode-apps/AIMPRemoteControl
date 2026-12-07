@@ -1,13 +1,15 @@
 @use "breakpoints";
 
 @mixin drawer-modal() {
-    @media (max-width: breakpoints.$drawer-docked-from - 1px) {
+    @media (max-width: breakpoints.$drawer-docked-from - 1px),
+        (max-width: breakpoints.$player-docked-from - 1px) and (max-height: breakpoints.$sideways-max-height) {
         @content;
     }
 }
 
 @mixin drawer-docked() {
-    @media (min-width: breakpoints.$drawer-docked-from) {
+    @media (min-width: breakpoints.$drawer-docked-from) and (min-height: breakpoints.$sideways-max-height + 1px),
+        (min-width: breakpoints.$player-docked-from) {
         @content;
     }
 }
@@ -26,6 +28,14 @@
 
 @mixin player-sheet() {
     @media (max-width: breakpoints.$player-docked-from - 1px) {
+        @content;
+    }
+}
+
+// A phone held sideways, the player a sheet: the mini player and the toolbar
+// of a screen that has both share one bar, the mini player on the left.
+@mixin bar-merged() {
+    @media (min-width: breakpoints.$bar-merged-min-width) and (max-width: breakpoints.$player-docked-from - 1px) and (orientation: landscape) and (max-height: breakpoints.$sideways-max-height) {
         @content;
     }
 }

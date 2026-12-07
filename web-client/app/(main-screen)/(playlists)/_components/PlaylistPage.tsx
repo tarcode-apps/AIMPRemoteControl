@@ -666,6 +666,7 @@ export function PlaylistPage({ playlist }: PlaylistPageProps) {
             <section
                 ref={scrollRef}
                 className={clsx(styles.page, styles.droppable, active.byKeyboard && styles.keyboard)}
+                data-edge-to-edge
                 aria-label={playlist.name}
                 role="listbox"
                 tabIndex={0}

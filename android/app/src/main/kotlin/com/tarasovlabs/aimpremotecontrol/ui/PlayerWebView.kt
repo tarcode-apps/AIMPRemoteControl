@@ -21,7 +21,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -167,11 +167,13 @@ fun PlayerWebView(
     // Out of sight the app may have slept, and its connections with it.
     LifecycleEventEffect(Lifecycle.Event.ON_START) { connection.value?.wake() }
 
+    // Drawn under the system bars and the cutout: the page keeps its content clear of them by the safe-area insets
+    // it is given, and its backgrounds reach the edges. Only the keyboard takes room from it.
     Surface(modifier = Modifier.fillMaxSize()) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .safeDrawingPadding()
+                .imePadding()
         ) {
             if (networkSettled) key(player.id, generation) {
                 val bridge = remember {

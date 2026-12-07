@@ -380,6 +380,7 @@ export function SearchPage() {
         <section
             ref={scrollRef}
             className={clsx(styles.page, active.byKeyboard && styles.keyboard)}
+            data-edge-to-edge
             aria-label={t('search.title')}
             role="listbox"
             tabIndex={0}

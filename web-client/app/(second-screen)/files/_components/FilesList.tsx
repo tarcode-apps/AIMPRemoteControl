@@ -142,7 +142,7 @@ export function FilesList() {
         );
 
     return (
-        <div ref={scrollRef} className={listStyles.page}>
+        <div ref={scrollRef} className={listStyles.page} data-edge-to-edge>
             {content}
         </div>
     );

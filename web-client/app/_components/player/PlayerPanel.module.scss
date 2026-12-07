@@ -12,11 +12,18 @@
         position: fixed;
         inset: 0;
         z-index: 8;
-        transform: translateY(calc(100% - var(--mini-player-height) - var(--toolbar-height)));
+        // Moved by the progress, as everything the sheet draws by it is, so that
+        // all of it moves in the same frame: a transition of the transform would
+        // run apart from the rest, and the progress line would shake.
+        transform: translateY(
+            calc((1 - var(--sheet-progress)) * (100% - var(--mini-player-height) - var(--toolbar-height)))
+        );
         touch-action: none;
         box-shadow: 0 0 12px var(--color-shadow);
 
         @include mixins.drawer-docked {
+            --safe-left: 0px;
+
             left: var(--drawer-width);
         }
 
@@ -26,49 +33,66 @@
             display: none;
         }
 
-        &:not(.expanded, .dragging) {
+        // Out of the way of what is under it until it has come to rest open; a
+        // drag follows the pointer on the window.
+        &:not(.open) {
             pointer-events: none;
         }
 
         &.expanded {
             --sheet-progress: 1;
-
-            transform: none;
         }
 
         // Only while it opens or closes: the bottom inset changes with the
         // on-screen keyboard, and the toolbar under the sheet does not wait.
         &.moving {
-            transition: transform var(--sheet-transition);
+            transition: --sheet-progress var(--sheet-transition);
         }
 
+        // The pointer sets the progress.
         &.dragging {
-            transform: translateY(var(--sheet-offset));
             transition: none;
         }
     }
 
     @include mixins.player-docked {
+        --safe-left: 0px;
+
         flex: none;
         width: var(--player-width);
         border-left: 1px solid var(--color-divider);
     }
 }
 
+// The mini player's bar stretches as the sheet comes up: its top goes with the
+// sheet, its bottom, with the progress line, stays over the toolbar, down by the
+// progress of the sheet's way (`--sheet-way`: px, measured by PlayerPanel.tsx).
+// Its colour turns into the full player's over the first third of the way, as
+// MiniPlayer fades its own content out.
 .mini {
+    --sheet-progress: inherit;
+
+    position: relative;
     flex: none;
     height: var(--mini-player-height);
-    background: var(--color-surface);
     pointer-events: auto;
-    opacity: calc(1 - var(--sheet-progress));
-    transition: opacity var(--sheet-transition);
 
-    .panel.expanded & {
-        pointer-events: none;
+    &::before {
+        --sheet-progress: inherit;
+
+        content: "";
+        position: absolute;
+        inset: 0 0 auto;
+        height: calc(100% + var(--sheet-progress) * var(--sheet-way, 0) * 1px);
+        background: color-mix(
+            in srgb,
+            var(--color-bg) calc(min(1, var(--sheet-progress) * 3) * 100%),
+            var(--color-surface)
+        );
     }
 
-    .panel.dragging & {
-        transition: none;
+    .panel.open & {
+        pointer-events: none;
     }
 
     @include mixins.player-docked {
@@ -76,25 +100,26 @@
     }
 }
 
+// NowPlaying lays itself out by the shape of this box.
 .full {
+    container: player / size;
     flex: 1;
     min-height: 0;
     background: var(--color-bg);
 
+    // Over the mini player's bar, which shows through it, so that the cover can
+    // fly from the mini player's over it; below the bar, over the toolbar, it
+    // covers it from 40% to 60% of the way, before NowPlaying brings its own parts
+    // in by the same progress.
     @include mixins.player-sheet {
+        --sheet-progress: inherit;
+
         position: absolute;
         inset: 0;
-        opacity: var(--sheet-progress);
-        transition:
-            opacity var(--sheet-transition),
-            visibility 0s linear var(--sheet-transition);
-
-        .panel:not(.expanded, .dragging) & {
-            visibility: hidden;
-        }
-
-        .panel.dragging & {
-            transition: none;
-        }
+        background: linear-gradient(
+            transparent calc(var(--mini-player-height) + var(--sheet-progress) * var(--sheet-way, 0) * 1px),
+            color-mix(in srgb, var(--color-bg) calc(clamp(0, (var(--sheet-progress) - 0.4) * 5, 1) * 100%), transparent)
+                calc(var(--mini-player-height) + var(--sheet-progress) * var(--sheet-way, 0) * 1px)
+        );
     }
 }

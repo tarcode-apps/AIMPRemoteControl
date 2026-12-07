@@ -1,5 +1,6 @@
 'use client';
 
+import { useBackGesture } from '@/app/_hooks/useBackGesture';
 import { anchorName } from '@/app/_utils/anchorName';
 import {
     useEffect,
@@ -37,37 +38,79 @@ export type MenuPopoverProps = {
     onClose?(): void;
 };
 
+// The click that follows the press that closed a menu goes to nobody. A touch
+// delivers it after the menu is gone, and a swipe delivers none, so this
+// outlives the menu, until the next press.
+function dropNextClick() {
+    const controller = new AbortController();
+    const { signal } = controller;
+    window.addEventListener(
+        'click',
+        event => {
+            event.stopPropagation();
+            event.preventDefault();
+            controller.abort();
+        },
+        { capture: true, signal },
+    );
+    window.addEventListener('pointerdown', () => controller.abort(), { capture: true, signal });
+}
+
 // The popover of a menu, shown by any button with `popoverTarget={id}`.
 export function MenuPopover({ id, anchor, items, heading, onClose }: MenuPopoverProps) {
     const ref = useRef<HTMLDivElement>(null);
     const [open, setOpen] = useState(false);
+    const back = useBackGesture(open, () => ref.current?.hidePopover());
 
-    // A click outside only closes the menu: the browser dismisses the popover on
-    // the pointer going down and would still deliver the click to whatever is
-    // underneath, such as a row that plays its track. The menu's own buttons are
-    // left alone, so that they keep working.
+    // While it is open the menu has the pointer to itself. A press outside only
+    // closes it, as it ends: the press and its click would otherwise reach
+    // whatever is underneath, such as a row that plays its track, or the
+    // player's sheet, which a pull would move; the menu lies in them, so a press
+    // on the menu itself would reach them too. The browser's own dismissal
+    // leaves a press that moved, a swipe, alone. Nothing under the menu scrolls
+    // either: a finger or a wheel scrolls the menu, where it has more than fits.
+    // Escape closes the menu and nothing else, such as the player's sheet. The
+    // menu's own buttons are left alone, so that they keep working.
     useEffect(() => {
         const menu = ref.current;
         if (!open || !menu) return;
         let dismissing = false;
-        const outside = (target: EventTarget | null) =>
-            !(target instanceof Node && menu.contains(target)) &&
-            !(target instanceof Element && target.closest(`[popovertarget="${CSS.escape(id)}"]`));
+        const inMenu = (target: EventTarget | null) => target instanceof Node && menu.contains(target);
+        const onOpener = (target: EventTarget | null) =>
+            target instanceof Element && !!target.closest(`[popovertarget="${CSS.escape(id)}"]`);
         const onPointerDown = (event: PointerEvent) => {
-            dismissing = outside(event.target);
-        };
-        const onClick = (event: MouseEvent) => {
-            if (dismissing) {
-                event.stopPropagation();
-                event.preventDefault();
-            }
             dismissing = false;
+            if (onOpener(event.target)) return;
+            dismissing = !inMenu(event.target);
+            event.stopPropagation();
         };
+        const onPointerEnd = () => {
+            if (!dismissing) return;
+            dismissing = false;
+            dropNextClick();
+            if (menu.matches(':popover-open')) menu.hidePopover();
+        };
+        const onScroll = (event: TouchEvent | WheelEvent) => {
+            const scrollsMenu = inMenu(event.target) && menu.scrollHeight > menu.clientHeight;
+            if (!scrollsMenu && event.cancelable) event.preventDefault();
+        };
+        const onKeyDown = (event: globalThis.KeyboardEvent) => {
+            if (event.key === 'Escape') event.stopPropagation();
+        };
+        const taking = { capture: true, passive: false };
+        window.addEventListener('keydown', onKeyDown, true);
         window.addEventListener('pointerdown', onPointerDown, true);
-        window.addEventListener('click', onClick, true);
+        window.addEventListener('pointerup', onPointerEnd, true);
+        window.addEventListener('pointercancel', onPointerEnd, true);
+        window.addEventListener('touchmove', onScroll, taking);
+        window.addEventListener('wheel', onScroll, taking);
         return () => {
+            window.removeEventListener('keydown', onKeyDown, true);
             window.removeEventListener('pointerdown', onPointerDown, true);
-            window.removeEventListener('click', onClick, true);
+            window.removeEventListener('pointerup', onPointerEnd, true);
+            window.removeEventListener('pointercancel', onPointerEnd, true);
+            window.removeEventListener('touchmove', onScroll, taking);
+            window.removeEventListener('wheel', onScroll, taking);
         };
     }, [open, id]);
 
@@ -126,14 +169,13 @@ export function MenuPopover({ id, anchor, items, heading, onClose }: MenuPopover
                         key={item.label}
                         role="menuitem"
                         className={styles.item}
+                        data-pressable
                         disabled={item.disabled}
                         // Hidden by hand before the action: an action that re-renders the
                         // items takes the clicked button out of the DOM before a declarative
-                        // hide could run.
-                        onClick={event => {
-                            event.currentTarget.closest<HTMLElement>('[popover]')?.hidePopover();
-                            item.onSelect();
-                        }}
+                        // hide could run. The action waits for the menu's history entry to
+                        // go, see useBackGesture.
+                        onClick={() => back.dismiss(item.onSelect)}
                     >
                         {item.icon && <Icon icon={item.icon} />}
                         <span>{item.label}</span>

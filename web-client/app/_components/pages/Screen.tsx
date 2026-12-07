@@ -1,13 +1,17 @@
 'use client';
 
+import { useMediaQuery } from '@/app/_hooks/useMediaQuery';
 import { useNavigation } from '@/app/_state/Navigation';
+import { media } from '@/app/_styles/media';
 import clsx from 'clsx';
 import { useEffect, useRef, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import ArrowBackIcon from '~icons/material-symbols/arrow-back';
 import MenuIcon from '~icons/material-symbols/menu';
 import { IconButton } from '../buttons';
 import { Icon, type IconSvg } from '../icons';
+import { usePlayerPanel } from '../player';
 import { useDrawer } from '../sidenav';
 import styles from './Screen.module.scss';
 
@@ -50,8 +54,14 @@ export function Screen({
     const { goBack, takeScreenFocus } = useNavigation();
     const { t } = useTranslation();
     const root = useRef<HTMLDivElement>(null);
-    const hasToolbar = toolbar != null;
     const withPlayer = player ?? !secondary;
+    // On a phone held sideways a screen that keeps the mini player has its
+    // toolbar in the mini player's bar, which goes up with the sheet; the screen
+    // then has no bar of its own at the bottom. A pull on the toolbar pulls the sheet.
+    const { toolbarSlot, toolbarGesture } = usePlayerPanel();
+    const barMerged = useMediaQuery(media.barMerged);
+    const toolbarInPlayer = toolbar != null && withPlayer && barMerged && toolbarSlot !== null;
+    const hasToolbar = toolbar != null && !toolbarInPlayer;
 
     // The focus asked for this screen goes to its list, else to the screen itself;
     // checked after each render, as the asking may come before the screen shows.
@@ -114,6 +124,13 @@ export function Screen({
             )}
             <div className={styles.body}>{children}</div>
             {hasToolbar && <footer className={styles.toolbar}>{toolbar}</footer>}
+            {toolbarInPlayer &&
+                createPortal(
+                    <div className={styles.toolbarInPlayer} {...toolbarGesture}>
+                        {toolbar}
+                    </div>,
+                    toolbarSlot,
+                )}
         </div>
     );
 }

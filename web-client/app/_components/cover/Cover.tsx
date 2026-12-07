@@ -32,7 +32,9 @@ export function Cover({ id, urlFor, size, className, style, onLoaded }: CoverPro
     const [measured, setMeasured] = useState(0);
     useLayoutEffect(() => {
         if (size) return;
-        const measure = () => setMeasured(Math.ceil(box.current!.getBoundingClientRect().width));
+        // By its layout, not as drawn: a scaled box, such as the player's cover on
+        // its way from the mini player, still shows the image at its full size.
+        const measure = () => setMeasured(box.current!.offsetWidth);
         measure();
         const observer = new ResizeObserver(measure);
         observer.observe(box.current!);
@@ -71,7 +73,7 @@ export function Cover({ id, urlFor, size, className, style, onLoaded }: CoverPro
             {previous && (
                 // The plugin serves the images itself; there is no optimizer for next/image to use.
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src={previous} alt="" className={styles.image} />
+                <img src={previous} alt="" decoding="async" className={styles.image} />
             )}
             {current?.objectUrl && (
                 // eslint-disable-next-line @next/next/no-img-element
@@ -79,6 +81,8 @@ export function Cover({ id, urlFor, size, className, style, onLoaded }: CoverPro
                     key={current.objectUrl}
                     src={current.objectUrl}
                     alt=""
+                    // A frame is never held up for a large image to decode; it shows once it has.
+                    decoding="async"
                     className={clsx(styles.image, previous && styles.fading)}
                     onAnimationEnd={() => setPrevious(undefined)}
                 />

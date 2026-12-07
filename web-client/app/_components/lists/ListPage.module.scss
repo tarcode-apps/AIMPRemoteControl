@@ -1,9 +1,10 @@
 @use "../../_styles/mixins" as mixins;
 
+// Its rows reach the edges of the window, under a cutout or a side bar, and
+// keep their content clear of them.
 .page {
     height: 100%;
     outline: none;
-    padding: 0 var(--safe-right) 0 var(--safe-left);
     overflow-y: auto;
     overscroll-behavior-y: contain;
     user-select: none;
@@ -21,7 +22,7 @@
     align-items: center;
     gap: 16px;
     width: 100%;
-    padding: 0 16px;
+    padding: 0 calc(16px + var(--safe-right)) 0 calc(16px + var(--safe-left));
 }
 
 // A row whose track the player no longer has, such as a favorite that left its
@@ -213,7 +214,7 @@
     flex-direction: column;
     align-items: center;
     gap: 12px;
-    padding: 32px 16px;
+    padding: 32px calc(16px + var(--safe-right)) 32px calc(16px + var(--safe-left));
     text-align: center;
     user-select: text;
     color: var(--color-text-secondary);
@@ -242,7 +243,7 @@
     align-items: center;
     gap: 16px;
     width: 100%;
-    padding: 0 16px;
+    padding: 0 calc(16px + var(--safe-right)) 0 calc(16px + var(--safe-left));
     background: var(--color-surface);
 }
 
@@ -482,8 +483,8 @@
 
 .dropLine {
     position: absolute;
-    left: 16px;
-    right: 16px;
+    left: calc(16px + var(--safe-left));
+    right: calc(16px + var(--safe-right));
     z-index: 1;
     height: 2px;
     margin-top: -1px;

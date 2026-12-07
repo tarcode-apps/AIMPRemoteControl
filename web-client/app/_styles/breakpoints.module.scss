@@ -4,4 +4,6 @@
 :export {
     drawerDockedFrom: math.div(breakpoints.$drawer-docked-from, 1px);
     playerDockedFrom: math.div(breakpoints.$player-docked-from, 1px);
+    sidewaysMaxHeight: math.div(breakpoints.$sideways-max-height, 1px);
+    barMergedMinWidth: math.div(breakpoints.$bar-merged-min-width, 1px);
 }

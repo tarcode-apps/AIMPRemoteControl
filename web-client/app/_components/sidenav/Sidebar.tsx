@@ -253,6 +253,7 @@ function Playlists() {
                                     isDropRow(playlist) && styles.dropOver,
                                 )}
                                 aria-current={active ? 'true' : undefined}
+                                data-pressable
                                 tabIndex={playlist === tabStop ? 0 : -1}
                                 onFocus={() => setFocused(playlist.id)}
                                 onClick={event => {
@@ -420,6 +421,7 @@ export function Sidebar() {
                     href={href}
                     className={clsx(styles.item, active && styles.active)}
                     aria-current={active ? 'page' : undefined}
+                    data-pressable
                     onClick={event => {
                         event.preventDefault();
                         const byKeys = byKeyboard(event);
@@ -448,7 +450,7 @@ export function Sidebar() {
             <div className={styles.playerNav}>
                 <ul className={styles.list}>
                     <li data-row>
-                        <button type="button" className={styles.item} onClick={() => closeThen(expand)}>
+                        <button type="button" className={styles.item} data-pressable onClick={() => closeThen(expand)}>
                             <Icon icon={HomeIcon} />
                             <span className={styles.label}>{t('screens.player')}</span>
                         </button>

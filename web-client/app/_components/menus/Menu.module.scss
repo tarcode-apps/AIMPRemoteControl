@@ -1,17 +1,35 @@
 @use "../../_styles/mixins" as mixins;
 
+// Above its button, else below it; where it fits neither way, over the button,
+// in the middle of the screen's height. Taller than the screen, it scrolls. The
+// margins keep it clear of the system bars, under which nothing can be pressed:
+// a place where it would reach under one does not fit it.
 .menu {
     inset: auto;
-    margin: 0;
+    margin: calc(8px + var(--safe-top)) 0 0;
     position-area: block-start span-inline-start;
-    position-try-fallbacks: flip-block;
+    position-try-fallbacks: --menu-below, --menu-over;
     min-width: 200px;
+    max-height: calc(100dvh - 16px - var(--safe-top) - var(--safe-bottom));
+    overflow-y: auto;
+    overscroll-behavior: contain;
     padding: 8px 0;
     border: 0;
     border-radius: 8px;
     background: var(--color-menu);
     color: var(--color-text);
     box-shadow: 0 4px 16px var(--color-shadow);
+}
+
+@position-try --menu-below {
+    position-area: block-end span-inline-start;
+    margin: 0 0 calc(8px + var(--safe-bottom));
+}
+
+@position-try --menu-over {
+    position-area: span-all span-inline-start;
+    align-self: center;
+    margin-block: calc(8px + var(--safe-top)) calc(8px + var(--safe-bottom));
 }
 
 .heading {
@@ -42,6 +60,12 @@
         &:hover:not(:disabled) {
             background: var(--color-hover);
         }
+    }
+
+    // Under a finger, as the player's own menus are (PressFeedback); after the
+    // hover rule, so that pressing wins while hovered.
+    &[data-pressed] {
+        background: var(--color-selection);
     }
 
     &:disabled {

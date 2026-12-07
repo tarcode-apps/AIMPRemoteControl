@@ -26,7 +26,13 @@ export function PlayerCard() {
     return (
         <div className={styles.header} data-row>
             <div className={styles.card}>
-                <button type="button" className={styles.about} disabled={!about} onClick={() => setOpen(true)}>
+                <button
+                    type="button"
+                    className={styles.about}
+                    disabled={!about}
+                    data-pressable
+                    onClick={() => setOpen(true)}
+                >
                     <LogoIcon />
                     <span className={styles.text}>
                         <span className={styles.name}>{about?.name || t('app.name')}</span>

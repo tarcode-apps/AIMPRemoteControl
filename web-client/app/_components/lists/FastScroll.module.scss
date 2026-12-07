@@ -14,17 +14,22 @@
     }
 }
 
-// Over the list's right edge; the thumb travels its height.
+// Over the list's right edge; the thumb travels its height. Kept clear of an
+// inset there, a cutout or a system bar, it stands apart from the window's edge;
+// `--detached` is 1px then, else 0.
 .track {
+    --detached: min(1px, var(--safe-right) * 1000);
+
     position: absolute;
     inset: 0 var(--safe-right) 0 0;
     pointer-events: none;
     container-type: size;
 }
 
-// Wider and taller than its stroke, which lies on the edge, rounded on the
-// list's side, so that a finger finds it. Moved rather than placed, so that a
-// drag does not lay the list out again.
+// Wider and taller than its stroke, so that a finger finds it. The stroke lies
+// on the window's edge, rounded on the list's side; apart from it, it is a pill
+// a little away from the inset. Moved rather than placed, so that a drag does
+// not lay the list out again.
 .thumb {
     --thumb-height: 48px;
 
@@ -41,10 +46,10 @@
         content: "";
         position: absolute;
         top: 13px;
-        right: 0;
+        right: calc(var(--detached) * 4);
         width: 5px;
         height: 22px;
-        border-radius: 3px 0 0 3px;
+        border-radius: 3px calc(var(--detached) * 3) calc(var(--detached) * 3) 3px;
         background: var(--color-accent);
         transition: width 0.15s;
     }

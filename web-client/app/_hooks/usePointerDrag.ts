@@ -17,6 +17,15 @@ export type DragRelease = {
 // A release faster than this carries on in its direction, however short the drag.
 export const flingVelocity = 0.5;
 
+// Told the pointer of each drag as it begins: a button pressed under it, such
+// as one in the bar of the sheet that the drag pulls, is no longer pressed.
+const dragListeners = new Set<(pointerId: number) => void>();
+
+export function onDragStart(listener: (pointerId: number) => void): () => void {
+    dragListeners.add(listener);
+    return () => dragListeners.delete(listener);
+}
+
 export type PointerDragOptions = {
     axis: 'x' | 'y';
     enabled?: boolean;
@@ -168,6 +177,7 @@ export function usePointerDrag({
                     return;
                 }
                 current.dragged = true;
+                for (const listener of [...dragListeners]) listener(current.pointerId);
             }
             if (!current.active) {
                 current.active = true;

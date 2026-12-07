@@ -35,6 +35,11 @@
         color: var(--color-accent);
     }
 
+    // Under a finger, as the items of a menu (PressFeedback).
+    &[data-pressed] {
+        background: var(--color-selection);
+    }
+
     &:focus-visible {
         outline: 2px solid var(--color-accent);
         outline-offset: -2px;

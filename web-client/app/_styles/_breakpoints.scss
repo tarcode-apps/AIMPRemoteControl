@@ -2,3 +2,8 @@ $drawer-docked-from: 900px;
 $player-docked-from: 1200px;
 // The drawer widens to 410px once the list beside it keeps as much: 410 + 480 + 410.
 $drawer-wide-from: 1300px;
+// No taller than this, a window too narrow to dock the player is a phone held
+// sideways: the drawer is not docked there either, however wide the window, and
+// the mini player and the toolbar share one bar where the two fit side by side.
+$sideways-max-height: 500px;
+$bar-merged-min-width: 560px;

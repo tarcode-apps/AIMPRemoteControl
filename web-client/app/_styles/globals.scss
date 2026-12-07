@@ -10,6 +10,103 @@
     initial-value: 0px;
 }
 
+// How far the player's sheet is up, 0 to 1. Registered so that it can be
+// animated: what the sheet draws by it moves as the sheet does, whether a
+// finger pulls it or it slides on its own. Not inherited: it changes every
+// frame, and an inherited value would have every element of the player's styled
+// anew each time. The few that use it, and those on the way down to them, take
+// it with `inherit`.
+@property --sheet-progress {
+    syntax: "<number>";
+    inherits: false;
+    initial-value: 0;
+}
+
+// What PlayerPanel.tsx measures for the sheet's way, in px. Numbers whose start
+// values make the way end where it does without them: before the first measure,
+// as on a page opened with the player up, the cover is in its place, square.
+@property --sheet-way {
+    syntax: "<number>";
+    inherits: true;
+    initial-value: 0;
+}
+
+@property --cover-x {
+    syntax: "<number>";
+    inherits: true;
+    initial-value: 0;
+}
+
+@property --cover-y {
+    syntax: "<number>";
+    inherits: true;
+    initial-value: 0;
+}
+
+@property --cover-start {
+    syntax: "<number>";
+    inherits: true;
+    initial-value: 1;
+}
+
+@property --cover-size {
+    syntax: "<number>";
+    inherits: true;
+    initial-value: 1;
+}
+
+// The steps of the player's cover's way as the sheet comes up, see
+// NowPlaying.module.scss. Registered as numbers, each is worked out once a frame;
+// left as text, each var() would be spelled out again in those that use it, and
+// the transform would be a formula of hundreds of terms to work out every frame.
+@property --cover-way {
+    syntax: "<number>";
+    inherits: false;
+    initial-value: 0;
+}
+
+@property --cover-ease {
+    syntax: "<number>";
+    inherits: false;
+    initial-value: 0;
+}
+
+@property --cover-lead {
+    syntax: "<number>";
+    inherits: false;
+    initial-value: 0;
+}
+
+@property --cover-growth {
+    syntax: "<number>";
+    inherits: false;
+    initial-value: 0;
+}
+
+@property --cover-now {
+    syntax: "<number>";
+    inherits: false;
+    initial-value: 0;
+}
+
+@property --cover-bottom {
+    syntax: "<number>";
+    inherits: false;
+    initial-value: 0;
+}
+
+@property --cover-scale {
+    syntax: "<number>";
+    inherits: false;
+    initial-value: 0;
+}
+
+@property --cover-grown {
+    syntax: "<number>";
+    inherits: false;
+    initial-value: 0;
+}
+
 // Registered so that it can be animated: everything at the top moves with it.
 @property --connection-banner-height {
     syntax: "<length>";

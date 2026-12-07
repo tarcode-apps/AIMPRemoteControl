@@ -24,7 +24,9 @@
         }
     }
 
-    &:active:not(:disabled),
+    // A pointer's press shows by the attribute, which a drag starting from it
+    // drops; the keyboard's, by the state.
+    &:active:focus-visible:not(:disabled),
     &[data-pressed] {
         background: var(--icon-button-pressed, var(--color-pressed));
     }

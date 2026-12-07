@@ -163,19 +163,41 @@
     margin-top: 16px;
 }
 
+// The image, and over it the mini player's, one on the other.
 .coverBox {
     // A share of the square, which the window may make small.
     --icon-size: min(96px, 40cqw, 40cqh);
 
     flex: none;
-    display: flex;
-    align-items: center;
-    justify-content: center;
+    display: grid;
     width: min(100%, 100cqh);
     aspect-ratio: 1;
+    overflow: hidden;
     border-radius: 4px;
     background: var(--color-surface);
     color: var(--color-text-secondary);
+}
+
+.coverImage,
+.coverPreview {
+    grid-area: 1 / 1;
+}
+
+// Seen only as the cover grows out of the mini player's, and drawn as that: its
+// image, or without one its placeholder, the icon at the share of the box it has
+// there (28px of 48, MiniPlayer.module.scss) and its background.
+.coverPreview {
+    --icon-size: calc(min(100cqw, 100cqh) * 28 / 48);
+
+    opacity: 0;
+    background: var(--color-surface-raised);
+}
+
+// Gone where the area leaves it smaller than the mini player's.
+@container (width < 48px) or (height < 48px) {
+    .coverBox {
+        display: none;
+    }
 }
 
 // The title lines flanked by the favorite button and the track menu, as the
@@ -329,6 +351,194 @@ $lyrics-page-height: 6 * 22px;
 
     span:last-child {
         text-align: right;
+    }
+}
+
+// The track block, the controls and the position: under the cover, or beside it.
+.side {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+}
+
+// In the sheet, as it comes up. The cover starts as the mini player's and by 90%
+// of the way reaches its own size and place; then it only rises with the sheet.
+// Its size, its bottom and its left edge each follow one cubic Hermite curve
+// over those 90%, with no change of pace anywhere. At the start, as the mini
+// player's bar stretches up around it, it grows at half the pace of the stretch
+// and its bottom rises on screen by a tenth of it; they end at rest with the
+// sheet. Its corners keep the radius they show. PlayerPanel.tsx measures, in px,
+// the sheet's way, the mini cover's place relative to this one's (`--cover-x`,
+// `--cover-y`) and both sizes. The rest comes in over the last 40%.
+@include mixins.player-sheet {
+    // The way the progress takes down from the sheet, see globals.scss.
+    .nowPlaying,
+    .header,
+    .side,
+    .cover,
+    .coverBox,
+    .coverPreview,
+    .coverLyrics {
+        --sheet-progress: inherit;
+    }
+
+    .header,
+    .side,
+    .coverLyrics {
+        opacity: calc((var(--sheet-progress) - 0.6) * 2.5);
+    }
+
+    // Under the mini player's cover while the sheet rests down, where it lies by
+    // the last measure, which a change of the layout since may have left behind.
+    [data-resting-down] .coverBox {
+        opacity: 0;
+    }
+
+    // Opaque while the image below decodes, see PlayerPanel.tsx; then gone over a
+    // sixth of the way from where the sheet is by then.
+    .coverPreview {
+        opacity: calc(1 - max(0, var(--sheet-progress) - var(--cover-decoded-at, 0)) * 6);
+
+        @media (prefers-reduced-motion: reduce) {
+            opacity: 0;
+        }
+    }
+
+    .coverBox {
+        // The share of the 90%, and the Hermite curves of it: from the start to the
+        // end, and the start's pace, which the end does not keep.
+        --cover-way: clamp(0, var(--sheet-progress) / 0.9, 1);
+        --cover-ease: calc(var(--cover-way) * var(--cover-way) * (3 - 2 * var(--cover-way)));
+        --cover-lead: calc(var(--cover-way) * (1 - var(--cover-way)) * (1 - var(--cover-way)));
+        // Paces per share of the 90%: half the stretch's, kept short of overshooting
+        // the size; and, for the bottom relative to the sheet, the stretch's less the
+        // tenth it rises by on screen.
+        --cover-growth: min(var(--sheet-way) * 0.45, (var(--cover-size) - var(--cover-start)) * 3);
+        --cover-now: calc(
+            var(--cover-start) + (var(--cover-size) - var(--cover-start)) * var(--cover-ease) + var(--cover-growth) *
+                var(--cover-lead)
+        );
+        --cover-bottom: calc(
+            (var(--cover-y) + var(--cover-start)) * (1 - var(--cover-ease)) + var(--cover-size) * var(--cover-ease) +
+                var(--sheet-way) * 0.81 * var(--cover-lead)
+        );
+        --cover-scale: calc(var(--cover-now) / var(--cover-size));
+        // How much of its growth from the mini cover's size to its own it has had,
+        // 0 to 1: the share of the curve, ahead of it by the start's pace.
+        --cover-grown: calc(
+            var(--cover-ease) + var(--cover-growth) * var(--cover-lead) / max(1, var(--cover-size) - var(--cover-start))
+        );
+
+        transform-origin: 0 0;
+        transform: translate(
+                calc(var(--cover-x) * (1 - var(--cover-ease)) * 1px),
+                calc((var(--cover-bottom) - var(--cover-now)) * 1px)
+            )
+            scale(var(--cover-scale));
+        border-radius: calc(4px / var(--cover-scale));
+
+        @media (prefers-reduced-motion: reduce) {
+            transform: none;
+            border-radius: 4px;
+        }
+    }
+
+    // Without an image, one placeholder for the whole way, the mini one's layer
+    // left out: its icon and its colour go from the mini player's (28px of 48,
+    // the raised surface) to its own in step with the box. The icon's size is
+    // set in the box, which the transform scales.
+    .coverBox:not(:has(img)) {
+        --icon-size: calc(
+            (
+                    var(--cover-start) * 28 / 48 * 1px * (1 - var(--cover-grown)) + min(96px, 40cqw, 40cqh) *
+                        var(--cover-grown)
+                ) /
+                var(--cover-scale)
+        );
+
+        background: color-mix(
+            in srgb,
+            var(--color-surface) calc(var(--cover-grown) * 100%),
+            var(--color-surface-raised)
+        );
+
+        .coverPreview {
+            visibility: hidden;
+        }
+    }
+}
+
+// Wider than tall, as a phone held sideways: the cover beside the rest, as the
+// player draws it. The title block has the height the controls leave, down to
+// the three lines of the title.
+@container player (orientation: landscape) and (min-width: 500px) {
+    // As AIMP lays it out sideways: the cover in the middle between the edge and
+    // the rest, about a quarter of the width.
+    $cover-inset: 28px;
+
+    .nowPlaying {
+        display: grid;
+        grid-template:
+            "header header" auto
+            "cover side" minmax(0, 1fr)
+            / minmax(0, 1fr) minmax(0, 2fr);
+        column-gap: 48px;
+    }
+
+    // The collapse button straight over the track menu: their centres sit 9px
+    // and 12px inside the content's edge.
+    .header {
+        grid-area: header;
+        padding-right: 3px;
+    }
+
+    // With no menu button before them, the stars start where the cover does.
+    .rating {
+        @include mixins.drawer-docked {
+            margin-left: calc(15px + #{$cover-inset} - (var(--rating-slot) - var(--rating-star)) / 2);
+        }
+    }
+
+    // At the top, where the lyrics showing under it leave it.
+    .cover {
+        grid-area: cover;
+        padding: 0 0 0 $cover-inset;
+    }
+
+    .side {
+        grid-area: side;
+        min-height: 0;
+    }
+
+    // The title lines at its top, the buttons beside their first line.
+    .track {
+        flex: 1;
+        min-height: 92px + 16px;
+        grid-template-rows: minmax(0, 1fr);
+        align-items: start;
+        padding-bottom: 16px;
+    }
+
+    .track .sideButton {
+        margin-top: calc((var(--font-size-title) * var(--line-height-title) - var(--icon-button-size)) / 2);
+    }
+
+    .lines {
+        align-self: stretch;
+        min-height: 0;
+        justify-content: flex-start;
+    }
+
+    .pager {
+        height: 100%;
+    }
+
+    .page {
+        justify-content: flex-start;
+    }
+
+    .controls {
+        margin: 0 0 8px;
     }
 }
 

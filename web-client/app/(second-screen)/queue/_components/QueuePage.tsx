@@ -191,6 +191,7 @@ export function QueuePage() {
             <section
                 ref={scrollRef}
                 className={clsx(styles.page, active.byKeyboard && styles.keyboard)}
+                data-edge-to-edge
                 aria-label={t('screens.queue')}
                 role="listbox"
                 tabIndex={0}

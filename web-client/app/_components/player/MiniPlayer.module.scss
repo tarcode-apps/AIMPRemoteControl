@@ -1,11 +1,17 @@
 @use "../../_styles/mixins" as mixins;
 
+// Fades over the first third of the sheet's way up, see PlayerPanel; over the
+// full player's cover as that grows out of the mini one, its background apart.
 .miniPlayer {
+    --sheet-progress: inherit;
+
     position: relative;
+    z-index: 1;
     display: flex;
     align-items: center;
     height: var(--mini-player-bar-height);
     padding: 0 calc(12px + var(--safe-right)) 0 calc(8px + var(--safe-left));
+    opacity: calc(1 - var(--sheet-progress) * 3);
 }
 
 .expand {
@@ -19,8 +25,16 @@
     }
 }
 
+// Gone as soon as the sheet moves: the full player's cover flies from here.
+// Where the full player has no room for its cover (`--cover-flies`: 0, set by
+// PlayerPanel.tsx), it fades out with the rest of the bar instead. A tap on it
+// is one on the bar under it.
 .cover {
     --icon-size: 28px;
+    --sheet-progress: inherit;
+
+    opacity: calc(var(--cover-opacity, 1) - var(--sheet-progress) * 1000 * var(--cover-flies, 1));
+    pointer-events: none;
 
     flex: none;
     display: flex;
@@ -70,12 +84,50 @@
     }
 }
 
+// The screen's toolbar on a phone held sideways (Screen.tsx), after a divider;
+// empty, and so gone, elsewhere.
+.toolbarSlot {
+    position: relative;
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 55%;
+    align-self: stretch;
+    display: flex;
+    align-items: center;
+
+    &:empty {
+        display: none;
+    }
+
+    &::before {
+        content: "";
+        flex: none;
+        width: 1px;
+        height: 32px;
+        margin: 0 8px 0 12px;
+        background: var(--color-divider);
+    }
+}
+
+// Stays where it is as the bar stretches up, see PlayerPanel; in a bar that
+// holds the toolbar too, across its top, going up with it.
 .progress {
+    --sheet-progress: inherit;
+
     position: absolute;
     inset: auto 0 0;
+    transform: translateY(calc(var(--sheet-progress) * var(--sheet-way, 0) * 1px));
+
+    @include mixins.bar-merged {
+        --seek-bar-edge: top;
+        --seek-bar-ring-inset: -7px 0 auto;
+
+        inset: 0 0 auto;
+        transform: none;
+    }
 }
 
 // The track as it was when the player was lost.
 .offline {
-    opacity: 0.4;
+    --cover-opacity: 0.4;
 }

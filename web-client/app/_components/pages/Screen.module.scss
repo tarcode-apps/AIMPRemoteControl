@@ -108,7 +108,7 @@
     display: flex;
     align-items: center;
     gap: 12px;
-    padding: 4px 8px 4px 16px;
+    padding: 4px calc(8px + var(--safe-right)) 4px calc(16px + var(--safe-left));
     background: var(--color-selection-soft);
     color: var(--color-text);
     font-size: 14px;
@@ -169,10 +169,17 @@
     }
 }
 
+// Kept clear of a cutout or a side bar beside it; a list draws its rows to the
+// edges and keeps their content clear itself.
 .body {
     flex: 1;
     min-height: 0;
     overflow-y: auto;
+
+    &:not(:has([data-edge-to-edge])) {
+        padding-right: var(--safe-right);
+        padding-left: var(--safe-left);
+    }
 
     .screen.withPlayer & {
         @include mixins.player-sheet {
@@ -200,4 +207,9 @@
             box-shadow: none;
         }
     }
+}
+
+// In the mini player's bar, a wrapper for the sheet's drag only.
+.toolbarInPlayer {
+    display: contents;
 }

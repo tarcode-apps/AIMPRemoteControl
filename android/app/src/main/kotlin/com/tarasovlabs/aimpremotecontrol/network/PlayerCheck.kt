@@ -35,20 +35,21 @@ private const val Tag = "PlayerCheck"
  * Asks the player for something its login guards: the answer tells whether a player is there, whether its
  * plugin is one the app works with, and whether it lets in.
  */
-suspend fun askPlayer(host: String, port: Int, login: String, password: String, timeout: Long): PlayerAnswer {
-    val answer = ask(host, port, login, password, timeout)
+suspend fun askPlayer(host: String, port: Int, login: String, passwordDigest: String, timeout: Long): PlayerAnswer {
+    val answer = ask(host, port, login, passwordDigest, timeout)
     if (answer is PlayerAnswer.Unreachable) Log.i(Tag, "$host:$port: ${answer.reason}")
     return answer
 }
 
-internal suspend fun ask(host: String, port: Int, login: String, password: String, timeout: Long): PlayerAnswer {
+internal suspend fun ask(host: String, port: Int, login: String, passwordDigest: String, timeout: Long): PlayerAnswer {
+    val signed = login.isNotEmpty() && passwordDigest.isNotEmpty()
     val http = try {
-        PlayerHttp(host, port, login, password)
+        PlayerHttp(host, port, login, passwordDigest)
     } catch (e: IllegalArgumentException) {
         return PlayerAnswer.Unreachable("not a host: ${e.message}")
     }
     return try {
-        withTimeoutOrNull(timeout) { http.get(ProbePath) { answer(it, login) } }
+        withTimeoutOrNull(timeout) { http.get(ProbePath) { answer(it, signed) } }
             ?: PlayerAnswer.Unreachable("no answer in $timeout ms")
     } catch (e: IOException) {
         PlayerAnswer.Unreachable("${e.javaClass.simpleName}: ${e.message}")
@@ -58,13 +59,13 @@ internal suspend fun ask(host: String, port: Int, login: String, password: Strin
     }
 }
 
-private fun answer(response: Response, login: String): PlayerAnswer = when {
+private fun answer(response: Response, signed: Boolean): PlayerAnswer = when {
     response.code != HttpURLConnection.HTTP_OK && response.code != HttpURLConnection.HTTP_UNAUTHORIZED ->
         PlayerAnswer.Unreachable("HTTP ${response.code}")
 
     !pluginSupported(response.header(PluginVersionHeader)) -> PlayerAnswer.Outdated
     response.code == HttpURLConnection.HTTP_OK -> PlayerAnswer.Ok
-    login.isEmpty() -> PlayerAnswer.LoginNeeded
+    !signed -> PlayerAnswer.LoginNeeded
     response.header("WWW-Authenticate")?.let(DigestAuth::challenge) == null ->
         PlayerAnswer.Unreachable("not a Digest challenge")
 

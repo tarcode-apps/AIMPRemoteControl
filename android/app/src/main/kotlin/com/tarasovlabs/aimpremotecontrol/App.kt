@@ -3,6 +3,7 @@ package com.tarasovlabs.aimpremotecontrol
 import android.app.Application
 import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
 import com.tarasovlabs.aimpremotecontrol.calls.Calls
 import com.tarasovlabs.aimpremotecontrol.network.LocalNetworks
 import com.tarasovlabs.aimpremotecontrol.network.httpCacheDirectory
@@ -26,7 +27,7 @@ private const val ResumeDelayMs = 3000L
 
 /** Opens the app as the launcher does: the task that is there comes forward as it is. */
 fun Context.launcherIntent(): PendingIntent? =
-    packageManager.getLaunchIntentForPackage(packageName)?.let {
+    packageManager.getLaunchIntentForPackage(packageName)?.addFlags(Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)?.let {
         PendingIntent.getActivity(this, 0, it, PendingIntent.FLAG_IMMUTABLE)
     }
 

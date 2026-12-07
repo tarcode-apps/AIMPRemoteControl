@@ -16,7 +16,6 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
@@ -81,7 +80,7 @@ private const val Tag = "PlayerWebView"
  *
  * The web view is the player's alone. The page comes over plain HTTP and may be anybody's in the network,
  * so it gets nothing it asks another address for, a link that leads elsewhere opens in the browser, and the
- * web view answers no request for a login: it would give the password to whoever asks in the player's name.
+ * web view answers no request for a login: an answer needs the password in clear, which the app does not keep.
  */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
@@ -94,7 +93,6 @@ fun PlayerWebView(
     onLoginRefused: () -> Unit,
     onLoadFailed: (reason: String) -> Unit
 ) {
-    val activity = LocalActivity.current
     val transfers = (LocalContext.current.applicationContext as App).transfers
     // A file the page saves may need the downloads folder, and its progress is told in a notification.
     val permissions = rememberPermissions()
@@ -149,15 +147,11 @@ fun PlayerWebView(
     var networkSettled by remember(root) { mutableStateOf(false) }
     LaunchedEffect(root) { LocalNetworks.holdProcess(root.host) { networkSettled = true } }
 
-    BackHandler {
-        when {
-            canGoBack -> view?.goBack()
-            // A page that is not the client: nothing on the screen leads to the players.
-            !greeted -> onDisconnect()
-            // The activity is not finished, so that the page is there when the user comes back. Left to
-            // the system, that would hold from Android 12 on and only when the launcher started the app.
-            else -> activity?.moveTaskToBack(true)
-        }
+    // On the client's first screen Back is the system's, which shows the launcher under the gesture as it goes; the
+    // activity keeps the page (MainActivity.finishAfterTransition). On a page that is not the client nothing on the
+    // screen leads to the players.
+    BackHandler(enabled = canGoBack || !greeted) {
+        if (canGoBack) view?.goBack() else onDisconnect()
     }
 
     LaunchedEffect(connection) {
@@ -262,8 +256,9 @@ fun PlayerWebView(
                                     )
                                 }
 
-                                // The web view is told who asks and no more: not how, and not at which port. An
-                                // answer would give the password in clear to whoever asks in the player's name.
+                                // The web view is told who asks and no more: not how, and not at which port, so
+                                // it cannot tell the player from whoever asks in its name. An answer needs the
+                                // password in clear, which the app does not keep.
                                 override fun onReceivedHttpAuthRequest(
                                     view: WebView,
                                     handler: HttpAuthHandler,

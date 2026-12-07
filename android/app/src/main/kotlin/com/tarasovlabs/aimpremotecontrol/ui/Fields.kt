@@ -37,6 +37,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
@@ -106,11 +107,16 @@ fun UnderlinedTextField(
     }
 }
 
-/** A password, hidden but for a button that shows it. */
+/**
+ * A password, hidden but for a button that shows it. The [placeholder] tells the state of the empty field, so it shows
+ * out of focus too; a field that is not [enabled] is drawn faded.
+ */
 @Composable
 fun UnderlinedPasswordField(
     state: TextFieldState,
     modifier: Modifier = Modifier,
+    placeholder: String? = null,
+    enabled: Boolean = true,
     imeAction: ImeAction = ImeAction.Unspecified,
     onKeyboardAction: KeyboardActionHandler? = null,
     focusRequester: FocusRequester? = null
@@ -121,10 +127,11 @@ fun UnderlinedPasswordField(
 
     val passwordLabel = stringResource(R.string.auth_password)
 
-    FieldFrame(error = null, focused = focused, modifier = modifier) {
+    FieldFrame(error = null, focused = focused, modifier = modifier.alpha(if (enabled) 1f else DisabledAlpha)) {
         BasicSecureTextField(
             state = state,
             modifier = Modifier.fieldInput(passwordLabel, focusRequester),
+            enabled = enabled,
             textStyle = fieldTextStyle(),
             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
             keyboardOptions = KeyboardOptions(
@@ -140,14 +147,16 @@ fun UnderlinedPasswordField(
                     label = passwordLabel,
                     focused = focused,
                     empty = state.text.isEmpty(),
-                    placeholder = null,
+                    placeholder = placeholder,
                     isError = false,
+                    placeholderAlways = true,
                     trailing = {
                         // As tall as the text, so that the field keeps its height; the touch reaches past it.
                         Box(
                             modifier = Modifier
                                 .size(24.dp)
                                 .clickable(
+                                    enabled = enabled,
                                     interactionSource = null,
                                     indication = ripple(bounded = false, radius = 20.dp),
                                     role = Role.Button
@@ -189,6 +198,9 @@ private fun Modifier.fieldInput(label: String, focusRequester: FocusRequester?, 
             if (errorText != null) error(errorText)
         }
 
+// Material's for what cannot be used now.
+private const val DisabledAlpha = 0.38f
+
 private val RaisedLabelSize = 12.sp
 private val RaisedLabelLine = 16.sp
 private val RaisedLabelGap = 4.dp
@@ -229,10 +241,13 @@ private fun FieldDecoration(
     placeholder: String?,
     isError: Boolean,
     trailing: (@Composable () -> Unit)? = null,
+    // Shown in an empty field out of focus too, over the raised label: a state of the field, not an example.
+    placeholderAlways: Boolean = false,
     field: @Composable () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
     val textStyle = fieldTextStyle()
+    val hinted = empty && placeholder != null && (focused || placeholderAlways)
     val line = when {
         isError -> colors.error
         focused -> colors.primary
@@ -249,9 +264,9 @@ private fun FieldDecoration(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(modifier = Modifier.weight(1f)) {
-                    if (empty && focused && placeholder != null) {
+                    if (hinted) {
                         Text(
-                            placeholder,
+                            placeholder.orEmpty(),
                             style = textStyle,
                             color = colors.onSurfaceVariant,
                             maxLines = 1,
@@ -262,7 +277,7 @@ private fun FieldDecoration(
                 }
                 trailing?.invoke()
             }
-            FieldLabel(label, raised = focused || !empty, focused = focused, textStyle = textStyle, room = labelRoom)
+            FieldLabel(label, raised = focused || !empty || hinted, focused = focused, textStyle = textStyle, room = labelRoom)
         }
         // The room of the thick line is always kept: the text does not move when the field takes the focus.
         Box(modifier = Modifier.fillMaxWidth().height(2.dp)) {

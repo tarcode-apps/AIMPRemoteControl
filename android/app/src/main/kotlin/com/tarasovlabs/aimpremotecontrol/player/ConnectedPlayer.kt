@@ -32,7 +32,7 @@ class ConnectedPlayer {
     @Synchronized
     fun connect(player: Player) {
         connections.value?.close()
-        connections.value = PlayerConnection(PlayerHttp(player.host, player.port, player.login, player.password))
+        connections.value = PlayerConnection(PlayerHttp(player.host, player.port, player.login, player.passwordDigest))
         names.value = player.title
         ids.value = player.id
     }

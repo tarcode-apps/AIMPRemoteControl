@@ -24,8 +24,11 @@ data class Player(
     val announcedName: String = "",
     val icon: PlayerIcon = PlayerIcon.Desktop,
     val login: String = "",
-    /** Kept apart from the rest, see [PlayersStore]. */
-    @Transient val password: String = "",
+    /**
+     * What is kept of the password of [login]: its digest (`DigestAuth.passwordDigest`), made for that login; empty
+     * when none is kept. The password itself is not. Kept apart from the rest, see [PlayersStore].
+     */
+    @Transient val passwordDigest: String = "",
     /** At most one player has it. */
     val autoConnect: Boolean = false,
     val callAction: CallAction = CallAction.None,
@@ -34,6 +37,9 @@ data class Player(
 ) {
     val title: String get() = name.ifEmpty { announcedName.ifEmpty { host } }
     val address: String get() = "$host:$port"
+
+    /** Whether the app has a login to sign with. */
+    val signsIn: Boolean get() = login.isNotEmpty() && passwordDigest.isNotEmpty()
 
     companion object {
         const val DefaultPort = 3333

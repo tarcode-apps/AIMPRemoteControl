@@ -30,7 +30,7 @@ class PlayerHttpTest {
     private fun player(stub: PlayerStub, login: String = "user", password: String = "secret"): PlayerHttp {
         server.dispatcher = stub
         server.start()
-        return PlayerHttp(server.hostName, server.port, login, password, patient)
+        return PlayerHttp(server.hostName, server.port, login, DigestAuth.passwordDigest(login, password), patient)
     }
 
     private fun status(http: PlayerHttp, path: String = "/api/v1/settings"): Int =
@@ -80,6 +80,15 @@ class PlayerHttpTest {
         // With the challenge known, the next request is refused as it comes.
         assertEquals(401, status(http))
         assertEquals(3, stub.seen.size)
+    }
+
+    @Test
+    fun answersNoChallengeOfAnotherRealm() {
+        val stub = PlayerStub("user", "secret", realm = "Other")
+        val http = player(stub)
+
+        assertEquals(401, status(http))
+        assertEquals(listOf<String?>(null), stub.seen)
     }
 
     @Test
@@ -149,7 +158,7 @@ class PlayerHttpTest {
         val kept = Files.createTempDirectory("http").toFile()
         try {
             val keeping = patient.newBuilder().cache(Cache(kept, 1024 * 1024)).build()
-            val http = PlayerHttp(server.hostName, server.port, "user", "secret", keeping)
+            val http = PlayerHttp(server.hostName, server.port, "user", DigestAuth.passwordDigest("user", "secret"), keeping)
             fun cover() = runBlocking { http.get("/api/v1/playlists/1/items/2/cover") { it.body.bytes() } }
 
             assertArrayEquals(PlayerStub.Image, cover())

@@ -1,5 +1,6 @@
 package com.tarasovlabs.aimpremotecontrol.network
 
+import java.security.MessageDigest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -8,6 +9,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DigestAuthTest {
+    private fun md5(text: String) = MessageDigest.getInstance("MD5").digest(text.toByteArray()).toHexString()
+
     // The example of RFC 2617, section 3.5.
     private val challenge = DigestAuth.challenge(
         "Digest realm=\"testrealm@host.com\", qop=\"auth\", algorithm=MD5, " +
@@ -16,7 +19,7 @@ class DigestAuthTest {
 
     @Test
     fun signsAsTheRfcExample() {
-        val auth = DigestAuth("Mufasa", "Circle Of Life", cnonce = "0a4f113b")
+        val auth = DigestAuth("Mufasa", md5("Mufasa:testrealm@host.com:Circle Of Life"), cnonce = "0a4f113b")
         val header = auth.authorization("GET", "/dir/index.html", challenge)
 
         assertTrue(header, header.contains("response=\"6629fae49393a05397450978507c4ef1\""))
@@ -58,6 +61,11 @@ class DigestAuthTest {
 
         assertEquals("a\"b, c\\", challenge!!.realm)
         assertEquals("n", challenge.nonce)
+    }
+
+    @Test
+    fun digestsAPasswordAsThePluginKeepsIt() {
+        assertEquals(md5("user:AIMP Remote Control:secret"), DigestAuth.passwordDigest("user", "secret"))
     }
 
     @Test

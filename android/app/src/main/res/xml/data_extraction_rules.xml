@@ -7,11 +7,11 @@
 <data-extraction-rules>
     <!--
         A copy in the cloud is made only where it is encrypted with the user's screen lock: it has the
-        passwords in it, and this format has no condition for a single file (requireFlags is not read).
+        digests of the passwords in it, which sign in to the players, and this format has no condition for a single file (requireFlags is not read).
     -->
     <cloud-backup disableIfNoEncryptionCapabilities="true">
         <include domain="file" path="datastore/players.json" />
-        <include domain="file" path="datastore/passwords.json" />
+        <include domain="file" path="datastore/digests.json" />
         <include domain="root" path="app_webview" />
         <include domain="sharedpref" path="." />
         <exclude domain="sharedpref" path="downloads.xml" />
@@ -19,7 +19,7 @@
     <!-- From one device straight to another. -->
     <device-transfer>
         <include domain="file" path="datastore/players.json" />
-        <include domain="file" path="datastore/passwords.json" />
+        <include domain="file" path="datastore/digests.json" />
         <include domain="root" path="app_webview" />
         <include domain="sharedpref" path="." />
         <exclude domain="sharedpref" path="downloads.xml" />

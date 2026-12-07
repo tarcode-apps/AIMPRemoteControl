@@ -11,12 +11,13 @@ import okio.Buffer
  * A player as far as its login goes, checking a signature as the plugin does: a nonce it no longer takes
  * and a count used twice are answered with `stale=true`, anything else that is wrong with a plain challenge.
  * Without a [login] it lets everybody in. Every answer names [version], as the plugin's does; none is a
- * plugin that knows of no such header.
+ * plugin that knows of no such header. It challenges in the plugin's realm unless told another [realm].
  */
 class PlayerStub(
     private val login: String = "",
     private val password: String = "",
-    private val version: String? = "3.0.0.0"
+    private val version: String? = "3.0.0.0",
+    private val realm: String = PluginRealm
 ) : Dispatcher() {
     /** The requests as they came: the `Authorization` header of each, null where there was none. */
     val seen = mutableListOf<String?>()
@@ -51,7 +52,7 @@ class PlayerStub(
         if (authorization == null) return challenge(stale = false)
 
         val fields = Field.findAll(authorization).associate { it.groupValues[1] to it.groupValues[2].ifEmpty { it.groupValues[3] } }
-        val ha1 = md5("$login:$Realm:$password")
+        val ha1 = md5("$login:$realm:$password")
         val ha2 = md5("${request.method}:${fields["uri"]}")
         val expected = md5("$ha1:${fields["nonce"]}:${fields["nc"]}:${fields["cnonce"]}:auth:$ha2")
         return when {
@@ -95,7 +96,7 @@ class PlayerStub(
     }
 
     private fun challenge(stale: Boolean): MockResponse {
-        val header = "Digest realm=\"$Realm\", qop=\"auth\", algorithm=MD5, nonce=\"nonce$nonce\"" +
+        val header = "Digest realm=\"$realm\", qop=\"auth\", algorithm=MD5, nonce=\"nonce$nonce\"" +
             if (stale) ", stale=true" else ""
         return MockResponse.Builder().code(401).addHeader("WWW-Authenticate", header).body("Unauthorized").build()
     }
@@ -110,7 +111,8 @@ class PlayerStub(
         /** What `/api/v1/covers/abc` gives: bytes that are no text. */
         val Image = byteArrayOf(-119, 80, 78, 71, 0, -1, 10)
 
-        private const val Realm = "AIMP"
+        // As the plugin names it, written out: the app's own constant is what the tests check.
+        private const val PluginRealm = "AIMP Remote Control"
         private val Field = Regex("""(\w+)=(?:"([^"]*)"|([^,\s]*))""")
 
         private fun md5(text: String) = MessageDigest.getInstance("MD5").digest(text.toByteArray()).toHexString()

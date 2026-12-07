@@ -2,7 +2,7 @@
     <string name="players_saved">Мои плееры</string>
     <string name="players_found">Найдены в сети</string>
     <string name="players_searching">Поиск идёт</string>
-    <string name="players_search_failed">Поиск не запустился: %1$s</string>
+    <string name="players_search_failed">Поиск не запустился: ошибка %1$s</string>
     <string name="players_nobody_found">Новых плееров не найдено</string>
     <string name="players_empty_title">Поиск плееров в сети</string>
     <string name="players_empty_text">После этого плеер появится здесь сам.</string>
@@ -44,6 +44,7 @@
     <string name="edit_new_player">Новый плеер</string>
     <string name="edit_name">Название</string>
     <string name="edit_name_placeholder">Имя из настроек плагина</string>
+    <string name="edit_password_unchanged">(без изменений)</string>
     <string name="edit_address_placeholder">Например, 192.168.0.100</string>
     <string name="edit_icon">Значок</string>
     <string name="edit_address">Адрес</string>
@@ -57,7 +58,7 @@
     <string name="edit_delete">Удалить плеер</string>
 
     <string name="delete_title">Удалить плеер?</string>
-    <string name="delete_text">Он исчезнет из списка вместе с настройками и паролем.</string>
+    <string name="delete_text">Он исчезнет из списка вместе с настройками и данными для входа.</string>
 
     <string name="call_title">Во время звонка</string>
     <string name="call_nothing">Ничего</string>

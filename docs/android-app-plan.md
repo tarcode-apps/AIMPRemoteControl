@@ -9,19 +9,21 @@ next.
 
 - A list of players, added by hand or found on the local network.
 - Scanning the local network for players.
-- Login and password per player, which move to a new device with the rest.
+- A login per player, which moves to a new device with the rest. Of the password the app keeps only its digest.
 - A notification with the playing track and controls, also on the lock screen and watches. Not in the car: Android Auto
   shows only apps with a service open to it and a tree to browse, reviewed by Google, for a player rarely within the
   car's reach.
 - Lowering the volume of the players or pausing them while a call rings or goes on, set per player.
 - The phone's volume rocker sets the player's volume.
 - The web client, shown full screen.
+- English and Russian, the language of the device or the one chosen for the app in the system's settings (Android 13+);
+  the page in the web view follows it, for the web view tells the page the language of the app.
 
 ## Architecture
 
 Three layers in one app:
 
-- **Native shell** — Kotlin and Jetpack Compose, one Activity: players, scanning, login, settings.
+- **Native shell** — Kotlin and Jetpack Compose: players, scanning, login, settings.
 - **Media session service** — a Media3 `MediaSessionService` over the app's one connection to the chosen player. Its
   player is a `SimpleBasePlayer` facade over HTTP calls with a remote `DeviceInfo` (`PLAYBACK_TYPE_REMOTE`, 0..100): it
   plays no audio and takes no audio focus. The system builds the notification, lock screen and headset controls from it
@@ -33,14 +35,26 @@ Three layers in one app:
 App-wide wiring is a plain container object created in `Application` (players store, the connected player with its
 connection); no DI framework. The HTTP client is one for the process, kept by `network/`.
 
+The shell's screens are activities, so that the way between them and out of the app is the system's own, the back
+gesture with its preview of what is beneath included (predictive back, Android 14+); the app draws none of it.
+`MainActivity` is the list of players or the connected player's web client, `PlayerEditActivity` the settings of a
+player over the list. `MainActivity` is `singleTask`: what another app shares and what a notification opens land in the
+one of it. Started anew, such an activity is alone in its task again, so the launcher's icon would close the settings
+open over it; the icon starts `LauncherActivity` instead, which shows nothing and starts `MainActivity` where the app
+has no task, and where it has one the task comes forward as it is.
+
 ### The app of the connected player
 
 Once a player is connected, the app behaves as that player's own app:
 
 - Opening the app shows the player's web client at once: no list of players and no sign of connecting.
-- Back on the client's first screen leaves the app for the launcher and keeps the player connected. The app sends its
-  task to the back itself and does not finish the Activity, so the page is still there on return. Left to the system,
-  that would hold from Android 12 on and only for an Activity the launcher started.
+- Back on the client's first screen leaves the app for the launcher and keeps the player connected. That Back is the
+  system's, which shows where it leads under the gesture (predictive back, Android 14+); the app turns the close it ends
+  with into sending its task to the back, so the page is still there on return. The system does that by itself only from
+  Android 12 on and only for an Activity the launcher started, which this one never is. On the client's other screens
+  the app has Back go back in the page, with nothing shown under the gesture: the web view has no preview of its
+  history. The page could show one for the drawer and for the player's sheet if the app told it how the gesture goes
+  over the bridge; put off, for two steps of the client's five.
 - One player is connected at a time, and the list of players is there only while none is. The way to it is to
   disconnect: a button in the player's card that the web client shows only in the app (over the bridge, see
   [android-bridge.md](android-bridge.md)).
@@ -133,8 +147,9 @@ In the app the web client reaches the player's API through the bridge and never 
 There is none. The web view loads the player's pages, which are public, and has no login: `onReceivedHttpAuthRequest`
 cancels whatever asks. The handler is told the host and the realm of a challenge, not its scheme nor the port, so it
 cannot tell the player's `Digest` from a `Basic` challenge of whoever answers for the player's address, and an answer
-would give the password in clear (found on the emulator). A player that takes the kept login no more is found by the
-app's own requests and its stream; the app then disconnects and asks for the login.
+would give the password in clear (found on the emulator); the app keeps no password to answer with anyway. A player that
+takes the kept login no more is found by the app's own requests and its stream; the app then disconnects and asks for
+the login.
 
 The web view shows the player's pages only: a link that leads elsewhere opens in the browser, and the page gets nothing
 it asks another address for.
@@ -422,12 +437,17 @@ the call the volume or the playback comes back unless the user changed it meanwh
   without its TXT (`Home PC(1)`, left where a registration was once taken back by the wanted name and not the one the
   system gave). The app resolves through one queue for the process, gives a resolution ten seconds, then leaves its
   manager for a new one and does not ask for that service again until the system has lost it.
-- Passwords are kept in DataStore, in a file of their own in the app's private storage, and not sealed with a key of the
-  Android Keystore: such a key stays on its device, and the passwords would not survive a move to a new one. A backup
+- The password is not kept, as the plugin does not keep it: the app keeps Digest's HA1, `MD5(login:realm:password)`,
+  made as the password is typed, in the realm the protocol fixes (`AIMP Remote Control`). It signs in to that player
+  under that login and nowhere else, and the password, which the user may have elsewhere too, cannot be read back from
+  it. The settings of a player show its password field empty, "(unchanged)" while a digest is kept, as in the Wi-Fi
+  settings; another login needs the password again, and an empty login takes the digest away.
+- The digests are kept in DataStore, in a file of their own in the app's private storage, and not sealed with a key of
+  the Android Keystore: such a key stays on its device, and the digests would not survive a move to a new one. A backup
   takes them only where nobody but the user can read the copy: a transfer from device to device, and a copy in the cloud
   that is encrypted with the screen lock. From Android 12 on the rules have no condition for a single file
   (`requireFlags` is not read there, verified on Android 17), so the whole cloud copy is made only when encrypted
-  (`disableIfNoEncryptionCapabilities`); on Android 9 to 11 the list goes to the cloud always and the passwords on that
+  (`disableIfNoEncryptionCapabilities`); on Android 9 to 11 the list goes to the cloud always and the digests on that
   condition; Android 8 backs up the list alone.
 - The app works with the plugin 3.0 and later, and tells an older one before it asks for a login or opens the web view:
   the web client of the plugins 2.0 knows nothing of the bridge and reaches the API by itself, with a login the web view
@@ -536,8 +556,8 @@ on a device before the next one begins, and builds only on the stages before it.
 9. **Downloads** (built), asked of the app over the bridge.
 10. **Uploads of files** (built), picked and sent by the app.
 11. **Uploads of folders** and the share target (built).
-12. **Polish,** each a change of its own: binding to Wi-Fi without internet (built), predictive back, Russian and
-    English throughout, the web client's icons as SVG (built).
+12. **Polish,** each a change of its own: binding to Wi-Fi without internet (built), predictive back (built), Russian
+    and English throughout (built), the web client's icons as SVG (built).
 13. **Release:** signing, CI, Play internal track, F-Droid submission.
 
 Stages 7 to 11 depend on nothing after stage 5 and may change places; stages 1 to 6 may not. The covers, once a stage of

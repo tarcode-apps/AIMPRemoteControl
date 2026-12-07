@@ -28,7 +28,7 @@ class PlayerCheckTest {
     })
 
     private fun ask(login: String = "", password: String = "", timeout: Long = 5000): PlayerAnswer =
-        runBlocking { ask(server.hostName, server.port, login, password, timeout) }
+        runBlocking { ask(server.hostName, server.port, login, DigestAuth.passwordDigest(login, password), timeout) }
 
     @Test
     fun anOpenPlayerLetsIn() {
@@ -43,6 +43,13 @@ class PlayerCheckTest {
         serve(PlayerStub("user", "secret"))
 
         assertEquals(PlayerAnswer.LoginNeeded, ask())
+    }
+
+    @Test
+    fun aLoginWithoutItsPasswordWantsOne() {
+        serve(PlayerStub("user", "secret"))
+
+        assertEquals(PlayerAnswer.LoginNeeded, runBlocking { ask(server.hostName, server.port, "user", "", 5000) })
     }
 
     @Test

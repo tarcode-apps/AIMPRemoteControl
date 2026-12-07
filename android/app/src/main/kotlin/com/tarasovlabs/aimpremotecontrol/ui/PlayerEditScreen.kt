@@ -1,6 +1,5 @@
 package com.tarasovlabs.aimpremotecontrol.ui
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -22,6 +21,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
@@ -35,6 +35,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -49,6 +50,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.tarasovlabs.aimpremotecontrol.R
+import com.tarasovlabs.aimpremotecontrol.network.DigestAuth
 import com.tarasovlabs.aimpremotecontrol.players.CallAction
 import com.tarasovlabs.aimpremotecontrol.players.Player
 import com.tarasovlabs.aimpremotecontrol.players.PlayerIcon
@@ -65,7 +67,8 @@ fun PlayerEditScreen(player: Player?, onSave: (Player) -> Unit, onDelete: () -> 
     val host = rememberTextFieldState(player?.host.orEmpty())
     val port = rememberTextFieldState((player?.port ?: Player.DefaultPort).toString())
     val login = rememberTextFieldState(player?.login.orEmpty())
-    val password = rememberTextFieldState(player?.password.orEmpty())
+    // Never filled in: the password is not kept, only its digest, which stays as long as no other is typed.
+    val password = rememberTextFieldState()
     var icon by rememberSaveable { mutableStateOf(player?.icon ?: PlayerIcon.Desktop) }
     var autoConnect by rememberSaveable { mutableStateOf(player?.autoConnect ?: false) }
     var callAction by rememberSaveable { mutableStateOf(player?.callAction ?: CallAction.None) }
@@ -82,8 +85,14 @@ fun PlayerEditScreen(player: Player?, onSave: (Player) -> Unit, onDelete: () -> 
         else -> stringResource(R.string.edit_address_invalid)
     }
 
+    val loginValue = login.text.toString()
+    // A digest is made for one login: another needs the password again. Without a login there is none.
+    val keptDigest = player?.passwordDigest?.takeIf { it.isNotEmpty() && loginValue == player.login }
+    LaunchedEffect(loginValue.isEmpty()) { if (loginValue.isEmpty()) password.clearText() }
+
     fun save() {
         checked = true
+        val typed = password.text.toString()
         if (!isHost(hostValue) || portValue == null) return
         onSave(
             (player ?: Player(id = UUID.randomUUID().toString(), host = hostValue)).copy(
@@ -91,8 +100,12 @@ fun PlayerEditScreen(player: Player?, onSave: (Player) -> Unit, onDelete: () -> 
                 port = portValue,
                 name = name.text.toString().trim(),
                 icon = icon,
-                login = login.text.toString(),
-                password = password.text.toString(),
+                login = loginValue,
+                passwordDigest = when {
+                    loginValue.isEmpty() -> ""
+                    typed.isNotEmpty() -> DigestAuth.passwordDigest(loginValue, typed)
+                    else -> keptDigest.orEmpty()
+                },
                 autoConnect = autoConnect,
                 callAction = callAction,
                 callVolume = callVolume
@@ -147,7 +160,12 @@ fun PlayerEditScreen(player: Player?, onSave: (Player) -> Unit, onDelete: () -> 
             modifier = Modifier.fillMaxWidth(),
             keyboardOptions = KeyboardOptions(autoCorrectEnabled = false)
         )
-        UnderlinedPasswordField(password, modifier = Modifier.fillMaxWidth())
+        UnderlinedPasswordField(
+            password,
+            modifier = Modifier.fillMaxWidth(),
+            placeholder = if (keptDigest != null) stringResource(R.string.edit_password_unchanged) else null,
+            enabled = loginValue.isNotEmpty()
+        )
     }
     val behaviour = @Composable { first: Boolean ->
         SectionTitle(stringResource(R.string.edit_section_launch), first = first)
@@ -202,8 +220,6 @@ fun PlayerEditScreen(player: Player?, onSave: (Player) -> Unit, onDelete: () -> 
             }
         }
     }
-
-    BackHandler(onBack = onClose)
 
     Scaffold(
         topBar = {

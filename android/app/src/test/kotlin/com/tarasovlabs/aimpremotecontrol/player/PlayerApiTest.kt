@@ -1,5 +1,6 @@
 package com.tarasovlabs.aimpremotecontrol.player
 
+import com.tarasovlabs.aimpremotecontrol.network.DigestAuth
 import com.tarasovlabs.aimpremotecontrol.network.HttpStatusException
 import com.tarasovlabs.aimpremotecontrol.network.PlayerHttp
 import com.tarasovlabs.aimpremotecontrol.network.PlayerStub
@@ -91,7 +92,7 @@ class PlayerApiTest {
         server.dispatcher = stub
         server.start()
 
-        PlayerApi(PlayerHttp(server.hostName, server.port, "user", "secret", patient)).next()
+        PlayerApi(PlayerHttp(server.hostName, server.port, "user", DigestAuth.passwordDigest("user", "secret"), patient)).next()
 
         assertTrue(stub.seen.last()!!.startsWith("Digest "))
     }

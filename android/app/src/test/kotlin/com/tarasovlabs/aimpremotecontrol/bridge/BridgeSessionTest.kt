@@ -1,5 +1,6 @@
 package com.tarasovlabs.aimpremotecontrol.bridge
 
+import com.tarasovlabs.aimpremotecontrol.network.DigestAuth
 import com.tarasovlabs.aimpremotecontrol.network.PlayerHttp
 import com.tarasovlabs.aimpremotecontrol.network.PlayerStub
 import com.tarasovlabs.aimpremotecontrol.network.StreamStub
@@ -111,7 +112,7 @@ class BridgeSessionTest {
     private fun player(stub: PlayerStub = PlayerStub("user", "secret"), password: String = "secret"): PlayerStub {
         server.dispatcher = stub
         server.start()
-        connect(PlayerHttp(server.hostName, server.port, "user", password, patient))
+        connect(PlayerHttp(server.hostName, server.port, "user", DigestAuth.passwordDigest("user", password), patient))
         return stub
     }
 
@@ -612,7 +613,8 @@ class BridgeSessionTest {
         val greeted = List(4) { answer()!! }
         val show = greeted.single { it.text("type") == "showPlaylist" }
         assertEquals("{2}", show.text("playlistId"))
-        assertNull(shownPlaylist.value)
+        // Taken back once the message is on its way, on the session's own thread.
+        assertNull(runBlocking { withTimeout(Patience) { shownPlaylist.first { it == null } } })
 
         // Asked for while it is there; and not again to a page that greets anew.
         shownPlaylist.value = "{3}"

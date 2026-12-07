@@ -119,7 +119,7 @@ fun SavedPlayerCard(
                     NameAndAddress(
                         player.title,
                         player.address,
-                        locked = player.login.isNotEmpty() || loginNeeded,
+                        locked = player.signsIn || loginNeeded,
                         large = true
                     )
                 }
@@ -142,7 +142,7 @@ fun SavedPlayerCard(
 
                             outdated -> Outdated()
 
-                            else -> Status(online, authMissing = loginNeeded && player.login.isEmpty())
+                            else -> Status(online, authMissing = loginNeeded && !player.signsIn)
                         }
                     }
                 },

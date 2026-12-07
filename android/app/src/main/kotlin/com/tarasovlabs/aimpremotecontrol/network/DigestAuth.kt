@@ -5,12 +5,13 @@ import java.security.SecureRandom
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * Digest authentication as the plugin takes it: MD5 with qop=auth. Signs the requests of one login; whoever
- * sends them hands over the server's challenge.
+ * Digest authentication as the plugin takes it: MD5 with qop=auth. Signs the requests of one login, by the
+ * digest of its password ([passwordDigest]); whoever sends them hands over the server's challenge, which is the
+ * plugin's [Realm].
  */
 class DigestAuth(
     private val login: String,
-    private val password: String,
+    private val passwordDigest: String,
     private val cnonce: String = ByteArray(8).also(SecureRandom()::nextBytes).toHexString()
 ) {
     class Challenge(val realm: String, val nonce: String, val opaque: String?, val stale: Boolean)
@@ -22,9 +23,8 @@ class DigestAuth(
     fun authorization(method: String, uri: String, challenge: Challenge): String {
         // Eight digits, as the count is written.
         val nc = count.incrementAndGet().toHexString()
-        val ha1 = md5("$login:${challenge.realm}:$password")
         val ha2 = md5("$method:$uri")
-        val response = md5("$ha1:${challenge.nonce}:$nc:$cnonce:auth:$ha2")
+        val response = md5("$passwordDigest:${challenge.nonce}:$nc:$cnonce:auth:$ha2")
         return buildString {
             append("Digest username=${quoted(login)}, realm=${quoted(challenge.realm)}, ")
             append("nonce=${quoted(challenge.nonce)}, uri=${quoted(uri)}, ")
@@ -34,6 +34,15 @@ class DigestAuth(
     }
 
     companion object {
+        /** The plugin's, which the protocol fixes: the digest of a password is made for it. */
+        const val Realm = "AIMP Remote Control"
+
+        /**
+         * What the app keeps of a password, as the plugin does: Digest's HA1, `MD5(login:realm:password)`. It signs
+         * for that login at the plugin and nowhere else, and the password cannot be read back from it.
+         */
+        fun passwordDigest(login: String, password: String): String = md5("$login:$Realm:$password")
+
         // A value is a token or a quoted-string, in which a backslash takes the next character as it is.
         private val Field = Regex("""(\w+)\s*=\s*(?:"((?:[^"\\]|\\.)*)"|([^,\s]*))""")
         private val QuotedPair = Regex("""\\(.)""")

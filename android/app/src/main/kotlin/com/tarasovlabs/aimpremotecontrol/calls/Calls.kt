@@ -233,7 +233,7 @@ class Calls(private val context: Context, private val players: PlayersStore) {
     /** Asks [player] what it is doing, and takes the step [plan] makes of it, with what [plan] gave. */
     private suspend fun <T> act(player: Player, plan: (PlayerState) -> Pair<CallStep, T>?): Outcome<T> {
         try {
-            val api = PlayerApi(PlayerHttp(player.host, player.port, player.login, player.password))
+            val api = PlayerApi(PlayerHttp(player.host, player.port, player.login, player.passwordDigest))
             val (step, result) = plan(api.current()) ?: return Outcome.Left
             when (step) {
                 is CallStep.SetVolume -> api.setVolume(step.volume, mute = null)

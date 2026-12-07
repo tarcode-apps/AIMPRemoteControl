@@ -12,6 +12,7 @@ import com.tarasovlabs.aimpremotecontrol.App
 import com.tarasovlabs.aimpremotecontrol.discovery.DiscoveredPlayer
 import com.tarasovlabs.aimpremotecontrol.discovery.DiscoveryState
 import com.tarasovlabs.aimpremotecontrol.discovery.PlayerDiscovery
+import com.tarasovlabs.aimpremotecontrol.network.DigestAuth
 import com.tarasovlabs.aimpremotecontrol.network.PlayerAnswer
 import com.tarasovlabs.aimpremotecontrol.network.askPlayer
 import com.tarasovlabs.aimpremotecontrol.network.pluginSupported
@@ -251,10 +252,11 @@ class PlayersViewModel(
         attempt.update { it.copy(connecting = null) }
     }
 
-    /** Goes on with the connection the login was asked for. */
+    /** Goes on with the connection the login was asked for. Of the password, only its digest is kept. */
     fun signIn(login: String, password: String) {
         val request = attempt.value.loginRequest ?: return
-        connect(request.key, request.player.copy(login = login, password = password))
+        val digest = if (login.isEmpty()) "" else DigestAuth.passwordDigest(login, password)
+        connect(request.key, request.player.copy(login = login, passwordDigest = digest))
     }
 
     fun dismissLogin() {
@@ -333,7 +335,7 @@ class PlayersViewModel(
         if (!webView.value.usable) return
         attempt.update { it.copy(connecting = key, unreachable = it.unreachable - key, loginRequest = null) }
         asking = viewModelScope.launch {
-            when (askPlayer(player.host, player.port, player.login, player.password, ConnectTimeout)) {
+            when (askPlayer(player.host, player.port, player.login, player.passwordDigest, ConnectTimeout)) {
                 PlayerAnswer.Ok -> {
                     // A found player is kept from here on, and so is a login that has just worked.
                     if (players.value?.contains(player) != true) store.save(player)

@@ -50,6 +50,33 @@ test.describe('navigation', () => {
         await expect(screen.row('Alpha')).toBeInViewport();
     });
 
+    // As Android's web view ends a touch the system takes for its back gesture:
+    // with a touchcancel and no pointercancel.
+    test('a touch cancelled without its pointer ends the drag it began', async ({ app, page }) => {
+        test.skip(app.drawerDocked, 'a docked drawer is not dragged');
+        await app.openDrawer();
+        const dragged = () => page.evaluate(() => document.querySelector('[style*="--drawer-offset"]') !== null);
+        await app.drawer.evaluate(async drawer => {
+            const box = drawer.getBoundingClientRect();
+            const pointer = (x: number, buttons: number) => ({
+                bubbles: true,
+                pointerId: 7,
+                pointerType: 'touch',
+                isPrimary: true,
+                clientX: x,
+                clientY: box.y + box.height / 2,
+                buttons,
+            });
+            drawer.dispatchEvent(new PointerEvent('pointerdown', pointer(box.right - 20, 1)));
+            await new Promise(resolve => setTimeout(resolve, 50));
+            window.dispatchEvent(new PointerEvent('pointermove', pointer(box.right - 80, 1)));
+        });
+        await expect.poll(dragged).toBe(true);
+        await page.evaluate(() => window.dispatchEvent(new TouchEvent('touchcancel', { touches: [] })));
+        await expect.poll(dragged).toBe(false);
+        await expect(app.navigation).toBeInViewport();
+    });
+
     test('a second screen opened by its address keeps its place on reload, and back leads home', async ({
         app,
         page,

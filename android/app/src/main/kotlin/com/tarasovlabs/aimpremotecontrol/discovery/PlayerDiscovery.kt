@@ -40,6 +40,7 @@ data class DiscoveredPlayer(
 data class DiscoveryState(
     val players: Map<String, DiscoveredPlayer> = emptyMap(),
     val searching: Boolean = false,
+    // The system's error code or exception where the search did not start: the words are the screen's.
     val failure: String? = null
 )
 
@@ -75,7 +76,7 @@ class PlayerDiscovery(context: Context) {
             override fun onDiscoveryStarted(serviceType: String) = onMain { searching = true }
             override fun onDiscoveryStopped(serviceType: String) = onMain { searching = false }
             override fun onStartDiscoveryFailed(serviceType: String, errorCode: Int) =
-                onMain { failed("The search did not start: error $errorCode") }
+                onMain { failed("$errorCode") }
 
             override fun onStopDiscoveryFailed(serviceType: String, errorCode: Int) = Unit
             override fun onServiceFound(serviceInfo: NsdServiceInfo) = onMain { found(serviceInfo) }
@@ -90,7 +91,7 @@ class PlayerDiscovery(context: Context) {
         try {
             nsd.discoverServices(ServiceType, NsdManager.PROTOCOL_DNS_SD, started)
         } catch (e: RuntimeException) {
-            failed("The search did not start: $e")
+            failed(e.javaClass.simpleName)
         }
     }
 
@@ -112,8 +113,8 @@ class PlayerDiscovery(context: Context) {
         players = emptyMap()
     }
 
-    private fun failed(text: String) {
-        failure = text
+    private fun failed(error: String) {
+        failure = error
         listener = null
         searching = false
     }

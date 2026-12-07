@@ -56,14 +56,17 @@ fun HttpUrl.sameOrigin(other: HttpUrl): Boolean = scheme == other.scheme && host
  * @param base the client whose settings, connections and threads the requests use.
  * @throws IllegalArgumentException when [host] cannot be a host.
  */
-class PlayerHttp(host: String, port: Int, login: String, password: String, base: OkHttpClient = BaseClient) {
+class PlayerHttp(host: String, port: Int, login: String, passwordDigest: String, base: OkHttpClient = BaseClient) {
     private val root = playerRoot(host, port)
 
-    /** Signs its requests where the player asks for a login; without a [login] it leaves the 401 to the caller. */
-    val client: OkHttpClient = if (login.isEmpty()) {
+    /**
+     * Signs its requests where the player asks for a login; without a [login] and the digest of its password
+     * ([DigestAuth.passwordDigest]) it leaves the 401 to the caller.
+     */
+    val client: OkHttpClient = if (login.isEmpty() || passwordDigest.isEmpty()) {
         base
     } else {
-        val session = DigestSession(root, login, password)
+        val session = DigestSession(root, login, passwordDigest)
         base.newBuilder().addInterceptor(session.answering).addNetworkInterceptor(session.signing).build()
     }
 

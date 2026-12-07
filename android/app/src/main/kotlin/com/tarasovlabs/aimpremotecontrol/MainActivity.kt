@@ -56,7 +56,15 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) take(intent)
     }
 
-    // The one activity of the app (singleTask) gets what another app shares here, and what a notification opens.
+    // Back past the app's first screen ends here, on every version: the system sends the task to the back by itself
+    // only from Android 12 on and only where the launcher started this very activity, which it never does
+    // (LauncherActivity). The activity is not finished, so that the page of a connected player, or the list of them
+    // as it was, is there when the user comes back.
+    override fun finishAfterTransition() {
+        moveTaskToBack(true)
+    }
+
+    // The one activity of its kind (singleTask) gets what another app shares here, and what a notification opens.
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         take(intent)

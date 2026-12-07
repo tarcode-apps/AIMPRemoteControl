@@ -384,7 +384,7 @@ class Transfers(
     internal suspend fun player(transfer: Transfer): Pair<PlayerHttp, OkHttpClient> {
         val player = players.players.first().find { it.id == transfer.playerId }
             ?: throw TransferFailed(context.getString(R.string.transfer_no_player))
-        val http = PlayerHttp(player.host, player.port, player.login, player.password)
+        val http = PlayerHttp(player.host, player.port, player.login, player.passwordDigest)
         val client = http.client.newBuilder()
             .readTimeout(Timeout, TimeUnit.MILLISECONDS)
             .writeTimeout(Timeout, TimeUnit.MILLISECONDS)

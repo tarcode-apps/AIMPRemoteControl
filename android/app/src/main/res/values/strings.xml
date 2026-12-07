@@ -4,7 +4,7 @@
     <string name="players_saved">My players</string>
     <string name="players_found">Found in the network</string>
     <string name="players_searching">Searching</string>
-    <string name="players_search_failed">The search did not start: %1$s</string>
+    <string name="players_search_failed">The search did not start: error %1$s</string>
     <string name="players_nobody_found">No new players found</string>
     <string name="players_empty_title">Searching for players in the network</string>
     <string name="players_empty_text">Once these are done, the player will appear here by itself.</string>
@@ -48,6 +48,7 @@
     <string name="edit_new_player">New player</string>
     <string name="edit_name">Name</string>
     <string name="edit_name_placeholder">The name from the plugin\'s settings</string>
+    <string name="edit_password_unchanged">(unchanged)</string>
     <string name="edit_address_placeholder">For example, 192.168.0.100</string>
     <string name="edit_icon">Icon</string>
     <string name="edit_address">Address</string>
@@ -62,7 +63,7 @@
     <string name="edit_delete">Delete the player</string>
 
     <string name="delete_title">Delete the player?</string>
-    <string name="delete_text">It will be removed from the list with its settings and password.</string>
+    <string name="delete_text">It will be removed from the list with its settings and sign-in details.</string>
 
     <string name="call_title">During a call</string>
     <string name="call_nothing">Nothing</string>

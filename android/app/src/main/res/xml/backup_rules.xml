@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
     What a backup of the app takes on Android 8: see data_extraction_rules.xml. These versions cannot
-    tell where a copy goes, so the passwords stay out of it; xml-v28 has the rules for Android 9 to 11.
+    tell where a copy goes, so the digests of the passwords stay out of it; xml-v28 has the rules for Android 9 to 11.
 -->
 <full-backup-content>
     <include domain="file" path="datastore/players.json" />

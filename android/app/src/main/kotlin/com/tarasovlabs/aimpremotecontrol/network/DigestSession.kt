@@ -11,8 +11,8 @@ import okhttp3.Interceptor
  *
  * @param player the root of the player's addresses.
  */
-internal class DigestSession(private val player: HttpUrl, login: String, password: String) {
-    private val auth = DigestAuth(login, password)
+internal class DigestSession(private val player: HttpUrl, login: String, passwordDigest: String) {
+    private val auth = DigestAuth(login, passwordDigest)
 
     @Volatile
     private var challenge: DigestAuth.Challenge? = null
@@ -49,6 +49,8 @@ internal class DigestSession(private val player: HttpUrl, login: String, passwor
             // The answer is that of the last address a redirect led to.
             if (!player.sameOrigin(response.request.url)) return@Interceptor response
             val next = response.header("WWW-Authenticate")?.let(DigestAuth::challenge) ?: return@Interceptor response
+            // The digest of the password is made for the plugin's realm and signs for no other.
+            if (next.realm != DigestAuth.Realm) return@Interceptor response
             // The player takes a signature for wrong unless it calls the nonce stale.
             if (signed && !next.stale) return@Interceptor response
             challenge = next

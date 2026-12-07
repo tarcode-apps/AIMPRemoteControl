@@ -1,6 +1,6 @@
 import type { Viewport } from 'next';
 import { ApiProvider } from './_api/helpers/ApiProvider';
-import { PressFeedback } from './_components/buttons';
+import { PressFeedback, TouchCancel } from './_components/buttons';
 import { ConnectionBanner } from './_components/connection';
 import { AppKeys } from './_components/keys';
 import { PlayerPanel, PlayerPanelProvider } from './_components/player';
@@ -40,6 +40,7 @@ export default function RootLayout({
                 <DocumentTitle />
                 <AppKeys />
                 <PressFeedback />
+                <TouchCancel />
                 <ApiProvider>
                     <ConnectionBanner />
                     <ToastProvider>

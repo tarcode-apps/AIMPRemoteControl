@@ -281,7 +281,8 @@ write it. The app takes it for that:
 - The web view shows the player's pages only. A link to another address opens in the browser, and only when the user
   followed it; whatever else the page asks another address for is not loaded.
 - The web view answers no request for a login. It is told who asks and no more, not how and not at which port, so an
-  answer would give the password in clear to whoever asks in the player's name.
+  answer would give the password in clear to whoever asks in the player's name; and the app keeps no password, only its
+  digest.
 - The app's own requests are signed for the player's address alone, wherever a redirect leads.
 
 ## Where it is

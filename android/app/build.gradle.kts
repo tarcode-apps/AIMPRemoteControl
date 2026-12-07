@@ -43,6 +43,10 @@ android {
     buildFeatures {
         compose = true
     }
+    // The languages of the strings, for the system to offer as the app's own (Android 13+).
+    androidResources {
+        generateLocaleConfig = true
+    }
 }
 
 dependencies {

@@ -50,6 +50,7 @@
     <string name="edit_address">Адрес</string>
     <string name="edit_address_required">Введите адрес</string>
     <string name="edit_address_invalid">Имя компьютера или IP-адрес, без http:// и порта</string>
+    <string name="edit_address_use">Подставить в адрес</string>
     <string name="edit_port">Порт</string>
     <string name="edit_section_auth">Авторизация</string>
     <string name="edit_section_launch">При запуске приложения</string>

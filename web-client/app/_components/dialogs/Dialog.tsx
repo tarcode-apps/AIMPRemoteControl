@@ -1,7 +1,8 @@
 'use client';
 
+import { useBackGesture } from '@/app/_hooks/useBackGesture';
 import clsx from 'clsx';
-import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { useEffect, useId, useRef, type KeyboardEvent, type ReactNode } from 'react';
 import styles from './Dialog.module.scss';
 
 export type DialogProps = {
@@ -22,7 +23,17 @@ export type DialogProps = {
     compact?: boolean;
 };
 
-// A modal on the native dialog, which traps the focus and closes on Escape itself.
+// The keys pressed in a dialog are its own, as a menu's are: Escape closes the
+// dialog and nothing else, such as the drawer or the player's sheet that opened
+// it. Their listeners are on the document, after React's own.
+function keepKeys(event: KeyboardEvent) {
+    event.stopPropagation();
+    event.nativeEvent.stopImmediatePropagation();
+}
+
+// A modal on the native dialog, which traps the focus and closes on Escape itself,
+// and on the back gesture as the drawer does: in the Android app's web view the
+// gesture goes back in the page's history, which knows nothing of the dialog.
 export function Dialog({
     open,
     title,
@@ -38,6 +49,7 @@ export function Dialog({
 }: DialogProps) {
     const ref = useRef<HTMLDialogElement>(null);
     const titleId = useId();
+    useBackGesture(open, () => ref.current?.close());
 
     useEffect(() => {
         const dialog = ref.current;
@@ -52,6 +64,7 @@ export function Dialog({
             className={clsx(styles.dialog, compact && styles.compact, className)}
             aria-labelledby={titleId}
             onClose={onClose}
+            onKeyDown={keepKeys}
         >
             <form
                 className={styles.form}

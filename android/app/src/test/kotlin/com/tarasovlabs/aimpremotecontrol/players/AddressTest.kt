@@ -1,5 +1,6 @@
 package com.tarasovlabs.aimpremotecontrol.players
 
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -66,5 +67,26 @@ class AddressTest {
         assertFalse(isPasted("192.168.0.5:3333", "192.3333"))
         assertFalse(isPasted("pc", "pc"))
         assertFalse(isPasted("aa", "aaa"))
+    }
+
+    @Test
+    fun tellsAnAddressFromAName() {
+        assertTrue(isIpAddress("192.168.88.10"))
+        assertTrue(isIpAddress("fe80::1"))
+        assertFalse(isIpAddress("pc.admin.lan"))
+        assertFalse(isIpAddress("192.168.88"))
+        assertFalse(isIpAddress("192.168.88.256"))
+        // A name may be all digits and dots but for its number of parts.
+        assertFalse(isIpAddress("1.2.3.4.5"))
+        // Digits the system reads no address from.
+        assertFalse(isIpAddress("١٩٢.١٦٨.٨٨.١٠"))
+        assertArrayEquals(byteArrayOf(192.toByte(), 168.toByte(), 88, 10), ipv4Bytes("192.168.88.10"))
+    }
+
+    @Test
+    fun writesAPortAfterAHostThatReadsBack() {
+        assertEquals("pc.admin.lan:3333", hostAndPort("pc.admin.lan", 3333))
+        assertEquals("[fe80::1]:3333", hostAndPort("fe80::1", 3333))
+        assertEquals(ParsedAddress("fe80::1", 3333), parseAddress(hostAndPort("fe80::1", 3333)))
     }
 }

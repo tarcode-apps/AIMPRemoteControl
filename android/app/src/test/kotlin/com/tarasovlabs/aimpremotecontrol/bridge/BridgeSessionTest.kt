@@ -69,12 +69,12 @@ class BridgeSessionTest {
     // As the app has it: the playlist is asked for until the page is told of it.
     private val shownPlaylist = MutableStateFlow<String?>(null)
     @Volatile
-    private var icon = PlayerIcon.Desktop
+    private var player = GreetedPlayer(PlayerIcon.Desktop)
 
     private val session = BridgeSession(
         scope,
         connection,
-        { icon },
+        { player },
         { greetings++ },
         { disconnects++ },
         { saved.add(it); saving },
@@ -149,14 +149,28 @@ class BridgeSessionTest {
 
     @Test
     fun greetsWithTheIconThePlayerHasNow() {
-        icon = PlayerIcon.LivingRoom
+        player = GreetedPlayer(PlayerIcon.LivingRoom)
         tell("""{"type":"hello"}""")
         assertEquals("livingRoom", answer()!!.icon())
 
         // Changed in the list since: the next page is told the new one.
-        icon = PlayerIcon.Tv
+        player = GreetedPlayer(PlayerIcon.Tv)
         tell("""{"type":"hello"}""")
         assertEquals("tv", generateSequence { answer() }.first { it.text("type") == "hello" }.icon())
+    }
+
+    @Test
+    fun greetsWithTheFormsOfTheHostThatAreKnown() {
+        player = GreetedPlayer(PlayerIcon.Desktop, ip = "192.168.88.10", dns = "pc.admin.lan")
+        tell("""{"type":"hello"}""")
+        val known = answer()!!.getValue("player").jsonObject
+        assertEquals("192.168.88.10", known.text("ip"))
+        assertEquals("pc.admin.lan", known.text("dns"))
+
+        player = GreetedPlayer(PlayerIcon.Desktop, ip = "192.168.88.10")
+        tell("""{"type":"hello"}""")
+        val unnamed = generateSequence { answer() }.first { it.text("type") == "hello" }.getValue("player").jsonObject
+        assertEquals(setOf("icon", "ip"), unnamed.keys)
     }
 
     @Test

@@ -26,6 +26,14 @@ export function onDragStart(listener: (pointerId: number) => void): () => void {
     return () => dragListeners.delete(listener);
 }
 
+// A press in an open dialog is the dialog's alone, though it reaches the element
+// under it: React passes events along its own tree, in which the dialog lies in
+// whatever opened it, such as the drawer that a swipe would close.
+function inDialogAbove(event: ReactPointerEvent): boolean {
+    const dialog = event.target instanceof Element ? event.target.closest('dialog[open]') : null;
+    return dialog !== null && !dialog.contains(event.currentTarget);
+}
+
 export type PointerDragOptions = {
     axis: 'x' | 'y';
     enabled?: boolean;
@@ -117,7 +125,7 @@ export function usePointerDrag({
         axis === 'x' ? event.clientY : event.clientX;
 
     const onPointerDown = (event: ReactPointerEvent) => {
-        if (!enabled || event.button !== 0 || gesture.current) return;
+        if (!enabled || event.button !== 0 || gesture.current || inDialogAbove(event)) return;
         if (onStart?.(event) === false) return;
 
         const holdTimer = hold

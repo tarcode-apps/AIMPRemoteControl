@@ -79,6 +79,7 @@ internal fun Modifier.bleed(horizontal: Dp) = layout { measurable, constraints -
 @Composable
 fun SavedPlayerCard(
     player: Player,
+    address: String,
     online: Boolean?,
     loginNeeded: Boolean,
     outdated: Boolean,
@@ -118,7 +119,7 @@ fun SavedPlayerCard(
                     IconTile(player.icon.drawable, size = 48.dp, active = online == true && !unreachable && !outdated)
                     NameAndAddress(
                         player.title,
-                        player.address,
+                        address,
                         locked = player.signsIn || loginNeeded,
                         large = true
                     )
@@ -223,11 +224,15 @@ fun SavedPlayerCard(
     }
 }
 
-/** A player the search has found and the user does not keep yet. */
+/**
+ * A player the search has found and the user does not keep yet, by the address it would be kept by: its name in the
+ * local network's name servers, with its [ip] under it, or its IP address alone.
+ */
 @Composable
 fun FoundPlayerCard(
     name: String,
     address: String,
+    ip: String?,
     loginNeeded: Boolean,
     outdated: Boolean,
     connecting: Boolean,
@@ -259,7 +264,7 @@ fun FoundPlayerCard(
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         IconTile(R.drawable.ic_player_desktop, size = 44.dp, active = false)
-                        NameAndAddress(name, address, locked = loginNeeded, large = false)
+                        NameAndAddress(name, address, locked = loginNeeded, large = false, ip = ip)
                     }
                 },
                 button = {
@@ -348,6 +353,7 @@ private fun PlayerMenu(title: String, onEdit: () -> Unit, onDelete: () -> Unit) 
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.player_edit)) },
+                leadingIcon = { Icon(painterResource(R.drawable.ic_edit), contentDescription = null) },
                 onClick = {
                     open = false
                     onEdit()
@@ -355,6 +361,7 @@ private fun PlayerMenu(title: String, onEdit: () -> Unit, onDelete: () -> Unit) 
             )
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.player_delete)) },
+                leadingIcon = { Icon(painterResource(R.drawable.ic_delete), contentDescription = null) },
                 onClick = {
                     open = false
                     onDelete()
@@ -403,8 +410,8 @@ private fun Status(online: Boolean?, authMissing: Boolean) {
 }
 
 /**
- * A player's name over its address, with a lock after the name when the player asks for a password. The name is
- * [large] on the card of a kept player.
+ * A player's name over its address, and the [ip] the address stands for under it where it is a name, with a lock
+ * after the name when the player asks for a password. The name is [large] on the card of a kept player.
  */
 @Composable
 private fun NameAndAddress(
@@ -412,7 +419,8 @@ private fun NameAndAddress(
     address: String,
     locked: Boolean,
     large: Boolean,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    ip: String? = null
 ) {
     val nameStyle = MaterialTheme.typography.titleMedium
     Column(modifier = modifier) {
@@ -440,6 +448,14 @@ private fun NameAndAddress(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
+        if (ip != null) {
+            Text(
+                ip,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1
+            )
+        }
     }
 }
 

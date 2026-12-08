@@ -11,10 +11,13 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import com.tarasovlabs.aimpremotecontrol.network.HostForms
+import com.tarasovlabs.aimpremotecontrol.network.hostForms
 import com.tarasovlabs.aimpremotecontrol.players.Player
 import com.tarasovlabs.aimpremotecontrol.ui.PlayerEditScreen
 import com.tarasovlabs.aimpremotecontrol.ui.theme.AimpRemoteControlTheme
@@ -53,8 +56,11 @@ class PlayerEditActivity : ComponentActivity() {
                     LaunchedEffect(Unit) { finish() }
                     return@AimpRemoteControlTheme
                 }
+                val host = player?.host
+                val forms by produceState<HostForms?>(null, host) { value = host?.let { hostForms(it) } }
                 PlayerEditScreen(
                     player = player,
+                    hostForms = forms,
                     onSave = { leaveAfter { store.save(it) } },
                     onDelete = { leaveAfter { playerId?.let { store.remove(it) } } },
                     onClose = ::finish

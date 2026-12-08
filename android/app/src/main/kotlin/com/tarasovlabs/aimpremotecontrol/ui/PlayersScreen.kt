@@ -122,6 +122,7 @@ fun PlayersScreen(viewModel: PlayersViewModel, onEdit: (id: String?) -> Unit) {
         val player = item.player
         SavedPlayerCard(
             player = player,
+            address = item.address,
             online = item.online,
             loginNeeded = item.loginNeeded,
             outdated = item.outdated,
@@ -142,7 +143,8 @@ fun PlayersScreen(viewModel: PlayersViewModel, onEdit: (id: String?) -> Unit) {
     fun Found(item: FoundPlayerItem) {
         FoundPlayerCard(
             name = item.name,
-            address = item.host,
+            address = item.address,
+            ip = item.ip,
             loginNeeded = item.loginNeeded,
             outdated = item.outdated,
             connecting = state.connecting == item.key,

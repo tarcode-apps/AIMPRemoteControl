@@ -1,7 +1,7 @@
 'use client';
 
 import { useAbout, type About } from '@/app/_api/about';
-import { disconnect, useAppFeature, useAppPlayerIcon } from '@/app/_utils/androidApp';
+import { disconnect, useAppFeature, useAppPlayerForms, useAppPlayerIcon } from '@/app/_utils/androidApp';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import BedOutlineIcon from '~icons/material-symbols/bed-outline';
@@ -98,8 +98,17 @@ function LogoIcon() {
     );
 }
 
+// Whether the host is the one the page is loaded from, which the address shows.
+function isPageHost(host: string) {
+    return host.toLowerCase() === location.hostname.replace(/^\[|\]$/g, '').toLowerCase();
+}
+
 function AboutDialog({ about, onClose }: { about: About; onClose(): void }) {
     const { t } = useTranslation();
+    // The other form of the address, where the app tells it.
+    const forms = useAppPlayerForms();
+    const ip = forms?.ip && !isPageHost(forms.ip) ? forms.ip : undefined;
+    const dns = forms?.dns && !isPageHost(forms.dns) ? forms.dns : undefined;
     return (
         <Dialog
             open
@@ -111,6 +120,18 @@ function AboutDialog({ about, onClose }: { about: About; onClose(): void }) {
             <dl className={styles.facts}>
                 <dt>{t('about.address')}</dt>
                 <dd>{location.host}</dd>
+                {ip && (
+                    <>
+                        <dt>IP</dt>
+                        <dd>{ip}</dd>
+                    </>
+                )}
+                {dns && (
+                    <>
+                        <dt>DNS</dt>
+                        <dd>{dns}</dd>
+                    </>
+                )}
                 <dt>AIMP</dt>
                 <dd>{about.aimpVersion}</dd>
                 <dt>{t('about.plugin')}</dt>

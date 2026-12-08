@@ -8,12 +8,16 @@ import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.util.Log
 import java.io.IOException
+import java.net.DatagramPacket
+import java.net.DatagramSocket
+import java.net.Inet4Address
 import java.net.Inet6Address
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.net.SocketAddress
 import java.net.UnknownHostException
+import java.security.SecureRandom
 import javax.net.SocketFactory
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -22,6 +26,10 @@ import kotlinx.coroutines.flow.update
 import okhttp3.Dns
 
 private const val Tag = "LocalNetworks"
+private const val NameServerPort = 53
+
+// The longest answer the app reads: a UDP answer longer than this is cut by the server.
+private const val MaxAnswerLength = 512
 
 /** The addresses whose first [prefixLength] bits are those of [address]. */
 data class Subnet(val address: InetAddress, val prefixLength: Int) {
@@ -65,6 +73,9 @@ internal fun <N> networkOf(networks: Map<N, List<Subnet>>, address: InetAddress)
 object LocalNetworks {
     private val networks = MutableStateFlow<Map<Network, List<Subnet>>>(emptyMap())
 
+    // The name servers each network gives, its router's as a rule.
+    private val nameServers = MutableStateFlow<Map<Network, List<InetAddress>>>(emptyMap())
+
     private lateinit var connectivity: ConnectivityManager
 
     // The last to bind the process, who alone unbinds it: the one before may end after it began.
@@ -79,6 +90,9 @@ object LocalNetworks {
     @Volatile
     private var refused: Network? = null
 
+    // The numbers of the queries to the name servers, which nobody is to guess an answer's by.
+    private val queryIds = SecureRandom()
+
     /** Begins to follow the networks; called once, as the app starts. */
     fun watch(context: Context) {
         connectivity = context.getSystemService(ConnectivityManager::class.java)
@@ -91,10 +105,12 @@ object LocalNetworks {
         connectivity.registerNetworkCallback(request, object : ConnectivityManager.NetworkCallback() {
             override fun onLinkPropertiesChanged(network: Network, linkProperties: LinkProperties) {
                 networks.update { it + (network to subnets(linkProperties)) }
+                nameServers.update { it + (network to linkProperties.dnsServers) }
             }
 
             override fun onLost(network: Network) {
                 networks.update { it - network }
+                nameServers.update { it - network }
             }
         })
         // The callback tells of the networks there are only after the app has begun: the first requests, and the
@@ -107,6 +123,7 @@ object LocalNetworks {
             if (!local || capabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) continue
             val properties = connectivity.getLinkProperties(network) ?: continue
             networks.update { if (network in it) it else it + (network to subnets(properties)) }
+            nameServers.update { if (network in it) it else it + (network to properties.dnsServers) }
         }
     }
 
@@ -157,6 +174,40 @@ object LocalNetworks {
             }
         }
     }
+
+    /**
+     * The name the name servers of the local network [address] is in give the address (its PTR record), asked of
+     * them straight, as the system cannot be asked: it looks an address up in the default network alone, which is
+     * the mobile one where Wi-Fi has no internet, and its servers know nothing of the names in this one. Null where
+     * they know none, do not answer in [timeout] ms each, or the address is in no local network. Blocks its thread.
+     */
+    fun nameOf(address: Inet4Address, timeout: Int): String? {
+        val network = networkOf(networks.value, address) ?: return null
+        for (server in nameServers.value[network].orEmpty()) {
+            try {
+                return ask(network, server, address, timeout)
+            } catch (e: IOException) {
+                Log.i(Tag, "No name of the address from $server: $e")
+            }
+        }
+        return null
+    }
+
+    // The answer of one name server; it throws where there is none.
+    private fun ask(network: Network, server: InetAddress, address: Inet4Address, timeout: Int): String? =
+        DatagramSocket().use { socket ->
+            // Before the socket is connected: the network takes no connected one.
+            network.bindSocket(socket)
+            // Connected, it is given what the server sends and nothing of anybody else, and is told at once where
+            // nothing listens there.
+            socket.connect(server, NameServerPort)
+            socket.soTimeout = timeout
+            val query = ptrQuery(address, queryIds.nextInt(0x10000))
+            socket.send(DatagramPacket(query, query.size))
+            val answer = DatagramPacket(ByteArray(MaxAnswerLength), MaxAnswerLength)
+            socket.receive(answer)
+            ptrAnswer(answer.data, answer.length, query)
+        }
 
     /** The addresses the local networks' own name servers give for [host]; none when they know it not. */
     fun lookUp(host: String): List<InetAddress> {

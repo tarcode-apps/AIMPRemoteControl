@@ -41,6 +41,24 @@ fun isHost(text: String): Boolean = when {
     else -> text.all { it.isLetterOrDigit() || it in "-._" }
 }
 
+/** The host with the port after it, an IPv6 address in brackets. */
+fun hostAndPort(host: String, port: Int): String = if (':' in host) "[$host]:$port" else "$host:$port"
+
+/** Whether the host is an IP address, which needs no name server, and not a name. */
+fun isIpAddress(host: String): Boolean = if (':' in host) isHost(host) else ipv4Bytes(host) != null
+
+/** The four numbers of an IPv4 address written with dots; null for anything else. */
+fun ipv4Bytes(host: String): ByteArray? {
+    val parts = host.split('.')
+    if (parts.size != 4) return null
+    return ByteArray(4) { index ->
+        val part = parts[index]
+        // The digits of ASCII alone: the others are no address to the system, which would look such a name up.
+        if (part.length !in 1..3 || !part.all { it in '0'..'9' }) return null
+        part.toInt().takeIf { it <= 255 }?.toByte() ?: return null
+    }
+}
+
 /**
  * Whether a field's text was changed by more than a key: [after] is neither [before] with one character
  * added nor [before] with a part taken away. This is how a paste looks.

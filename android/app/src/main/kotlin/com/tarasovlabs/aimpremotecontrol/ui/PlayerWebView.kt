@@ -29,6 +29,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -39,13 +40,16 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.tarasovlabs.aimpremotecontrol.App
 import com.tarasovlabs.aimpremotecontrol.bridge.BridgeSession
+import com.tarasovlabs.aimpremotecontrol.bridge.GreetedPlayer
 import com.tarasovlabs.aimpremotecontrol.bridge.Saved
 import com.tarasovlabs.aimpremotecontrol.bridge.SharedView
 import com.tarasovlabs.aimpremotecontrol.bridge.UploadAsk
 import com.tarasovlabs.aimpremotecontrol.bridge.UploadFrom
 import com.tarasovlabs.aimpremotecontrol.bridge.Uploaded
 import com.tarasovlabs.aimpremotecontrol.bridge.WebBridge
+import com.tarasovlabs.aimpremotecontrol.network.HostForms
 import com.tarasovlabs.aimpremotecontrol.network.LocalNetworks
+import com.tarasovlabs.aimpremotecontrol.network.hostForms
 import com.tarasovlabs.aimpremotecontrol.network.playerRoot
 import com.tarasovlabs.aimpremotecontrol.network.sameOrigin
 import com.tarasovlabs.aimpremotecontrol.player.PlayerConnection
@@ -169,14 +173,16 @@ fun PlayerWebView(
                 .fillMaxSize()
                 .imePadding()
         ) {
-            // The page is told the icon as it greets: one changed since shows on the next page.
+            // The page is told the icon as it greets: one changed since shows on the next page. So are the forms of
+            // the host, for what the page shows of the player, those known by then.
             val icon by rememberUpdatedState(player.icon)
+            val forms by produceState<HostForms?>(null, player.host) { value = hostForms(player.host) }
             if (networkSettled) key(player.id, generation) {
                 val bridge = remember {
                     BridgeSession(
                         scope = scope,
                         connection = connection,
-                        icon = { icon },
+                        player = { GreetedPlayer(icon, forms?.ip, forms?.dns) },
                         onGreeting = { greeted = true },
                         onDisconnect = { disconnect() },
                         onSave = { saving ->

@@ -1,10 +1,41 @@
 import { useEffect, useId, useRef } from 'react';
 
+// The entries the layers take back, one at a time: a back asked for before the
+// last one has landed is not to be lost, as when a dialog and the drawer under
+// it close together. What comes after a dismissal waits until all have landed,
+// and until the layers have heard the last one and closed: their listeners come
+// after this one.
+let pendingBacks = 0;
+const whenLanded: (() => void)[] = [];
+
+if (typeof window !== 'undefined')
+    window.addEventListener('popstate', () => {
+        if (pendingBacks === 0) return;
+        pendingBacks--;
+        if (pendingBacks > 0) window.history.back();
+        else {
+            const runs = whenLanded.splice(0);
+            setTimeout(() => runs.forEach(run => run()));
+        }
+    });
+
+function takeBack() {
+    pendingBacks++;
+    if (pendingBacks === 1) window.history.back();
+}
+
+function afterBacks(run: () => void) {
+    if (pendingBacks === 0) run();
+    else whenLanded.push(run);
+}
+
 // A layer that the back gesture should close before it leaves the page: a search,
 // a selection, the drawer, the player sheet. While `active`, a history entry with
 // the layer's mark sits on top, so that going back pops it and calls `onBack`
-// instead of leaving the page. A layer closed in any other way pops its own entry.
-// Layers stack, each mark being its own key in the history state.
+// instead of leaving the page. A layer closed in any other way pops its own entry,
+// and so does one that goes from the page while its entry is on top, such as a
+// dialog that is rendered only while open. Layers stack, each mark being its own
+// key in the history state.
 //
 // `dismiss` closes the layer and runs `after` once the entry is gone: what comes
 // next, such as a navigation, must not land on top of the layer's entry.
@@ -14,16 +45,34 @@ export function useBackGesture(active: boolean, onBack: () => void) {
     // Only an entry this page pushed is taken back; a mark left by an earlier page
     // load is cleared instead.
     const pushed = useRef(false);
+    const mounted = useRef(false);
 
     useEffect(() => {
         callback.current = onBack;
     });
 
+    // A layer unmounted while its entry is on top takes the entry with it. Not
+    // one that is mounted again at once, as development mode does with every
+    // component.
+    useEffect(() => {
+        mounted.current = true;
+        return () => {
+            mounted.current = false;
+            queueMicrotask(() => {
+                if (mounted.current || !pushed.current || !window.history.state?.[key]) return;
+                pushed.current = false;
+                takeBack();
+            });
+        };
+    }, [key]);
+
     useEffect(() => {
         const marked = Boolean(window.history.state?.[key]);
         if (!active) {
-            if (marked && pushed.current) window.history.back();
-            else if (marked) window.history.replaceState({ ...window.history.state, [key]: undefined }, '');
+            if (marked && pushed.current) {
+                pushed.current = false;
+                takeBack();
+            } else if (marked) window.history.replaceState({ ...window.history.state, [key]: undefined }, '');
             return;
         }
         if (!marked) {
@@ -40,16 +89,12 @@ export function useBackGesture(active: boolean, onBack: () => void) {
     return {
         dismiss(after?: () => void) {
             if (window.history.state?.[key] && pushed.current) {
-                const once = () => {
-                    window.removeEventListener('popstate', once);
-                    after?.();
-                };
-                window.addEventListener('popstate', once);
-                window.history.back();
+                pushed.current = false;
+                takeBack();
             } else {
                 callback.current();
-                after?.();
             }
+            if (after) afterBacks(after);
         },
     };
 }

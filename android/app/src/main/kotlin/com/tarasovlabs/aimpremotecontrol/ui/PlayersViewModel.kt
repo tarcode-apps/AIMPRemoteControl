@@ -15,12 +15,14 @@ import com.tarasovlabs.aimpremotecontrol.discovery.PlayerDiscovery
 import com.tarasovlabs.aimpremotecontrol.network.DigestAuth
 import com.tarasovlabs.aimpremotecontrol.network.PlayerAnswer
 import com.tarasovlabs.aimpremotecontrol.network.askPlayer
+import com.tarasovlabs.aimpremotecontrol.network.dnsNameOf
 import com.tarasovlabs.aimpremotecontrol.network.pluginSupported
 import com.tarasovlabs.aimpremotecontrol.network.resolveHost
 import com.tarasovlabs.aimpremotecontrol.player.ConnectedPlayer
 import com.tarasovlabs.aimpremotecontrol.player.PlayerConnection
 import com.tarasovlabs.aimpremotecontrol.players.Player
 import com.tarasovlabs.aimpremotecontrol.players.PlayersStore
+import com.tarasovlabs.aimpremotecontrol.players.hostAndPort
 import java.net.Inet4Address
 import java.net.InetAddress
 import java.util.UUID
@@ -48,19 +50,33 @@ import kotlinx.coroutines.launch
 
 /**
  * A kept player as the list shows it. [online] is null while nothing is known yet; [outdated] says that its
- * plugin is older than the app works with.
+ * plugin is older than the app works with. The [address] it shows is its host, with the port only where another
+ * kept player is at the same host: the port told the found players apart, and once kept it is clutter.
  */
-data class SavedPlayerItem(val player: Player, val online: Boolean?, val loginNeeded: Boolean, val outdated: Boolean)
+data class SavedPlayerItem(
+    val player: Player,
+    val address: String,
+    val online: Boolean?,
+    val loginNeeded: Boolean,
+    val outdated: Boolean
+)
 
-/** A found player the user does not keep, with the address the app would reach it at. */
+/**
+ * A found player the user does not keep, with the address the app would reach it at and keep it by: its name in the
+ * local network's name servers where it has one, with [ip] beside it, else its IP address. The [address] it shows
+ * has the port, which tells apart players at one address.
+ */
 data class FoundPlayerItem(
     val key: String,
     val name: String,
     val host: String,
+    val ip: String?,
     val port: Int,
     val loginNeeded: Boolean,
     val outdated: Boolean
-)
+) {
+    val address: String get() = hostAndPort(host, port)
+}
 
 /** A login the user is asked for, to go on with the connection that [key] names. */
 data class LoginRequest(val key: String, val player: Player, val refused: Boolean)
@@ -121,10 +137,22 @@ class PlayersViewModel(
         val loginRequest: LoginRequest? = null
     )
 
-    /** A found player with the address the app would reach it at: the plugin listens on IPv4 only. */
-    private class Found(val player: DiscoveredPlayer, val host: String) {
+    /**
+     * A found player with the address the app would reach it at: the plugin listens on IPv4 only. The name that
+     * address has in the local network's name servers is what the app reaches it by, where there is one.
+     */
+    private class Found(val player: DiscoveredPlayer, val ip: String, val dnsName: String?) {
+        val host: String get() = dnsName ?: ip
         val loginNeeded: Boolean get() = player.attributes["auth"] == "1"
         val outdated: Boolean get() = !pluginSupported(player.attributes["version"])
+
+        /**
+         * Whether this is the kept [kept]: at one of its addresses, at one that what the kept host stands for
+         * ([addresses]) has, or by its name, whether the name stands for anything now or not.
+         */
+        fun isAt(kept: Player, addresses: Map<String, Set<InetAddress>>): Boolean =
+            player.isAt(kept.host, kept.port, addresses[kept.host].orEmpty()) ||
+                kept.port == player.port && dnsName.equals(kept.host.removeSuffix("."), ignoreCase = true)
     }
 
     private val localNetwork = MutableStateFlow(false)
@@ -136,6 +164,10 @@ class PlayersViewModel(
     // by a name of the user's own, or through another network, is not among the found ones.
     private val addresses = MutableStateFlow(emptyMap<String, Set<InetAddress>>())
     private val answers = MutableStateFlow(emptyMap<String, PlayerAnswer>())
+
+    // The names the found players' IP addresses have in the local network's name servers, null for none; for as
+    // long as the search runs. A found player is shown once its address is here: it is kept by what it is shown by.
+    private val dnsNames = MutableStateFlow(emptyMap<String, String?>())
     private val attempt = MutableStateFlow(Attempt())
     private var asking: Job? = null
 
@@ -148,11 +180,13 @@ class PlayersViewModel(
                 discovery.start()
                 try {
                     coroutineScope {
+                        launch { lookUpDnsNames() }
                         launch { keepAnnouncedNames() }
                         checkSavedPlayers()
                     }
                 } finally {
                     discovery.stop()
+                    dnsNames.value = emptyMap()
                 }
             }
         }
@@ -160,21 +194,23 @@ class PlayersViewModel(
 
     private val shown = combine(
         players.filterNotNull(),
-        discovery.state,
+        combine(discovery.state, dnsNames, ::Pair),
         addresses,
         answers,
         combine(attempt, webView, ::Pair)
-    ) { players, discovery, addresses, answers, (attempt, webView) ->
-        val found = reachable(discovery)
-        fun match(player: Player) = found.firstOrNull { it.player.isAt(player.host, player.port, addresses[player.host].orEmpty()) }
+    ) { players, (discovery, names), addresses, answers, (attempt, webView) ->
+        val found = reachable(discovery, names)
+        fun match(player: Player) = found.firstOrNull { it.isAt(player, addresses) }
 
         PlayersUiState(
             loaded = true,
             saved = players.map { player ->
                 val match = match(player)
                 val answer = answers[player.address]
+                val hostShared = players.any { it !== player && it.host.equals(player.host, ignoreCase = true) }
                 SavedPlayerItem(
                     player = player,
+                    address = if (hostShared) player.address else player.host,
                     online = if (match != null) true else answer?.reached,
                     loginNeeded = match?.loginNeeded == true || answer == PlayerAnswer.LoginNeeded,
                     outdated = match?.outdated == true || answer == PlayerAnswer.Outdated
@@ -188,9 +224,10 @@ class PlayersViewModel(
                         key = it.player.serviceName,
                         name = it.player.name,
                         host = it.host,
+                        ip = if (it.dnsName != null) it.ip else null,
                         port = it.player.port,
                         loginNeeded = it.loginNeeded,
-                        outdated = it.outdated || answers["${it.host}:${it.player.port}"] == PlayerAnswer.Outdated
+                        outdated = it.outdated || answers[hostAndPort(it.host, it.player.port)] == PlayerAnswer.Outdated
                     )
                 },
             searching = discovery.searching,
@@ -361,8 +398,22 @@ class PlayersViewModel(
         attempt.update { it.copy(connecting = null, loginRequest = LoginRequest(key, player, refused)) }
     }
 
-    private fun reachable(discovery: DiscoveryState): List<Found> = discovery.players.values.mapNotNull { player ->
-        player.addresses.firstOrNull { it is Inet4Address }?.hostAddress?.let { Found(player, it) }
+    private fun reachable(discovery: DiscoveryState, dnsNames: Map<String, String?>): List<Found> =
+        discovery.players.values.mapNotNull { player ->
+            ipOf(player)?.takeIf { it in dnsNames }?.let { Found(player, it, dnsNames[it]) }
+        }
+
+    private fun ipOf(player: DiscoveredPlayer): String? =
+        player.addresses.firstOrNull { it is Inet4Address }?.hostAddress
+
+    /** Looks the name of each found player's IP address up once, for as long as it runs. */
+    private suspend fun lookUpDnsNames(): Nothing = coroutineScope {
+        val asked = HashSet<String>()
+        discovery.state.collect { state ->
+            for (ip in state.players.values.mapNotNull(::ipOf)) {
+                if (asked.add(ip)) launch { dnsNameOf(ip).let { name -> dnsNames.update { it + (ip to name) } } }
+            }
+        }
     }
 
     /** Asks the kept players now and then whether they are there, for as long as it runs. */
@@ -391,12 +442,10 @@ class PlayersViewModel(
 
     /** Keeps the name a found player announces with the kept player it is, for when it is not found. */
     private suspend fun keepAnnouncedNames() {
-        combine(players.filterNotNull(), discovery.state, addresses) { players, discovery, addresses ->
-            val found = reachable(discovery)
+        combine(players.filterNotNull(), discovery.state, dnsNames, addresses) { players, discovery, names, addresses ->
+            val found = reachable(discovery, names)
             players.mapNotNull { player ->
-                val name = found
-                    .firstOrNull { it.player.isAt(player.host, player.port, addresses[player.host].orEmpty()) }
-                    ?.player?.name
+                val name = found.firstOrNull { it.isAt(player, addresses) }?.player?.name
                 if (name.isNullOrEmpty() || name == player.announcedName) null else player.copy(announcedName = name)
             }
         }.collect { renamed -> renamed.forEach { store.save(it) } }

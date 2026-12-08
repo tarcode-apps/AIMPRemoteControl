@@ -28,6 +28,9 @@ let features = none;
 // The icon the player has in the app's list of players, by its name in the
 // greeting; an app older than that tells none.
 let playerIcon: string | undefined;
+// The player's address in both of its forms, where the app knows them: one of
+// them is the host the page is loaded from.
+let playerForms: AppPlayerForms | undefined;
 const listeners = new Set<() => void>();
 const handlers = new Map<string, Set<(message: AppMessage) => void>>();
 
@@ -65,8 +68,12 @@ export const appFeatures: Promise<readonly string[]> = new Promise(resolve => {
     };
     onAppMessage('hello', message => {
         features = message.features as string[];
-        const player = message.player as { icon?: unknown } | undefined;
+        const player = message.player as { icon?: unknown; ip?: unknown; dns?: unknown } | undefined;
         if (typeof player?.icon === 'string') playerIcon = player.icon;
+        playerForms = {
+            ip: typeof player?.ip === 'string' ? player.ip : undefined,
+            dns: typeof player?.dns === 'string' ? player.dns : undefined,
+        };
         resolve(features);
         for (const listener of listeners) listener();
     });
@@ -92,6 +99,18 @@ export function useAppPlayerIcon(): string | undefined {
     return useSyncExternalStore(
         subscribe,
         () => playerIcon,
+        () => undefined,
+    );
+}
+
+export type AppPlayerForms = { ip?: string; dns?: string };
+
+// The player's IP address and its name in the local network's DNS, where the
+// app tells them.
+export function useAppPlayerForms(): AppPlayerForms | undefined {
+    return useSyncExternalStore(
+        subscribe,
+        () => playerForms,
         () => undefined,
     );
 }

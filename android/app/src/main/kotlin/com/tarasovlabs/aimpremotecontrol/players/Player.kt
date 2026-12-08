@@ -36,7 +36,7 @@ data class Player(
     val callVolume: Int = DefaultCallVolume
 ) {
     val title: String get() = name.ifEmpty { announcedName.ifEmpty { host } }
-    val address: String get() = "$host:$port"
+    val address: String get() = hostAndPort(host, port)
 
     /** Whether the app has a login to sign with. */
     val signsIn: Boolean get() = login.isNotEmpty() && passwordDigest.isNotEmpty()

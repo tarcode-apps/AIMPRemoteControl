@@ -1,10 +1,13 @@
 package com.tarasovlabs.aimpremotecontrol.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -48,9 +51,11 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.tarasovlabs.aimpremotecontrol.R
 import com.tarasovlabs.aimpremotecontrol.network.DigestAuth
+import com.tarasovlabs.aimpremotecontrol.network.HostForms
 import com.tarasovlabs.aimpremotecontrol.players.CallAction
 import com.tarasovlabs.aimpremotecontrol.players.Player
 import com.tarasovlabs.aimpremotecontrol.players.PlayerIcon
@@ -59,9 +64,18 @@ import com.tarasovlabs.aimpremotecontrol.players.isPasted
 import com.tarasovlabs.aimpremotecontrol.players.parseAddress
 import java.util.UUID
 
-/** The settings of a kept player, or of a new one when [player] is null. A wide window has them in two columns. */
+/**
+ * The settings of a kept player, or of a new one when [player] is null. A wide window has them in two columns.
+ * [hostForms] are those of the kept host, once known: the other one is offered for the address.
+ */
 @Composable
-fun PlayerEditScreen(player: Player?, onSave: (Player) -> Unit, onDelete: () -> Unit, onClose: () -> Unit) {
+fun PlayerEditScreen(
+    player: Player?,
+    hostForms: HostForms?,
+    onSave: (Player) -> Unit,
+    onDelete: () -> Unit,
+    onClose: () -> Unit
+) {
     val layout = rememberWindowLayout()
     val name = rememberTextFieldState(player?.name.orEmpty())
     val host = rememberTextFieldState(player?.host.orEmpty())
@@ -122,34 +136,49 @@ fun PlayerEditScreen(player: Player?, onSave: (Player) -> Unit, onDelete: () -> 
             placeholder = player?.announcedName?.ifEmpty { null } ?: stringResource(R.string.edit_name_placeholder)
         )
         IconChoice(icon, onChoose = { icon = it })
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            UnderlinedTextField(
-                state = host,
-                label = stringResource(R.string.edit_address),
-                modifier = Modifier.weight(1f),
-                placeholder = stringResource(R.string.edit_address_placeholder),
-                error = hostError,
-                // A link to the player, pasted, gives the address and the port at once.
-                inputTransformation = InputTransformation {
-                    if (isPasted(originalText, asCharSequence())) {
-                        parseAddress(asCharSequence().toString())?.let { parsed ->
-                            replace(0, length, parsed.host)
-                            parsed.port?.let { port.setTextAndPlaceCursorAtEnd(it.toString()) }
+        Column {
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                UnderlinedTextField(
+                    state = host,
+                    label = stringResource(R.string.edit_address),
+                    modifier = Modifier.weight(1f),
+                    placeholder = stringResource(R.string.edit_address_placeholder),
+                    error = hostError,
+                    // A link to the player, pasted, gives the address and the port at once.
+                    inputTransformation = InputTransformation {
+                        if (isPasted(originalText, asCharSequence())) {
+                            parseAddress(asCharSequence().toString())?.let { parsed ->
+                                replace(0, length, parsed.host)
+                                parsed.port?.let { port.setTextAndPlaceCursorAtEnd(it.toString()) }
+                            }
                         }
+                    },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false)
+                )
+                UnderlinedTextField(
+                    state = port,
+                    label = stringResource(R.string.edit_port),
+                    modifier = Modifier.width(96.dp),
+                    error = if (checked && portValue == null) stringResource(R.string.edit_port_invalid) else null,
+                    inputTransformation = InputTransformation {
+                        if (length > 5 || !asCharSequence().all(Char::isDigit)) revertAllChanges()
+                    },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                )
+            }
+            val ip = hostForms?.ip
+            val dns = hostForms?.dns
+            if (ip != null && dns != null) {
+                // The row keeps its room while the field holds another address: what is below stays as one types.
+                Box(modifier = Modifier.heightIn(min = 48.dp), contentAlignment = Alignment.CenterStart) {
+                    val offer = when {
+                        hostValue.equals(dns, ignoreCase = true) -> stringResource(R.string.edit_address_ip, ip) to ip
+                        hostValue == ip -> stringResource(R.string.edit_address_dns, dns) to dns
+                        else -> null
                     }
-                },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false)
-            )
-            UnderlinedTextField(
-                state = port,
-                label = stringResource(R.string.edit_port),
-                modifier = Modifier.width(96.dp),
-                error = if (checked && portValue == null) stringResource(R.string.edit_port_invalid) else null,
-                inputTransformation = InputTransformation {
-                    if (length > 5 || !asCharSequence().all(Char::isDigit)) revertAllChanges()
-                },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
-            )
+                    if (offer != null) AddressOffer(offer.first) { host.setTextAndPlaceCursorAtEnd(offer.second) }
+                }
+            }
         }
     }
     val auth = @Composable {
@@ -243,7 +272,7 @@ fun PlayerEditScreen(player: Player?, onSave: (Player) -> Unit, onDelete: () -> 
         val fields = Arrangement.spacedBy(14.dp)
         if (layout.wide) {
             // Each column scrolls by itself: one is not dragged along to reach the end of the other.
-            Row(modifier = frame.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(32.dp)) {
+            Row(modifier = frame.padding(horizontal = ScreenMargin), horizontalArrangement = Arrangement.spacedBy(32.dp)) {
                 Column(
                     modifier = Modifier
                         .weight(1f)
@@ -268,7 +297,7 @@ fun PlayerEditScreen(player: Player?, onSave: (Player) -> Unit, onDelete: () -> 
             Column(
                 modifier = frame
                     .verticalScroll(rememberScrollState())
-                    .padding(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 24.dp),
+                    .padding(start = ScreenMargin, top = 8.dp, end = ScreenMargin, bottom = 24.dp),
                 verticalArrangement = fields
             ) {
                 identity()
@@ -287,6 +316,28 @@ fun PlayerEditScreen(player: Player?, onSave: (Player) -> Unit, onDelete: () -> 
             },
             onCancel = { deleting = false }
         )
+    }
+}
+
+/**
+ * The other form of the address, put in the field when pressed. It looks as the list's "Add" does: needed seldom, it
+ * leaves the accent colour to what is.
+ */
+@Composable
+private fun AddressOffer(text: String, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .clickable(onClickLabel = stringResource(R.string.edit_address_use), role = Role.Button, onClick = onClick)
+            // Not a fixed height: letters of the largest size the system offers are taller than this.
+            .heightIn(min = 32.dp)
+            .padding(start = 10.dp, end = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Icon(painterResource(R.drawable.ic_swap_horiz), contentDescription = null, modifier = Modifier.size(18.dp))
+        Text(text, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -324,8 +375,14 @@ private fun IconChoice(chosen: PlayerIcon, onChoose: (PlayerIcon) -> Unit) {
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        // The room for the rings reaches past the column, so that the circles start where the fields do.
-        LazyRow(state = scroll, modifier = Modifier.bleed(RingRoom), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        // The row scrolls up to the edges of the screen, over the margins; at rest the circles start where the fields
+        // do, with the room for the rings before them.
+        LazyRow(
+            state = scroll,
+            modifier = Modifier.bleed(ScreenMargin),
+            contentPadding = PaddingValues(horizontal = ScreenMargin - RingRoom),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
             items(icons) { icon ->
                 val selected = icon == chosen
                 val colors = MaterialTheme.colorScheme

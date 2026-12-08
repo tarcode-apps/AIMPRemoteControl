@@ -54,6 +54,10 @@
     <string name="edit_address">Address</string>
     <string name="edit_address_required">Enter the address</string>
     <string name="edit_address_invalid">A computer name or an IP address, without http:// or a port</string>
+    <!-- The other form of the kept address, offered under the field: its IP address or its name in the router's DNS. -->
+    <string name="edit_address_ip" translatable="false">IP: %1$s</string>
+    <string name="edit_address_dns" translatable="false">DNS: %1$s</string>
+    <string name="edit_address_use">Put in the address</string>
     <string name="edit_port">Port</string>
     <string name="edit_port_invalid" translatable="false">1–65535</string>
     <string name="edit_section_auth">Authentication</string>

@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test';
+import os from 'node:os';
 import type { TestPlaylist } from '../fixtures';
 import { expect, test } from './fixtures';
 import { PlaylistScreen } from './pages/playlist-screen';
@@ -48,6 +49,59 @@ test.describe('navigation', () => {
         await page.goBack();
         await expect(app.navigation).toBeHidden();
         await expect(screen.row('Alpha')).toBeInViewport();
+    });
+
+    test('back closes a dialog, and one closed by its button leaves nothing for back', async ({ app, page }) => {
+        // Where the drawer is docked it is there over a second screen, which back then leaves; a modal one is
+        // opened over the main screen, and back then closes it.
+        if (app.drawerDocked) await app.openScreen(t('screens.queue'), t('queue.title'));
+        await app.openDrawer();
+        const card = app.navigation.getByRole('button').filter({ hasText: os.hostname() });
+        await card.click();
+        await expect(app.dialog).toBeVisible();
+        await page.goBack();
+        await expect(app.dialog).toBeHidden();
+        await expect(app.navigation).toBeInViewport();
+
+        await card.click();
+        await app.dialog.getByRole('button', { name: t('actions.close') }).click();
+        await expect(app.dialog).toBeHidden();
+        // The next back goes on as if the dialog had never been there.
+        await page.goBack();
+        if (app.drawerDocked) await expect(screen.row('Alpha')).toBeInViewport();
+        else await expect(app.navigation).toBeHidden();
+    });
+
+    test('a dialog over the drawer keeps a swipe and Escape to itself', async ({ app, page }) => {
+        test.skip(app.drawerDocked, 'a docked drawer is not dragged');
+        await app.openDrawer();
+        await app.navigation.getByRole('button').filter({ hasText: os.hostname() }).click();
+        await expect(app.dialog).toBeVisible();
+        const dragged = await app.dialog.evaluate(async dialog => {
+            const box = dialog.getBoundingClientRect();
+            const pointer = (x: number, buttons: number) => ({
+                bubbles: true,
+                pointerId: 7,
+                pointerType: 'touch',
+                isPrimary: true,
+                clientX: x,
+                clientY: box.y + box.height / 2,
+                buttons,
+            });
+            const start = box.x + box.width / 2;
+            dialog.dispatchEvent(new PointerEvent('pointerdown', pointer(start, 1)));
+            await new Promise(resolve => setTimeout(resolve, 50));
+            window.dispatchEvent(new PointerEvent('pointermove', pointer(start - 80, 1)));
+            await new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 50)));
+            const offset = document.querySelector('[style*="--drawer-offset"]') !== null;
+            window.dispatchEvent(new PointerEvent('pointerup', pointer(start - 80, 0)));
+            return offset;
+        });
+        expect(dragged).toBe(false);
+        await page.keyboard.press('Escape');
+        await expect(app.dialog).toBeHidden();
+        // The drawer's class goes at once with the drawer, which is still in view as it slides away.
+        await expect(page.locator('body')).toHaveClass(/\bdrawer-open\b/);
     });
 
     // As Android's web view ends a touch the system takes for its back gesture:

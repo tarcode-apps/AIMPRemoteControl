@@ -1,8 +1,11 @@
 package com.tarasovlabs.aimpremotecontrol.network
 
 import android.util.Log
+import com.tarasovlabs.aimpremotecontrol.players.ipv4Bytes
+import com.tarasovlabs.aimpremotecontrol.players.isIpAddress
 import java.io.IOException
 import java.net.HttpURLConnection
+import java.net.Inet4Address
 import java.net.InetAddress
 import java.net.UnknownHostException
 import kotlinx.coroutines.CoroutineScope
@@ -84,3 +87,37 @@ suspend fun resolveHost(host: String): Set<InetAddress> = lookups.async {
         emptySet()
     }
 }.await()
+
+// How long a name server is waited for, and how long the name it gives may take to stand for the address again.
+private const val NameServerTimeout = 1000
+private const val NameTimeout = 3000L
+
+/**
+ * The name the local network's name servers give the IPv4 address [ip] (its PTR record), without the dot at its end.
+ * Null where they give none, and where the name, looked up as the app looks a player's host up, stands for
+ * anything but [ip]: the app is never to keep a name it could not reach the player by.
+ */
+suspend fun dnsNameOf(ip: String): String? {
+    // Made of its numbers: the system would look up a text it takes for no address, on this very thread.
+    val address = ipv4Bytes(ip)?.let(InetAddress::getByAddress) as? Inet4Address ?: return null
+    return withTimeoutOrNull(NameTimeout) {
+        val name = lookups.async { LocalNetworks.nameOf(address, NameServerTimeout) }.await()
+            ?.takeIf { !isIpAddress(it) }
+            ?: return@withTimeoutOrNull null
+        name.takeIf { address in resolveHost(it) }
+    }
+}
+
+/**
+ * A player's host in both of its forms, where the other one is known: [ip] the IPv4 address, [dns] the name in the
+ * local network's name servers. One of them is the host itself.
+ */
+data class HostForms(val ip: String?, val dns: String?)
+
+/** The forms of [host]: the address a name stands for, or the name an address has. */
+suspend fun hostForms(host: String): HostForms =
+    if (isIpAddress(host)) {
+        HostForms(ip = host, dns = dnsNameOf(host))
+    } else {
+        HostForms(ip = resolveHost(host).firstOrNull { it is Inet4Address }?.hostAddress, dns = host)
+    }

@@ -52,10 +52,16 @@ import okhttp3.OkHttpClient
 import okhttp3.Response
 
 /**
- * The app's answer to the client's greeting: what the client may ask the app for, and the icon the player has
- * in the user's list of players, for the client to show it by.
+ * What the page is told of the player as it greets: the [icon] the player has in the user's list, and its host in
+ * both its forms where they are known, the IP address [ip] and the name [dns] in the local network's name servers.
  */
-private fun greeting(icon: PlayerIcon) = buildJsonObject {
+data class GreetedPlayer(val icon: PlayerIcon, val ip: String? = null, val dns: String? = null)
+
+/**
+ * The app's answer to the client's greeting: what the client may ask the app for, and what the user's list of
+ * players shows the player by, for the client to show it by.
+ */
+private fun greeting(player: GreetedPlayer) = buildJsonObject {
     put("type", "hello")
     putJsonArray("features") {
         add("disconnect")
@@ -65,7 +71,11 @@ private fun greeting(icon: PlayerIcon) = buildJsonObject {
         add("uploadFolder")
         add("share")
     }
-    putJsonObject("player") { put("icon", icon.bridgeName) }
+    putJsonObject("player") {
+        put("icon", player.icon.bridgeName)
+        player.ip?.let { put("ip", it) }
+        player.dns?.let { put("dns", it) }
+    }
 }.toString()
 
 /** The icons by the names the client knows them by: an icon renamed here keeps its name there. */
@@ -236,7 +246,7 @@ private fun isApi(url: HttpUrl): Boolean =
  *
  * @param scope where the page's requests run; [onGreeting] and [onDisconnect] are called where [receive] is.
  * @param connection the connection to the player the web view shows; the requests wait for it to be there.
- * @param icon the icon the player has in the user's list, as a page that greets is to be told.
+ * @param player what a page that greets is to be told of the player.
  * @param onGreeting the page that is loaded knows of the app.
  * @param onDisconnect the user leaves the player for the list of players.
  * @param onSave saves a file of the player the page asked for, called where [receive] is.
@@ -252,7 +262,7 @@ private fun isApi(url: HttpUrl): Boolean =
 class BridgeSession(
     private val scope: CoroutineScope,
     private val connection: StateFlow<PlayerConnection?>,
-    private val icon: () -> PlayerIcon,
+    private val player: () -> GreetedPlayer,
     private val onGreeting: () -> Unit,
     private val onDisconnect: () -> Unit,
     private val onSave: suspend (Saving) -> Saved,
@@ -291,7 +301,7 @@ class BridgeSession(
             "hello" -> {
                 page.cancel()
                 page = SupervisorJob(session)
-                reply(greeting(icon()))
+                reply(greeting(player()))
                 onGreeting()
                 // The uploads that are there, and then whatever changes.
                 scope.launch(page) { uploads.collect { reply(uploadsMessage(it)) } }

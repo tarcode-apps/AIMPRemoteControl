@@ -437,6 +437,14 @@ the call the volume or the playback comes back unless the user changed it meanwh
   without its TXT (`Home PC(1)`, left where a registration was once taken back by the wanted name and not the one the
   system gave). The app resolves through one queue for the process, gives a resolution ten seconds, then leaves its
   manager for a new one and does not ask for that service again until the system has lost it.
+- A found player is kept by the name its address has in the local network's DNS where it has one, so that an address
+  changed on the router, by DHCP or by a static entry, does not take the player from the app: the app asks the name
+  servers of the Wi-Fi network for the PTR record of the address itself, over UDP, as the system asks the default
+  network's servers or those of private DNS, and keeps the name only where it stands for the address again as the app
+  looks the player's host up; else the address. A found player shows once its name is looked up, by the name with the
+  address under it, and is the kept one that has its address or its name, whether that name stands for anything now or
+  not. The card of a kept player shows its host alone; its settings offer the other form of the host under the address
+  ("DNS: …" or "IP: …"), and the web client's About shows both, told over the bridge.
 - The password is not kept, as the plugin does not keep it: the app keeps Digest's HA1, `MD5(login:realm:password)`,
   made as the password is typed, in the realm the protocol fixes (`AIMP Remote Control`). It signs in to that player
   under that login and nowhere else, and the password, which the user may have elsewhere too, cannot be read back from

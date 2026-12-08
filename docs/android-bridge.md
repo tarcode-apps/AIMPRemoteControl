@@ -34,7 +34,7 @@ The app answers with what it can be asked for, and with what the user's list of 
 {
   "type": "hello",
   "features": ["disconnect", "api", "download", "upload", "uploadFolder", "share"],
-  "player": { "icon": "livingRoom" }
+  "player": { "icon": "livingRoom", "ip": "192.168.88.10", "dns": "pc.admin.lan" }
 }
 ```
 
@@ -45,6 +45,10 @@ The app answers with what it can be asked for, and with what the user's list of 
   would show its own logo. An icon is added to the app and to this document together, and a name is never given another
   icon; a client that does not know a name, or is told none by an app older than this, shows its logo. The icon is the
   one the player has as the page greets.
+- `player.ip` and `player.dns` are the player's address in its two forms, where the app knows them: its IP address and
+  its name in the local network's DNS (the PTR record of the address, which stands for the address again). One of them
+  is the host the page is loaded from; the client shows the other one beside the address. They are those the app knows
+  as the page greets.
 - Until the answer comes the client has no features, and asks the player for nothing: the answer tells it how the player
   is reached.
 - The app takes a page that has greeted it for the client. On the first screen of such a page Back leaves the app with
@@ -55,28 +59,28 @@ The app answers with what it can be asked for, and with what the user's list of 
 
 ## Messages
 
-| From   | `type`         | Feature      | Fields                                            | What it does                                              |
-| ------ | -------------- | ------------ | ------------------------------------------------- | --------------------------------------------------------- |
-| client | `hello`        |              |                                                   | Asks who is there; sent once for each page                |
-| app    | `hello`        |              | `features`: `string[]`, `player`?: `{ icon }`     | What the app can be asked for, and the player's icon      |
-| client | `disconnect`   | `disconnect` |                                                   | The app leaves the player for its list of players         |
-| client | `request`      | `api`        | `id`, `method`, `path`, `body`?, `file`?          | Asks the player's API through the app                     |
-| app    | `response`     | `api`        | `id`, and the answer or `error`                   | Answers a `request`                                       |
-| client | `abort`        | `api`        | `id`                                              | The answer to that `request` is wanted no more            |
-| client | `events`       | `api`        | `listen`: `boolean`                               | Begins, or ends, the telling of events and the connection |
-| app    | `open`         | `api`        |                                                   | The player's stream of events is open                     |
-| app    | `event`        | `api`        | `name`, `data`                                    | An event of the stream                                    |
-| app    | `connection`   | `api`        | `online`, `checking`, `closed`, `retryAt`         | Whether the player is there                               |
-| client | `retry`        | `api`        |                                                   | The user asks for the player now                          |
-| client | `download`     | `download`   | `id`, `path`                                      | The app saves a file of the player to the device          |
-| app    | `download`     | `download`   | `id`, and the player's refusal or `error`         | Tells whether the app began to save it                    |
-| client | `upload`       | `upload`     | `id`, `path`, `playlistId`, `formats`?, `source`? | The user picks files, which the app sends to the player   |
-| app    | `upload`       | `upload`     | `id`, and `files`, or `error`                     | Tells how many files the app sends                        |
-| app    | `uploads`      |              | `uploads`                                         | The app's uploads to the player, whenever they change     |
-| client | `cancel`       | `upload`     | `id`                                              | Cancels one of the app's uploads, or puts it away         |
-| app    | `shared`       |              | `files`, `name`?                                  | The files another app shared, whenever they change        |
-| client | `dropShared`   | `share`      |                                                   | The user sends none of the files shared                   |
-| app    | `showPlaylist` |              | `playlistId`                                      | The user asks to see a playlist, from outside the page    |
+| From   | `type`         | Feature      | Fields                                                   | What it does                                              |
+| ------ | -------------- | ------------ | -------------------------------------------------------- | --------------------------------------------------------- |
+| client | `hello`        |              |                                                          | Asks who is there; sent once for each page                |
+| app    | `hello`        |              | `features`: `string[]`, `player`?: `{ icon, ip?, dns? }` | What the app can be asked for, and the player's icon      |
+| client | `disconnect`   | `disconnect` |                                                          | The app leaves the player for its list of players         |
+| client | `request`      | `api`        | `id`, `method`, `path`, `body`?, `file`?                 | Asks the player's API through the app                     |
+| app    | `response`     | `api`        | `id`, and the answer or `error`                          | Answers a `request`                                       |
+| client | `abort`        | `api`        | `id`                                                     | The answer to that `request` is wanted no more            |
+| client | `events`       | `api`        | `listen`: `boolean`                                      | Begins, or ends, the telling of events and the connection |
+| app    | `open`         | `api`        |                                                          | The player's stream of events is open                     |
+| app    | `event`        | `api`        | `name`, `data`                                           | An event of the stream                                    |
+| app    | `connection`   | `api`        | `online`, `checking`, `closed`, `retryAt`                | Whether the player is there                               |
+| client | `retry`        | `api`        |                                                          | The user asks for the player now                          |
+| client | `download`     | `download`   | `id`, `path`                                             | The app saves a file of the player to the device          |
+| app    | `download`     | `download`   | `id`, and the player's refusal or `error`                | Tells whether the app began to save it                    |
+| client | `upload`       | `upload`     | `id`, `path`, `playlistId`, `formats`?, `source`?        | The user picks files, which the app sends to the player   |
+| app    | `upload`       | `upload`     | `id`, and `files`, or `error`                            | Tells how many files the app sends                        |
+| app    | `uploads`      |              | `uploads`                                                | The app's uploads to the player, whenever they change     |
+| client | `cancel`       | `upload`     | `id`                                                     | Cancels one of the app's uploads, or puts it away         |
+| app    | `shared`       |              | `files`, `name`?                                         | The files another app shared, whenever they change        |
+| client | `dropShared`   | `share`      |                                                          | The user sends none of the files shared                   |
+| app    | `showPlaylist` |              | `playlistId`                                             | The user asks to see a playlist, from outside the page    |
 
 ### `disconnect`
 

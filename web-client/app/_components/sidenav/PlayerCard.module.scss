@@ -11,6 +11,23 @@
     min-height: 64px;
     border-radius: 16px;
     background: var(--color-surface-raised);
+
+    // The button that opens what is known of the player is the card to the eye: its hover, press and focus show on
+    // all of it, the button at its end included.
+    @include mixins.hover-capable {
+        &:has(.about:enabled:hover) {
+            background-image: linear-gradient(var(--color-hover), var(--color-hover));
+        }
+    }
+
+    &:has(.about[data-pressed]) {
+        background-image: linear-gradient(var(--color-pressed), var(--color-pressed));
+    }
+
+    &:has(.about:focus-visible) {
+        outline: 2px solid var(--color-accent);
+        outline-offset: -2px;
+    }
 }
 
 // All of the card but the button at its end, where there is one.
@@ -25,25 +42,13 @@
     padding: 8px 16px;
     border-radius: inherit;
     text-align: left;
-    transition: background-color 0.15s;
 
     &:disabled {
         cursor: default;
     }
 
-    @include mixins.hover-capable {
-        &:enabled:hover {
-            background-image: linear-gradient(var(--color-hover), var(--color-hover));
-        }
-    }
-
-    &[data-pressed] {
-        background-image: linear-gradient(var(--color-pressed), var(--color-pressed));
-    }
-
     &:focus-visible {
-        outline: 2px solid var(--color-accent);
-        outline-offset: -2px;
+        outline: none;
     }
 }
 

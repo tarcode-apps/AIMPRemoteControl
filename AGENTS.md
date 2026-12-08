@@ -135,7 +135,8 @@ Things that bite:
   `stale` and fails with "Unauthorized" on a plain challenge (verified against captures of the app). A download
   Android's DownloadManager resumes with the app's one header fails; that was accepted. The signed `uri` is compared to
   the request as a resource, not as text (the Next dev proxy drops an empty `?`), and a mismatch is a `400`, never a
-  challenge: a challenge makes a browser ask for the password again.
+  challenge: a challenge makes a browser ask for the password again. It is told only under a right signature: before
+  that it would confirm the user name to anyone.
 - **The web client.** `web-client/` is a Next.js app (App Router, `output: 'export'`), built separately from the plugin:
   `npm run build` writes `web-client/out/`, and the `web-client` job in CI packages that as the plugin's `wwwroot/`. The
   plugin build scripts never touch it. `trailingSlash: true` is load-bearing — it makes the export emit

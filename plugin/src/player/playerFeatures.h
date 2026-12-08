@@ -18,6 +18,8 @@ namespace player
 		// The repeat is one property of three modes, which the player keeps in step with
 		// its action at the end of a playlist.
 		bool RepeatModeProperty = false;
+		// The queue empties at once (IAIMPPlaylistQueue3).
+		bool QueueClear = false;
 		// A playlist can shuffle its groups and the items inside them.
 		bool GroupShuffle = false;
 		// Controls aligned to the same side of their parent line up in the order they were made.

@@ -101,15 +101,19 @@ test.describe('queue', () => {
         expect((await api.queue()).items.map(item => item.index)).toEqual([0, 1, 2]);
     });
 
-    test('empties, suspends and resumes', async ({ api, playlists }) => {
+    test('empties, suspends and resumes', async ({ api, events, playlists }) => {
         const playlist = await playlists.create({ tracks: 2 });
-        await api.enqueue(playlist.id, [0, 1]);
+        const other = await playlists.create({ tracks: 1 });
+        await api.enqueue(playlist.id, [0, 1, 0]);
+        await api.enqueue(other.id, [0]);
         expect((await api.patch('/queue', { suspended: true })).status).toBe(200);
         expect((await api.queue()).suspended).toBe(true);
         expect((await api.patch('/queue', { suspended: false })).status).toBe(200);
         expect((await api.queue()).suspended).toBe(false);
         const { revision } = await api.queue();
+        const emptied = events.next<{ count: number }>('queue', data => data.count === 0);
         expect((await api.delete('/queue', { revision })).status).toBe(200);
+        await emptied;
         expect((await api.queue()).items).toEqual([]);
     });
 

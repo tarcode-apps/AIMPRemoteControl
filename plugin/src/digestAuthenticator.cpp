@@ -6,6 +6,7 @@
 #include <optional>
 #include <set>
 #include <stdexcept>
+#include <string_view>
 #include <utility>
 
 #include <httplib.h>
@@ -14,13 +15,82 @@
 
 namespace
 {
-	std::map<std::string, std::string> ParseDigestHeader(const std::string &header)
+	char Lower(char c)
 	{
-		httplib::Response scratch;
-		scratch.set_header("WWW-Authenticate", header);
+		return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
+	}
+
+	// The parameters of Digest credentials (RFC 7235 §2.1, RFC 7616 §3.4): names
+	// in small letters, values without their quotes and with the quoted pairs
+	// undone. Empty for another scheme and for a header that is no such list: a
+	// quoted value left open, a parameter without a name or "=", one named twice.
+	std::map<std::string, std::string> ParseDigestHeader(std::string_view header)
+	{
+		const auto isSpace = [](char c) { return c == ' ' || c == '\t'; };
+		std::size_t at = 0;
+		const auto skipSpaces = [&]
+		{
+			while (at < header.size() && isSpace(header[at]))
+				++at;
+		};
+
+		skipSpaces();
+		const std::size_t schemeStart = at;
+		while (at < header.size() && !isSpace(header[at]))
+			++at;
+		const std::string_view scheme = header.substr(schemeStart, at - schemeStart);
+		if (!std::ranges::equal(scheme, std::string_view("digest"), {}, Lower))
+			return {};
+
 		std::map<std::string, std::string> out;
-		httplib::detail::parse_www_authenticate(scratch, out, false);
-		return out;
+		while (true)
+		{
+			// Empty elements of the list are allowed, as RFC 9110 §5.6.1 has it.
+			while (at < header.size() && (isSpace(header[at]) || header[at] == ','))
+				++at;
+			if (at == header.size())
+				return out;
+
+			std::string name;
+			while (at < header.size() && header[at] != '=' && header[at] != ',' && !isSpace(header[at]))
+				name += Lower(header[at++]);
+			skipSpaces();
+			if (name.empty() || at == header.size() || header[at] != '=')
+				return {};
+			++at;
+			skipSpaces();
+
+			std::string value;
+			if (at < header.size() && header[at] == '"')
+			{
+				for (++at;; ++at)
+				{
+					if (at == header.size())
+						return {};
+					if (header[at] == '"')
+						break;
+					if (header[at] == '\\' && ++at == header.size())
+						return {};
+					value += header[at];
+				}
+				++at;
+				skipSpaces();
+				if (at < header.size() && header[at] != ',')
+					return {};
+			}
+			else
+			{
+				const std::size_t start = at;
+				while (at < header.size() && header[at] != ',')
+					++at;
+				std::size_t end = at;
+				while (end > start && isSpace(header[end - 1]))
+					--end;
+				value = header.substr(start, end - start);
+			}
+			if (!out.emplace(std::move(name), std::move(value)).second)
+				return {};
+		}
 	}
 
 	// RFC 7616 §3.4.6: the signed uri must name the resource the request line
@@ -39,7 +109,8 @@ namespace
 	{
 		std::string target = digestUri;
 		// Android's DownloadManager signs the absolute URL ("http://host:port/path").
-		if (const auto scheme = target.find("://"); scheme != std::string::npos)
+		// A path is none, whatever its query holds.
+		if (const auto scheme = target.find("://"); scheme != std::string::npos && !target.starts_with('/'))
 		{
 			const auto slash = target.find('/', scheme + 3);
 			target = slash == std::string::npos ? std::string("/") : target.substr(slash);
@@ -125,7 +196,6 @@ int DigestAuthenticator::CheckNonce(const std::string &nonce) const
 
 bool DigestAuthenticator::IsRateLimited(const std::string &address) const
 {
-	std::lock_guard lock(FAttemptsMutex);
 	const auto it = FLastFailure.find(address);
 	return it != FLastFailure.end() &&
 		   std::chrono::steady_clock::now() - it->second < FailedAttemptInterval;
@@ -134,9 +204,14 @@ bool DigestAuthenticator::IsRateLimited(const std::string &address) const
 void DigestAuthenticator::RecordFailure(const std::string &address) const
 {
 	const auto now = std::chrono::steady_clock::now();
-	std::lock_guard lock(FAttemptsMutex);
-	std::erase_if(FLastFailure, [&](const auto &entry)
-				  { return now - entry.second > FailedAttemptRetention; });
+	// Once an interval, not on every failure: a flood from many addresses would
+	// make each failure walk them all.
+	if (now - FLastFailurePrune >= FailedAttemptInterval)
+	{
+		std::erase_if(FLastFailure, [&](const auto &entry)
+					  { return now - entry.second >= FailedAttemptInterval; });
+		FLastFailurePrune = now;
+	}
 	FLastFailure[address] = now;
 }
 
@@ -161,11 +236,18 @@ bool DigestAuthenticator::Authorize(const httplib::Request &req, httplib::Respon
 	if (!settings.IsActive())
 		return true;
 
-	if (!req.has_header("Authorization"))
+	// The field as it is kept: get_header_value() would end it at a zero byte.
+	const auto header = req.headers.find("Authorization");
+	if (header == req.headers.end())
 	{
 		Challenge(res, false);
 		return false;
 	}
+
+	// One header at a time, from the limiter's answer to the failure it may
+	// record: of guesses sent in parallel, each would pass the limiter before any
+	// of them fails.
+	std::lock_guard verifying(FVerifyMutex);
 
 	if (IsRateLimited(req.remote_addr))
 	{
@@ -180,27 +262,18 @@ bool DigestAuthenticator::Authorize(const httplib::Request &req, httplib::Respon
 		return false;
 	};
 
-	const auto p = ParseDigestHeader(req.get_header_value("Authorization"));
-	auto field = [&](const char *k) -> std::string
+	const auto p = ParseDigestHeader(header->second);
+	static const std::string none;
+	auto field = [&](const char *k) -> const std::string &
 	{
 		auto it = p.find(k);
-		return it == p.end() ? std::string() : it->second;
+		return it == p.end() ? none : it->second;
 	};
 
 	if (field("username") != settings.Username || field("realm") != Settings::AuthSettings::Realm)
 		return reject();
 
-	// A malformed request rather than a guess at the password, so 400 as the RFC
-	// has it: neither a challenge, on which a browser asks for the password
-	// again, nor a failure that holds the address back.
-	if (!SameResource(field("uri"), req))
-	{
-		res.status = 400;
-		res.set_content("The signed uri names another resource", "text/plain");
-		return false;
-	}
-
-	const std::string nonce = field("nonce");
+	const std::string &nonce = field("nonce");
 	const int nonceState = CheckNonce(nonce);
 	if (nonceState == 0)
 		return reject();
@@ -218,6 +291,17 @@ bool DigestAuthenticator::Authorize(const httplib::Request &req, httplib::Respon
 		Md5Hex(settings.Ha1 + ":" + nonce + ":" + field("nc") + ":" + field("cnonce") + ":auth:" + ha2);
 	if (!EqualConstantTime(expected, field("response")))
 		return reject();
+
+	// A malformed request rather than a guess at the password, so 400 as the RFC
+	// has it: neither a challenge, on which a browser asks for the password
+	// again, nor a failure that holds the address back. Only who signed with the
+	// password is told so: anyone else would learn that the user name is right.
+	if (!SameResource(field("uri"), req))
+	{
+		res.status = 400;
+		res.set_content("The signed uri names another resource", "text/plain");
+		return false;
+	}
 
 	if (nonceState == 2)
 	{
@@ -245,7 +329,6 @@ bool DigestAuthenticator::FirstUse(const std::string &nonce, const std::string &
 {
 	const std::int64_t now = NowSeconds();
 	const std::int64_t lifetime = std::chrono::duration_cast<std::chrono::seconds>(NonceLifetime).count();
-	std::lock_guard lock(FSeenMutex);
 	if (now - FLastSeenPrune >= 60)
 	{
 		std::erase_if(FSeen, [&](const auto &entry)

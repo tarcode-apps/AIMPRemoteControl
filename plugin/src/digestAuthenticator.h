@@ -30,7 +30,6 @@ public:
 private:
 	static constexpr std::chrono::minutes NonceLifetime{15};
 	static constexpr std::chrono::seconds FailedAttemptInterval{1};
-	static constexpr std::chrono::minutes FailedAttemptRetention{5};
 
 	std::int64_t NowSeconds() const;
 	std::string NonceMac(const std::string &ts) const;
@@ -39,16 +38,18 @@ private:
 	int CheckNonce(const std::string &nonce) const;
 	void Challenge(httplib::Response &res, bool stale) const;
 
-	bool IsRateLimited(const std::string &address) const;
-	void RecordFailure(const std::string &address) const;
-
 	Clock FNow;
 
 	mutable std::mutex FMutex;
 	Settings::AuthSettings FSettings;
 
-	mutable std::mutex FAttemptsMutex;
+	// Held while a header is verified; guards all that follows.
+	mutable std::mutex FVerifyMutex;
+
+	bool IsRateLimited(const std::string &address) const;
+	void RecordFailure(const std::string &address) const;
 	mutable std::map<std::string, std::chrono::steady_clock::time_point> FLastFailure;
+	mutable std::chrono::steady_clock::time_point FLastFailurePrune;
 
 	// The nonce counts each (nonce, cnonce) has signed with, kept while the nonce
 	// is valid; a count used twice is refused.
@@ -58,7 +59,6 @@ private:
 		std::int64_t Issued = 0;
 		std::set<std::uint32_t> Counts;
 	};
-	mutable std::mutex FSeenMutex;
 	mutable std::map<std::string, SeenCounts> FSeen;
 	mutable std::int64_t FLastSeenPrune = 0;
 };

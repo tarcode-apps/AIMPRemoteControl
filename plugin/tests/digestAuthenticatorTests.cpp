@@ -4,9 +4,11 @@
 
 #include <httplib.h>
 
+#include <algorithm>
 #include <cstdio>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 #include "check.h"
 #include "md5.h"
@@ -182,6 +184,12 @@ int main()
 	Check("another path is a bad request, not a challenge",
 		  !otherPath.Authorized && otherPath.Status == 400 && otherPath.Challenge.empty());
 	Check("which does not hold the address back", AskSigned(auth, elsewhere, {}).Authorized);
+	const Answer otherPathUnsigned = AskSigned(auth, {}, {.Password = "wrong", .Uri = "/api/v1/queue"});
+	Check("without the password it is a challenge as any other: the user name is not confirmed",
+		  !otherPathUnsigned.Authorized && otherPathUnsigned.Status == 401);
+	// Not the absolute URL that the DownloadManager signs.
+	Check("a query with a URL in it passes",
+		  AskSigned(auth, {.Target = "/api/v1/files?path=http://host/a"}, {}).Authorized);
 	const Answer otherQuery = AskSigned(auth, {.Target = "/api/v1/files?path=C%3A"}, {.Uri = "/api/v1/files?path=D%3A"});
 	Check("another query is a bad request", !otherQuery.Authorized && otherQuery.Status == 400);
 	const Answer extraParameter = AskSigned(auth, {.Target = "/api/v1/files?a=1&b=2"}, {.Uri = "/api/v1/files?a=1"});
@@ -228,6 +236,69 @@ int main()
 	const Answer badCount = AskSigned(auth, {}, {.Nonce = session, .Nc = "zz"});
 	Check("a count that is no hex number is refused, not called stale",
 		  !badCount.Authorized && badCount.Challenge.find("stale") == std::string::npos);
+
+	// How the header is written. Each case is a signed header written another way.
+	const auto rewritten = [&](auto rewrite)
+	{
+		Request request;
+		request.Authorization = rewrite(Authorization(request, {.Nonce = FreshNonce(auth)}));
+		return Ask(auth, request).Authorized;
+	};
+	const auto replaced = [](std::string text, const std::string &from, const std::string &to)
+	{
+		text.replace(text.find(from), from.size(), to);
+		return text;
+	};
+	Check("the scheme and the names in any case pass",
+		  rewritten([&](std::string h) { return replaced(replaced(h, "Digest", "DIGEST"), "username", "UserName"); }));
+	Check("spaces around the commas and the equals signs pass",
+		  rewritten([&](std::string h) { return replaced(replaced(h, "\", realm", "\" ,realm "), "nonce=", "nonce =  "); }));
+	Check("empty elements of the list pass", rewritten([&](std::string h) { return replaced(h, ", uri", ",, uri") + ","; }));
+	Check("a quoted qop passes", rewritten([&](std::string h) { return replaced(h, "qop=auth", "qop=\"auth\""); }));
+	Check("a quoted pair stands for its character",
+		  rewritten([&](std::string h) { return replaced(h, "\"listener\"", "\"list\\ener\""); }));
+	Check("another scheme is refused", !rewritten([&](std::string h) { return replaced(h, "Digest", "Basic"); }));
+	Check("a parameter named twice is refused",
+		  !rewritten([&](std::string h) { return h + ", username=\"listener\""; }));
+	Check("a quoted value left open is refused",
+		  !rewritten([&](std::string h) { return h.substr(0, h.rfind('"')); }));
+	Check("text after a quoted value is refused",
+		  !rewritten([&](std::string h) { return replaced(h, "\"listener\"", "\"listener\"x"); }));
+	Check("a zero byte does not end the header: what follows it is refused too",
+		  !rewritten([&](std::string h) { return h + std::string(1, '\0') + "x"; }));
+	Check("a parameter without a value is refused", !rewritten([&](std::string h) { return h + ", stale"; }));
+	Check("a value without a name is refused", !rewritten([&](std::string h) { return h + ", =auth"; }));
+
+	// A signed header cut or overwritten at every place. A header that passed
+	// once is answered stale after, which is as good as let in here.
+	const std::string whole = Authorization(Request{}, {.Nonce = FreshNonce(auth)});
+	const auto letIn = [&](const std::string &header)
+	{
+		const Answer answer = Ask(auth, {.Authorization = header});
+		return answer.Authorized || answer.Challenge.find("stale=true") != std::string::npos;
+	};
+	bool cutLetIn = false;
+	for (std::size_t size = 0; size < whole.size(); ++size)
+		cutLetIn |= letIn(whole.substr(0, size));
+	Check("a header cut short at any place is refused", !cutLetIn);
+
+	std::vector<std::string> parts{"Digest"};
+	for (std::size_t start = parts[0].size() + 1, end; start < whole.size(); start = end + 2)
+	{
+		end = std::min(whole.find(", ", start), whole.size());
+		parts.push_back(whole.substr(start, end - start));
+	}
+	bool damagedLetIn = false;
+	for (std::size_t at = 0; at < whole.size(); ++at)
+		for (const char byte : {'\0', '"', '\\', ',', '=', ' ', '\t', '\xff'})
+		{
+			std::string changed = whole;
+			changed[at] = byte;
+			const bool intact = std::ranges::all_of(parts, [&](const std::string &part)
+													{ return changed.find(part) != std::string::npos; });
+			damagedLetIn |= !intact && letIn(changed);
+		}
+	Check("with a byte overwritten at any place, a header gets in only if every parameter is left whole", !damagedLetIn);
 
 	return Finish();
 }

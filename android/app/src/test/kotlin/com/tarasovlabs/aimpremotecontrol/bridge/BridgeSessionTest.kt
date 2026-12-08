@@ -198,17 +198,17 @@ class BridgeSessionTest {
 
     @Test
     fun asksThePlayerUnderItsLogin() {
-        val stub = player()
+        player()
 
         tell("""{"type":"request","id":7,"method":"GET","path":"/api/v1/player?a=1"}""")
 
         val answer = answer()!!
         assertEquals("response", answer.text("type"))
         assertEquals(7, answer.getValue("id").jsonPrimitive.int)
+        // The stub lets in a signed request alone. What it saw last may be the connection's own request instead.
         assertEquals(200, answer.getValue("status").jsonPrimitive.int)
         assertEquals("{}", answer.text("body"))
         assertEquals("/api/v1/player?a=1", answer.text("url"))
-        assertNotNull(stub.seen.last())
     }
 
     @Test

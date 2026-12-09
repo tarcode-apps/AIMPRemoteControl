@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import { expect, test } from './fixtures';
+import type { ListScreen } from './pages/list-screen';
 import { PlaylistScreen } from './pages/playlist-screen';
 import { TrackInfoScreen } from './pages/track-info-screen';
 import { t } from './strings';
@@ -13,8 +14,10 @@ import { t } from './strings';
 // marks as its own. A download it looks at as the app does and answers that it saves
 // the file, or that the user did not let it where the test sets `appDenies`. Of
 // events and of the connection it says what a test has it say; what the app tells
-// right after the greeting, a test sets as `appTellsAtHello`. `player` is what
-// the app's list of players shows the player by, which an older app does not tell.
+// right after the greeting, a test sets with `appTellsAtHello`, and where it sets
+// `appGreetsWhenAsked` the greeting is answered only as it calls `appGreets`.
+// `player` is what the app's list of players shows the player by, which an older
+// app does not tell.
 async function standInForApp(page: Page, features: string[], player?: { icon: string }) {
     const greeting = { type: 'hello', features, player };
     await page.addInitScript(greeting => {
@@ -64,9 +67,14 @@ async function standInForApp(page: Page, features: string[], player?: { icon: st
                 told.push(text);
                 const message = JSON.parse(text);
                 if (message.type === 'hello') {
-                    answer(greeting);
-                    const then = (window as unknown as { appTellsAtHello?: object[] }).appTellsAtHello ?? [];
-                    for (const told of then) answer(told);
+                    const greet = () => {
+                        answer(greeting);
+                        const then = (window as unknown as { appTellsAtHello?: object[] }).appTellsAtHello ?? [];
+                        for (const told of then) answer(told);
+                    };
+                    if ((window as unknown as { appGreetsWhenAsked?: boolean }).appGreetsWhenAsked)
+                        Object.assign(window, { appGreets: greet });
+                    else greet();
                 }
                 if (message.type === 'request')
                     ask(message).then(answer, () => answer({ type: 'response', id: message.id, error: 'network' }));
@@ -89,6 +97,33 @@ type AppWindow = { toldToApp: string[]; appTells(message: object): void };
 const toldToApp = (page: Page) => page.evaluate(() => (window as unknown as AppWindow).toldToApp);
 const appTells = (page: Page, message: object) =>
     page.evaluate(message => (window as unknown as AppWindow).appTells(message), message);
+// What the app tells right after its answer to the greeting, of every page from now on.
+const appTellsAtHello = (page: Page, messages: object[]) =>
+    page.addInitScript(messages => Object.assign(window, { appTellsAtHello: messages }), messages);
+
+// What the page told the app of the settings and the favorites, which the app keeps.
+const toldToKeep = async (page: Page) =>
+    (await toldToApp(page))
+        .map(text => JSON.parse(text))
+        .filter(message => message.type === 'setting' || message.type === 'favorites');
+
+// The keys of what the page keeps by itself, in the web view's storage.
+const keptInWebView = (page: Page) => page.evaluate(() => Object.keys(localStorage).filter(key => key !== 'language'));
+
+// A favorite of a playlist that is gone: no track of the player is found for it.
+const goneFavorite = (fileUri: string, displayText: string, more: object = {}) => ({
+    fileUri,
+    playlistId: '{00000000-0000-0000-0000-000000000000}',
+    playlistName: 'Gone',
+    displayText,
+    ...more,
+});
+
+async function groupFavoritesBy(favorites: ListScreen, grouping: 'playlist' | 'artist') {
+    await favorites.more(t('favorites.groupBy'));
+    await favorites.app.dialog.getByRole('radio', { name: t(`favorites.groupings.${grouping}`) }).check();
+    await favorites.app.dialogButton(t('actions.ok')).click();
+}
 
 // The requests for the API that the page made by itself, which in the app has no
 // login for them.
@@ -375,10 +410,7 @@ test.describe('in the Android app', () => {
         const target = await playlists.create({ name: `rc-e2e Target ${project}`, tracks: [{ title: 'Target' }] });
         await standInForApp(page, ['api', 'upload']);
         // As the app connects the player for the notification of the upload: told once the page greets it.
-        await page.addInitScript(
-            playlistId => Object.assign(window, { appTellsAtHello: [{ type: 'showPlaylist', playlistId }] }),
-            target.id,
-        );
+        await appTellsAtHello(page, [{ type: 'showPlaylist', playlistId: target.id }]);
         await app.goto('/');
         const shown = new PlaylistScreen(app, target.name);
         await expect(shown.list).toBeInViewport();
@@ -417,5 +449,244 @@ test.describe('in the Android app', () => {
         await app.openDrawer();
         await expect(app.navigation.getByRole('button').filter({ hasText: about.name })).toBeVisible();
         expect(own).toEqual([]);
+    });
+
+    test('keep the settings and the favorites in the app', async ({ app, page, player }) => {
+        const record = {
+            fileUri: 'C:\\Music\\Told.mp3',
+            playlistId: '{00000000-0000-0000-0000-000000000000}',
+            playlistName: 'Gone',
+            displayText: 'Told by the app',
+            artist: 'Artist T',
+            newerField: 'kept for a newer client',
+        };
+        await standInForApp(page, ['api', 'settings', 'favorites']);
+        await appTellsAtHello(page, [
+            { type: 'settings', values: { 'favorites.grouping': '"artist"', language: 'en' } },
+            { type: 'favorites', revision: 4, records: [record] },
+        ]);
+        await app.goto('/');
+        await player.collapse();
+        const favorites = await app.openListScreen(t('screens.favorites'));
+        await expect(favorites.row('Told by the app')).toBeVisible();
+        await expect(favorites.groupButton('Artist T')).toBeVisible();
+
+        const told = () => toldToKeep(page);
+        await groupFavoritesBy(favorites, 'playlist');
+        await expect(favorites.groupButton('Gone')).toBeVisible();
+        await favorites.rowAction('Told by the app', t('favorites.remove'));
+        await expect(favorites.rows).toHaveCount(0);
+        await expect.poll(told).toEqual([
+            { type: 'setting', key: 'favorites.grouping', value: '"playlist"' },
+            { type: 'favorites', revision: 4, change: 'remove', fileUris: [record.fileUri] },
+        ]);
+
+        // The app had changed them meanwhile: the page takes its list, and says so.
+        await appTells(page, { type: 'favorites', revision: 6, records: [record], error: 'changed' });
+        await expect(favorites.row('Told by the app')).toBeVisible();
+        await expect(app.toast).toHaveText(t('favorites.notChanged'));
+        // The next change is made on the list the app told.
+        await favorites.rowAction('Told by the app', t('favorites.remove'));
+        await expect.poll(async () => (await told()).at(-1)).toMatchObject({ revision: 6, change: 'remove' });
+
+        // The page kept none of it in the web view's storage.
+        expect(await keptInWebView(page)).toEqual([]);
+    });
+
+    test('make every change of the favorites in the app', async ({ app, page, playlists }) => {
+        const playlist = await playlists.create({
+            tracks: [{ title: 'Alpha' }, { title: 'Bravo' }, { title: 'Quokka' }],
+        });
+        const lost = goneFavorite('C:\\Gone\\Quokka.mp3', 'Quokka');
+        await standInForApp(page, ['api', 'settings', 'favorites']);
+        await appTellsAtHello(page, [
+            { type: 'settings', values: { language: 'en' } },
+            { type: 'favorites', revision: 10, records: [lost] },
+        ]);
+        const screen = new PlaylistScreen(app, playlist.name);
+        await screen.open();
+        const change = (revision: number, change: object) => ({ type: 'favorites', revision, ...change });
+        const lastTold = async () => (await toldToKeep(page)).at(-1);
+
+        // Each on the list the one before it left, which the page counts by itself.
+        await screen.rowAction('Bravo', t('favorites.add'));
+        await screen.rowAction('Alpha', t('favorites.add'));
+        const ofPlaylist = (track: number) => ({
+            fileUri: playlist.files[track],
+            playlistId: playlist.id,
+            playlistName: playlist.name,
+        });
+        await expect
+            .poll(() => toldToKeep(page))
+            .toMatchObject([
+                change(10, { change: 'add', records: [ofPlaylist(1)] }),
+                change(11, { change: 'add', records: [ofPlaylist(0)] }),
+            ]);
+
+        const favorites = await app.openListScreen(t('screens.favorites'));
+        await expect(favorites.rows).toHaveCount(3);
+        await favorites.toolbarButton(t('playlist.sort')).click();
+        await favorites.toolbarButton(t('playlist.sortBy')).click();
+        await app.dialog.getByRole('radio', { name: t('playlist.sortModes.inverse'), exact: true }).check();
+        await app.dialogButton(t('actions.ok')).click();
+        await favorites.toolbarButton(t('playlist.closeSort')).click();
+        await expect.poll(lastTold).toEqual(change(12, { change: 'order', from: [2, 1, 0] }));
+
+        // The track found for the favorite that lost its own takes its place.
+        await favorites.rowAction('Quokka', t('favorites.find'));
+        const found = app.listScreen(t('search.title')).row('Quokka');
+        if (app.touch) await found.tap();
+        else await found.click();
+        await expect(favorites.list).toBeVisible();
+        await expect
+            .poll(lastTold)
+            .toMatchObject(change(13, { change: 'replace', fileUri: lost.fileUri, record: ofPlaylist(2) }));
+        await expect(favorites.groupButton('Gone')).toBeHidden();
+
+        await favorites.rowAction('Bravo', t('favorites.remove'));
+        await expect.poll(lastTold).toEqual(change(14, { change: 'remove', fileUris: [playlist.files[1]] }));
+        await favorites.more(t('favorites.clear'));
+        await expect(favorites.list.getByText(t('favorites.empty'))).toBeVisible();
+        await expect.poll(lastTold).toEqual(change(15, { change: 'clear' }));
+    });
+
+    test('say that the app did not make a change of the favorites', async ({ app, page, playlists }) => {
+        const playlist = await playlists.create({ tracks: [{ title: 'Alpha' }] });
+        const kept = goneFavorite('C:\\Music\\Kept.mp3', 'Kept by the app');
+        await standInForApp(page, ['api', 'settings', 'favorites']);
+        await appTellsAtHello(page, [
+            { type: 'settings', values: { language: 'en' } },
+            { type: 'favorites', revision: 4, records: [kept] },
+        ]);
+        const screen = new PlaylistScreen(app, playlist.name);
+        await screen.open();
+        const lastTold = async () => (await toldToKeep(page)).at(-1);
+
+        // The app keeps no more: the track is no favorite after all, and its menu offers to add it again.
+        await screen.rowAction('Alpha', t('favorites.add'));
+        await expect.poll(lastTold).toMatchObject({ revision: 4, change: 'add' });
+        await appTells(page, { type: 'favorites', revision: 6, records: [kept], error: 'too many' });
+        await expect(app.toast).toHaveText(t('favorites.tooMany'));
+        await screen
+            .row('Alpha')
+            .getByRole('button', { name: t('playlist.itemActions') })
+            .click();
+        await expect(app.menuItem(t('favorites.add'))).toBeVisible();
+        await page.keyboard.press('Escape');
+
+        // A change the app makes nothing of: the favorite it kept is back.
+        const favorites = await app.openListScreen(t('screens.favorites'));
+        await favorites.rowAction('Kept by the app', t('favorites.remove'));
+        await expect(favorites.rows).toHaveCount(0);
+        await expect.poll(lastTold).toMatchObject({ revision: 6, change: 'remove' });
+        await appTells(page, { type: 'favorites', revision: 8, records: [kept], error: 'refused' });
+        await expect(favorites.row('Kept by the app')).toBeVisible();
+        await expect(app.toast).toHaveText(t('favorites.changeFailed'));
+    });
+
+    test('send a change of the favorites too long for a message in parts', async ({ app, page, player }) => {
+        // Long paths, and many of them: all of them named at once are more than the app reads in a message.
+        const many = Array.from({ length: 3000 }, (_, i) =>
+            goneFavorite(`C:\\Music\\${'d'.repeat(380)}\\${i}.mp3`, `Track ${i}`),
+        );
+        await standInForApp(page, ['api', 'settings', 'favorites']);
+        await appTellsAtHello(page, [
+            { type: 'settings', values: { language: 'en' } },
+            { type: 'favorites', revision: 20, records: many },
+        ]);
+        await app.goto('/');
+        await player.collapse();
+        const favorites = await app.openListScreen(t('screens.favorites'));
+        const removals = async () => (await toldToKeep(page)).filter(message => message.change === 'remove');
+        // By the selection: on a narrow screen the thumb of so long a list lies over the menu of its first row.
+        const removeAll = async () => {
+            await favorites.toolbarButton(t('playlist.selectAll')).click();
+            await favorites.selectedAction(t('favorites.remove'));
+        };
+
+        await favorites.startSelecting();
+        await removeAll();
+        await expect(favorites.list.getByText(t('favorites.empty'))).toBeVisible();
+        const halves = await removals();
+        expect(halves.map(half => [half.revision, half.fileUris.length])).toEqual([
+            [20, 1500],
+            [21, 1500],
+        ]);
+        expect(halves.flatMap(half => half.fileUris)).toEqual(many.map(record => record.fileUri));
+
+        // One file's name alone is too long: what could be sent of the change was, and the rest is told.
+        const short = goneFavorite('C:\\Music\\Short.mp3', 'Short');
+        const long = goneFavorite(`C:\\Music\\${'d'.repeat(1024 * 1024)}.mp3`, 'Long');
+        await appTells(page, { type: 'favorites', revision: 30, records: [short, long] });
+        await removeAll();
+        await expect(app.toast).toHaveText(t('favorites.changeFailed'));
+        await expect(favorites.rows).toHaveCount(1);
+        await expect(favorites.row('Long')).toBeVisible();
+        expect((await removals()).slice(2)).toEqual([
+            { type: 'favorites', revision: 30, change: 'remove', fileUris: [short.fileUri] },
+        ]);
+    });
+
+    test('keep what was set before the app said what it keeps', async ({ app, page, player }) => {
+        const record = goneFavorite('C:\\Music\\Told.mp3', 'Told by the app', { artist: 'Artist T', album: 'Album T' });
+        await standInForApp(page, ['settings', 'favorites']);
+        await page.addInitScript(() => Object.assign(window, { appGreetsWhenAsked: true }));
+        await appTellsAtHello(page, [
+            { type: 'settings', values: { 'favorites.grouping': '"album"', language: 'en' } },
+            { type: 'favorites', revision: 4, records: [record] },
+        ]);
+        await app.goto('/');
+        await player.collapse();
+        const favorites = await app.openListScreen(t('screens.favorites'));
+        await groupFavoritesBy(favorites, 'artist');
+        expect(await toldToApp(page)).toEqual(['{"type":"hello"}']);
+
+        // The choice made meanwhile is the later one: the app is told of it, and it stays.
+        await page.evaluate(() => (window as unknown as { appGreets(): void }).appGreets());
+        await expect(favorites.groupButton('Artist T')).toBeVisible();
+        expect(await toldToKeep(page)).toEqual([{ type: 'setting', key: 'favorites.grouping', value: '"artist"' }]);
+        expect(await keptInWebView(page)).toEqual([]);
+    });
+
+    test('keep the favorites in the web view where the app keeps the settings alone', async ({
+        app,
+        page,
+        playlists,
+    }) => {
+        const playlist = await playlists.create({ tracks: [{ title: 'Alpha' }] });
+        await standInForApp(page, ['api', 'settings']);
+        await appTellsAtHello(page, [{ type: 'settings', values: { language: 'en' } }]);
+        const screen = new PlaylistScreen(app, playlist.name);
+        await screen.open();
+
+        await screen.rowAction('Alpha', t('favorites.add'));
+        const favorites = await app.openListScreen(t('screens.favorites'));
+        await expect(favorites.row('Alpha')).toBeVisible();
+        await groupFavoritesBy(favorites, 'artist');
+        await expect(favorites.groupButton('Test Artist')).toBeVisible();
+
+        expect(await toldToKeep(page)).toEqual([{ type: 'setting', key: 'favorites.grouping', value: '"artist"' }]);
+        expect(await keptInWebView(page)).toEqual(['favorites.v1']);
+    });
+
+    test('keep the settings in the web view where the app keeps the favorites alone', async ({
+        app,
+        page,
+        playlists,
+    }) => {
+        const playlist = await playlists.create({ tracks: [{ title: 'Alpha' }] });
+        await standInForApp(page, ['api', 'favorites']);
+        await appTellsAtHello(page, [{ type: 'favorites', revision: 0, records: [] }]);
+        const screen = new PlaylistScreen(app, playlist.name);
+        await screen.open();
+
+        await screen.rowAction('Alpha', t('favorites.add'));
+        const favorites = await app.openListScreen(t('screens.favorites'));
+        await expect(favorites.row('Alpha')).toBeVisible();
+        await groupFavoritesBy(favorites, 'artist');
+        await expect(favorites.groupButton('Test Artist')).toBeVisible();
+
+        expect(await toldToKeep(page)).toMatchObject([{ type: 'favorites', revision: 0, change: 'add' }]);
+        expect(await keptInWebView(page)).toEqual(['favorites.grouping']);
     });
 });

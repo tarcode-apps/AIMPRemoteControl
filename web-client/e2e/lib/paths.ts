@@ -1,6 +1,9 @@
+import fs from 'node:fs';
 import path from 'node:path';
 
-export const e2eDir = path.resolve(__dirname, '..');
+// As the file system spells it: run from `c:\git\…`, `__dirname` takes that spelling,
+// while the player reports `C:\Git\…`.
+export const e2eDir = fs.realpathSync.native(path.resolve(__dirname, '..'));
 export const webClientDir = path.resolve(e2eDir, '..');
 export const repoRoot = path.resolve(webClientDir, '..');
 

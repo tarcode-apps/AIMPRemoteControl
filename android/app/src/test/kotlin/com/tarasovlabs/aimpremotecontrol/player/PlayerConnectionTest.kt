@@ -319,7 +319,7 @@ class PlayerConnectionTest {
             """"coverHash":"","fileUri":"C:\\Music\\One.mp3"}}"""
         val Playing = PlayerState(
             Playback.Playing,
-            Track("C:\\Music\\One.mp3", "Track One", "Artist A", "Album X", coverHash = ""),
+            Track("C:\\Music\\One.mp3", "Track One", "Artist A", "Album X", coverHash = "", "{A1}", index = 12),
             position = 83.2,
             duration = 266.4,
             volume = 0.75

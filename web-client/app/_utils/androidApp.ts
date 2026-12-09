@@ -4,7 +4,8 @@ import { useSyncExternalStore } from 'react';
 // the contract. The app gives the page `window.aimpRemoteControlApp` before any
 // script of the page runs. The client greets it, and the answer names what the app
 // can be asked for: an app older than the client names less, and is asked for no more.
-export type AppFeature = 'disconnect' | 'api' | 'download' | 'upload' | 'uploadFolder' | 'share';
+export type AppFeature =
+    'disconnect' | 'api' | 'download' | 'upload' | 'uploadFolder' | 'share' | 'settings' | 'favorites';
 
 // A message of either side: a JSON object with a `type`.
 export type AppMessage = { type: string; [field: string]: unknown };
@@ -35,6 +36,10 @@ const listeners = new Set<() => void>();
 const handlers = new Map<string, Set<(message: AppMessage) => void>>();
 
 const bridge = typeof window === 'undefined' ? undefined : window.aimpRemoteControlApp;
+
+// Whether the page is in the app's web view, which gives it the bridge before any
+// script runs; what the app can be asked for is known once it has answered.
+export const inApp = bridge !== undefined;
 
 // False when the message is longer than the app reads: it was not sent.
 export function sendToApp(message: AppMessage): boolean {

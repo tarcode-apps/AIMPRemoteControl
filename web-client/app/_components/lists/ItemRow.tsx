@@ -41,8 +41,9 @@ export const fixedRowView: RowView = {
     showSwitches: false,
 };
 
-// A group's heading row.
-export const groupRowHeight = 40;
+// A group's heading row: as the player's, a little lower than a track's, and a
+// pixel more for the gap under it (ListPage.module.scss).
+export const groupRowHeight = 49;
 // Rows drawn beyond the viewport on each side.
 export const overscanRows = 6;
 
@@ -357,6 +358,7 @@ export function GroupRow({ group, onToggle }: { group: PlaylistGroup; onToggle?(
         <button
             type="button"
             className={styles.groupButton}
+            data-pressable
             aria-expanded={group.expanded}
             tabIndex={-1}
             title={t(group.expanded ? 'playlist.collapseGroup' : 'playlist.expandGroup')}

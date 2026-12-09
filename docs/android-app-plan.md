@@ -457,6 +457,12 @@ the call the volume or the playback comes back unless the user changed it meanwh
   (`requireFlags` is not read there, verified on Android 17), so the whole cloud copy is made only when encrypted
   (`disableIfNoEncryptionCapabilities`); on Android 9 to 11 the list goes to the cloud always and the digests on that
   condition; Android 8 backs up the list alone.
+- No file the app keeps stops it, whatever a backup, another version of the app or a broken write left there
+  (`players/JsonStore.kt`). One that cannot be read (the list of players, the digests, a player's settings or favorites,
+  `call.json`) is forgotten with a warning in the log, and the app goes on as without it. A key this version does not
+  know is skipped, and a value it does not know gives way to the field's own. Of a file that can be read, what the app
+  could not keep is left out: a player whose id is not the app's or whose address is none, a favorite that is no record
+  the bridge would take.
 - The app works with the plugin 3.0 and later, and tells an older one before it asks for a login or opens the web view:
   the web client of the plugins 2.0 knows nothing of the bridge and reaches the API by itself, with a login the web view
   does not give it. The plugin names its version in the header `AIMP-Remote-Control-Version` of every answer, the `401`

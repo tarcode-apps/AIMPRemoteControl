@@ -9,8 +9,6 @@ import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
 import androidx.core.app.NotificationCompat
-import androidx.datastore.core.DataStoreFactory
-import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.dataStoreFile
 import com.tarasovlabs.aimpremotecontrol.R
 import com.tarasovlabs.aimpremotecontrol.launcherIntent
@@ -19,9 +17,9 @@ import com.tarasovlabs.aimpremotecontrol.player.Playback
 import com.tarasovlabs.aimpremotecontrol.player.PlayerApi
 import com.tarasovlabs.aimpremotecontrol.player.PlayerState
 import com.tarasovlabs.aimpremotecontrol.players.CallAction
-import com.tarasovlabs.aimpremotecontrol.players.JsonSerializer
 import com.tarasovlabs.aimpremotecontrol.players.Player
 import com.tarasovlabs.aimpremotecontrol.players.PlayersStore
+import com.tarasovlabs.aimpremotecontrol.players.jsonStore
 import java.io.IOException
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
@@ -65,16 +63,8 @@ private const val NotificationId = 1
 class Calls(private val context: Context, private val players: PlayersStore) {
     private val notifications = context.getSystemService(NotificationManager::class.java)
 
-    private val record = DataStoreFactory.create(
-        JsonSerializer<CallRecord?>(null, serializer()),
-        // A record another version of the app wrote in another form: what it tells of is left as it is.
-        ReplaceFileCorruptionHandler { e ->
-            Log.w(Tag, "what calls changed cannot be read, and is forgotten", e)
-            null
-        }
-    ) {
-        context.dataStoreFile("call.json")
-    }
+    // A record another version of the app wrote in another form is forgotten: what it tells of is left as it is.
+    private val record = jsonStore<CallRecord?>(null, serializer()) { context.dataStoreFile("call.json") }
 
     // What tells of a call that goes on, as far as this process heard.
     private var ongoing = emptySet<CallSource>()

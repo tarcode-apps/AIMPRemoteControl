@@ -21,6 +21,8 @@
     <string name="player_offline">Не в сети</string>
     <string name="player_stopped">Остановлен</string>
     <string name="notification_disconnect">Отключиться</string>
+    <string name="notification_favorite_add">Добавить в избранное</string>
+    <string name="notification_favorite_remove">Удалить из избранного</string>
     <string name="player_checking">Проверка…</string>
     <string name="player_auto_connect">Автоподключение</string>
     <string name="player_call_lower">Тише до %1$d %%</string>

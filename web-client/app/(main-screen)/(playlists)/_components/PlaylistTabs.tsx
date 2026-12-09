@@ -46,6 +46,7 @@ export function PlaylistTabs() {
                         role="tab"
                         aria-selected={active}
                         className={clsx(styles.tab, active && styles.active)}
+                        data-pressable
                         onClick={() => select(playlist.id)}
                     >
                         <span className={styles.label}>{playlist.name}</span>

@@ -1,7 +1,14 @@
 'use client';
 
 import type { ItemDetails, SortBy } from '@/app/_api/types';
-import { readPersisted, usePersistedState, writePersisted } from '@/app/_hooks/usePersistedState';
+import { usePersistedState } from '@/app/_hooks/usePersistedState';
+import {
+    changeFavorites,
+    readFavorites,
+    subscribeStorage,
+    type StoredFavorites,
+    type StoredRecord,
+} from '@/app/_storage/storage';
 import { useSyncExternalStore } from 'react';
 
 // A favorite is a snapshot of a track bound to the playlist it was taken from: it
@@ -33,26 +40,18 @@ export const favoritesGroupings: readonly FavoritesGrouping[] = [
     'folder',
 ];
 
-type FavoritesState = {
-    records: FavoriteRecord[];
-    grouping: FavoritesGrouping;
-    // Counts the changes; a drag settles once it moves on.
-    revision: number;
-};
-
-const key = 'favorites.v1';
-const empty: FavoritesState = { records: [], grouping: 'playlist', revision: 0 };
+const parseGrouping = (stored: unknown) =>
+    favoritesGroupings.includes(stored as FavoritesGrouping) ? (stored as FavoritesGrouping) : undefined;
 
 const text = (value: unknown) => (typeof value === 'string' ? value : '');
 const number = (value: unknown) => (typeof value === 'number' && Number.isFinite(value) ? value : 0);
 
-function parseRecord(stored: unknown): FavoriteRecord | undefined {
-    if (typeof stored !== 'object' || stored === null) return undefined;
-    const record = stored as Record<string, unknown>;
-    if (typeof record.fileUri !== 'string' || typeof record.playlistId !== 'string') return undefined;
+// Every stored record makes one, a field it lacks an empty one: the places of the
+// records are those of the storage, which changes take them by.
+function toFavorite(record: StoredRecord): FavoriteRecord {
     return {
         fileUri: record.fileUri,
-        playlistId: record.playlistId,
+        playlistId: text(record.playlistId),
         playlistName: text(record.playlistName),
         displayText: text(record.displayText),
         secondLine: text(record.secondLine),
@@ -64,25 +63,6 @@ function parseRecord(stored: unknown): FavoriteRecord | undefined {
         genre: text(record.genre),
         year: text(record.year),
         folder: text(record.folder),
-    };
-}
-
-function parseState(stored: unknown): FavoritesState | undefined {
-    if (typeof stored !== 'object' || stored === null) return undefined;
-    const { records, grouping, revision } = stored as Partial<FavoritesState>;
-    if (!Array.isArray(records)) return undefined;
-    const seen = new Set<string>();
-    const kept: FavoriteRecord[] = [];
-    for (const entry of records) {
-        const record = parseRecord(entry);
-        if (!record || seen.has(record.fileUri)) continue;
-        seen.add(record.fileUri);
-        kept.push(record);
-    }
-    return {
-        records: kept,
-        grouping: favoritesGroupings.includes(grouping as FavoritesGrouping) ? grouping! : 'playlist',
-        revision: number(revision),
     };
 }
 
@@ -104,19 +84,23 @@ export function toRecord(details: ItemDetails, playlistId: string, playlistName:
     };
 }
 
-const readState = () => readPersisted(key, empty, parseState);
+const noRecords: FavoriteRecord[] = [];
+// The records of each stored list, made once for every reader of it.
+const recordLists = new WeakMap<readonly StoredRecord[], FavoriteRecord[]>();
+
+function recordsOf(stored: StoredFavorites | null): FavoriteRecord[] {
+    if (!stored) return noRecords;
+    let records = recordLists.get(stored.records);
+    if (!records) {
+        records = stored.records.map(toFavorite);
+        recordLists.set(stored.records, records);
+    }
+    return records;
+}
 
 // The records as they are now, for code outside React.
 export function favoriteRecords(): FavoriteRecord[] {
-    return readState().records;
-}
-
-// Every change reads the stored state afresh, so that two changes in one tick
-// do not lose each other.
-function update(change: (state: FavoritesState) => FavoritesState) {
-    const current = readState();
-    const next = change(current);
-    if (next !== current) writePersisted(key, { ...next, revision: current.revision + 1 });
+    return recordsOf(readFavorites());
 }
 
 export type FavoritesSortBy = Extract<SortBy, 'title' | 'fileName' | 'duration' | 'artist' | 'inverse' | 'random'>;
@@ -134,18 +118,19 @@ const fileName = (fileUri: string) => fileUri.slice(Math.max(fileUri.lastIndexOf
 
 const compareText = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: 'base', numeric: true });
 
-function sorted(records: FavoriteRecord[], by: FavoritesSortBy, descending: boolean): FavoriteRecord[] {
+// The places of the records in the sorted order.
+function sortedOrder(records: FavoriteRecord[], by: FavoritesSortBy, descending: boolean): number[] {
+    const places = records.map((_, place) => place);
     let compare: (a: FavoriteRecord, b: FavoriteRecord) => number;
     switch (by) {
         case 'inverse':
-            return [...records].reverse();
+            return places.reverse();
         case 'random': {
-            const shuffled = [...records];
-            for (let i = shuffled.length - 1; i > 0; i--) {
+            for (let i = places.length - 1; i > 0; i--) {
                 const j = Math.floor(Math.random() * (i + 1));
-                [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+                [places[i], places[j]] = [places[j], places[i]];
             }
-            return shuffled;
+            return places;
         }
         case 'title':
             compare = (a, b) => compareText(a.displayText, b.displayText);
@@ -160,8 +145,8 @@ function sorted(records: FavoriteRecord[], by: FavoritesSortBy, descending: bool
             compare = (a, b) => a.duration - b.duration;
             break;
     }
-    const result = [...records].sort(compare);
-    return descending ? result.reverse() : result;
+    places.sort((a, b) => compare(records[a], records[b]));
+    return descending ? places.reverse() : places;
 }
 
 // The records' files as a set, built once for every reader of the same records.
@@ -177,62 +162,51 @@ function filesOf(records: FavoriteRecord[]) {
 }
 
 export function useFavorites() {
-    const [{ records, grouping, revision }] = usePersistedState(key, empty, parseState);
+    const stored = useSyncExternalStore(subscribeStorage, readFavorites, () => null);
+    const records = recordsOf(stored);
+    const [grouping, setGrouping] = usePersistedState<FavoritesGrouping>(
+        'favorites.grouping',
+        'playlist',
+        parseGrouping,
+    );
 
     return {
         records,
         grouping,
-        revision,
+        // Counts the changes; a drag settles once it moves on.
+        revision: stored?.revision ?? 0,
         has: (fileUri: string) => filesOf(records).has(fileUri),
         // Files already there are left as they are.
         add(added: FavoriteRecord[]) {
-            update(current => {
-                const known = new Set(filesOf(current.records));
-                const fresh = added.filter(record => {
-                    if (known.has(record.fileUri)) return false;
-                    known.add(record.fileUri);
-                    return true;
-                });
-                return fresh.length ? { ...current, records: [...current.records, ...fresh] } : current;
-            });
+            changeFavorites({ change: 'add', records: added });
         },
         remove(removed: Iterable<string>) {
-            const gone = new Set(removed);
-            update(current => ({ ...current, records: current.records.filter(record => !gone.has(record.fileUri)) }));
+            changeFavorites({ change: 'remove', fileUris: [...removed] });
         },
         // The new record takes the old one's place, unless its file is already
         // there, in which case the old one just goes.
         replace(fileUri: string, record: FavoriteRecord) {
-            update(current => {
-                const duplicate = record.fileUri !== fileUri && filesOf(current.records).has(record.fileUri);
-                return {
-                    ...current,
-                    records: current.records.flatMap(known =>
-                        known.fileUri === fileUri ? (duplicate ? [] : [record]) : [known],
-                    ),
-                };
-            });
+            changeFavorites({ change: 'replace', fileUri, record });
         },
         // Moves the records with these files so that the first of them ends up at
-        // `target`, keeping their relative order, as the playlist move does.
+        // `target`, keeping their relative order, as the playlist move does. Like
+        // the sort, on the list as it is now: it may have changed since the screen
+        // showed it.
         move(fileUris: string[], target: number) {
             const moved = new Set(fileUris);
-            update(current => {
-                const taken = current.records.filter(record => moved.has(record.fileUri));
-                const rest = current.records.filter(record => !moved.has(record.fileUri));
-                const at = Math.min(Math.max(target, 0), rest.length);
-                return { ...current, records: [...rest.slice(0, at), ...taken, ...rest.slice(at)] };
-            });
+            const places = favoriteRecords().map((record, place) => ({ moved: moved.has(record.fileUri), place }));
+            const taken = places.filter(entry => entry.moved).map(entry => entry.place);
+            const rest = places.filter(entry => !entry.moved).map(entry => entry.place);
+            const at = Math.min(Math.max(target, 0), rest.length);
+            changeFavorites({ change: 'order', from: [...rest.slice(0, at), ...taken, ...rest.slice(at)] });
         },
         sort(by: FavoritesSortBy, descending: boolean) {
-            update(current => ({ ...current, records: sorted(current.records, by, descending) }));
+            changeFavorites({ change: 'order', from: sortedOrder(favoriteRecords(), by, descending) });
         },
         clear() {
-            update(current => ({ ...current, records: [] }));
+            changeFavorites({ change: 'clear' });
         },
-        setGrouping(grouping: FavoritesGrouping) {
-            update(current => ({ ...current, grouping }));
-        },
+        setGrouping,
     };
 }
 

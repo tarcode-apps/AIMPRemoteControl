@@ -6,6 +6,14 @@ import com.tarasovlabs.aimpremotecontrol.network.PlayerStub
 import com.tarasovlabs.aimpremotecontrol.network.StreamStub
 import com.tarasovlabs.aimpremotecontrol.player.ConnectionTimes
 import com.tarasovlabs.aimpremotecontrol.player.PlayerConnection
+import com.tarasovlabs.aimpremotecontrol.playerdata.FavoritesChange
+import com.tarasovlabs.aimpremotecontrol.playerdata.FavoritesList
+import com.tarasovlabs.aimpremotecontrol.playerdata.FavoritesOutcome
+import com.tarasovlabs.aimpremotecontrol.playerdata.MaxSettingValue
+import com.tarasovlabs.aimpremotecontrol.playerdata.PlayerData
+import com.tarasovlabs.aimpremotecontrol.playerdata.changed
+import com.tarasovlabs.aimpremotecontrol.playerdata.fileUri
+import com.tarasovlabs.aimpremotecontrol.playerdata.withSetting
 import com.tarasovlabs.aimpremotecontrol.players.PlayerIcon
 import java.util.Base64
 import java.util.concurrent.LinkedBlockingQueue
@@ -15,16 +23,25 @@ import com.tarasovlabs.aimpremotecontrol.transfers.UploadState
 import com.tarasovlabs.aimpremotecontrol.transfers.UploadView
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.long
+import kotlinx.serialization.json.put
 import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.double
 import kotlinx.serialization.json.int
@@ -70,6 +87,7 @@ class BridgeSessionTest {
     private val shownPlaylist = MutableStateFlow<String?>(null)
     @Volatile
     private var player = GreetedPlayer(PlayerIcon.Desktop)
+    private val playerData = MemoryPlayerData()
 
     private val session = BridgeSession(
         scope,
@@ -85,6 +103,7 @@ class BridgeSessionTest {
         { sharedDrops++ },
         shownPlaylist,
         { shownPlaylist.value = null },
+        playerData,
         faults::add
     )
 
@@ -117,6 +136,12 @@ class BridgeSessionTest {
     }
 
     private fun tell(message: String) = session.receive(message, told::add)
+
+    /** Greets as a page does, and takes what the app tells a page that greets. */
+    private fun greet() {
+        tell("""{"type":"hello"}""")
+        repeat(AfterGreeting.size + 1) { answer() }
+    }
 
     private fun answer(patience: Long = Patience): JsonObject? =
         told.poll(patience, TimeUnit.MILLISECONDS)?.let { Json.parseToJsonElement(it).jsonObject }
@@ -177,12 +202,21 @@ class BridgeSessionTest {
     fun greetsWithWhatTheAppCanDo() {
         tell("""{"type":"hello"}""")
 
-        val features = """["disconnect","api","download","upload","uploadFolder","share"]"""
+        val features = """["disconnect","api","download","upload","uploadFolder","share","settings","favorites"]"""
         assertEquals("""{"type":"hello","features":$features,"player":{"icon":"desktop"}}""", told.poll())
         assertEquals(1, greetings)
-        // And then the uploads there are, and the files shared, of which there are none.
-        val then = List(2) { told.poll(Patience, TimeUnit.MILLISECONDS) }.toSet()
-        assertEquals(setOf("""{"type":"uploads","uploads":[]}""", """{"type":"shared","files":0}"""), then)
+        // And then the settings and the favorites kept, the uploads there are, and the files shared, of which there
+        // are none.
+        val then = List(4) { told.poll(Patience, TimeUnit.MILLISECONDS) }.toSet()
+        assertEquals(
+            setOf(
+                """{"type":"settings","values":{}}""",
+                """{"type":"favorites","revision":0,"records":[]}""",
+                """{"type":"uploads","uploads":[]}""",
+                """{"type":"shared","files":0}"""
+            ),
+            then
+        )
     }
 
     @Test
@@ -335,7 +369,7 @@ class BridgeSessionTest {
         tell("""{"type":"hello"}""")
 
         assertEquals("hello", answer()!!.text("type"))
-        assertEquals(setOf("uploads", "shared"), List(2) { answer()!!.text("type") }.toSet())
+        assertEquals(AfterGreeting, List(AfterGreeting.size) { answer()!!.text("type") }.toSet())
         assertNull(answer(PlayerStub.Slow + 1000))
     }
 
@@ -561,8 +595,7 @@ class BridgeSessionTest {
 
     @Test
     fun tellsThePageOfTheUploads() {
-        tell("""{"type":"hello"}""")
-        repeat(3) { answer() }
+        greet()
 
         val waiting = UploadView(1000001, "player", "{1}", "One.flac", 3, since = 1)
         val sending = waiting.copy(state = UploadState.Sending, current = 2, fileName = "Two.flac", fraction = 0.5)
@@ -607,8 +640,7 @@ class BridgeSessionTest {
 
     @Test
     fun tellsThePageOfTheSharedFiles() {
-        tell("""{"type":"hello"}""")
-        repeat(3) { answer() }
+        greet()
 
         shared.value = SharedView(3, "One.flac")
         assertEquals("""{"type":"shared","files":3,"name":"One.flac"}""", told.poll(Patience, TimeUnit.MILLISECONDS))
@@ -624,7 +656,7 @@ class BridgeSessionTest {
         // Asked for before the page greets: it is told as it does.
         shownPlaylist.value = "{2}"
         tell("""{"type":"hello"}""")
-        val greeted = List(4) { answer()!! }
+        val greeted = List(AfterGreeting.size + 2) { answer()!! }
         val show = greeted.single { it.text("type") == "showPlaylist" }
         assertEquals("{2}", show.text("playlistId"))
         // Taken back once the message is on its way, on the session's own thread.
@@ -634,7 +666,7 @@ class BridgeSessionTest {
         shownPlaylist.value = "{3}"
         assertEquals("""{"type":"showPlaylist","playlistId":"{3}"}""", told.poll(Patience, TimeUnit.MILLISECONDS))
         tell("""{"type":"hello"}""")
-        assertEquals(setOf("hello", "uploads", "shared"), List(3) { answer()!!.text("type") }.toSet())
+        assertEquals(AfterGreeting + "hello", List(AfterGreeting.size + 1) { answer()!!.text("type") }.toSet())
         assertNull(answer(500))
     }
 
@@ -705,8 +737,208 @@ class BridgeSessionTest {
         assertNull(answer(1000))
     }
 
+    @Test
+    fun tellsThePageTheSettingsAndKeepsWhatItChanges() {
+        playerData.settings.value = mapOf("files.sort" to """{"by":"name"}""")
+        tell("""{"type":"hello"}""")
+        val told = List(AfterGreeting.size + 1) { answer()!! }.single { it.text("type") == "settings" }
+        val values = told.getValue("values").jsonObject.mapValues { it.value.jsonPrimitive.content }
+        assertEquals(mapOf("files.sort" to """{"by":"name"}"""), values)
+
+        tell("""{"type":"setting","key":"language","value":"ru"}""")
+        tell("""{"type":"setting","key":"files.sort","value":null}""")
+        assertNotNull(runBlocking {
+            withTimeout(Patience) { playerData.settings.first { it == mapOf("language" to "ru") } }
+        })
+
+        // Beyond the limits, or not a setting: left unkept, and nothing is answered.
+        tell("""{"type":"setting","key":"timer.form","value":"${"x".repeat(MaxSettingValue + 1)}"}""")
+        assertTrue(faults.poll(Patience, TimeUnit.MILLISECONDS)!!.startsWith("a setting the app does not keep"))
+        tell("""{"type":"setting","key":"timer.form"}""")
+        assertEquals("a setting without a value", faults.poll(Patience, TimeUnit.MILLISECONDS))
+        assertEquals(mapOf("language" to "ru"), playerData.settings.value)
+        assertNull(answer(500))
+    }
+
+    @Test
+    fun tellsThePageTheFavoritesAndKeepsItsChangesWithoutTellingThemBack() {
+        runBlocking { playerData.changeFavorites(FavoritesChange.Add(listOf(record("A")))).await() }
+        tell("""{"type":"hello"}""")
+        val greeted = List(AfterGreeting.size + 1) { answer()!! }
+        val told = greeted.single { it.text("type") == "favorites" }
+        assertEquals(1, told.getValue("revision").jsonPrimitive.long)
+        assertEquals(listOf(record("A")), told.getValue("records").jsonArray.map { it.jsonObject })
+        assertNull(told["error"])
+
+        // Each on the copy the one before it left, and both sent before the first is made.
+        val kept = runBlocking {
+            playerData.changing.withLock {
+                tell("""{"type":"favorites","revision":1,"change":"add","records":[{"fileUri":"B","displayText":"Two"}]}""")
+                tell("""{"type":"favorites","revision":2,"change":"order","from":[1,0]}""")
+            }
+            withTimeout(Patience) { playerData.favorites.first { it.revision == 3L } }
+        }
+        assertEquals(listOf("B", "A"), kept.records.map { it.fileUri })
+        assertEquals("Two", kept.records.first().text("displayText"))
+        assertNull(answer(500))
+    }
+
+    @Test
+    fun tellsThePageOfTheChangesOfTheApp() {
+        greet()
+
+        runBlocking { playerData.changeFavorites(FavoritesChange.Add(listOf(record("C")))).await() }
+        val told = answer()!!
+        assertEquals("favorites", told.text("type"))
+        assertEquals(1, told.getValue("revision").jsonPrimitive.long)
+        assertEquals(listOf(record("C")), told.getValue("records").jsonArray.map { it.jsonObject })
+    }
+
+    @Test
+    fun refusesAChangeMadeOnAListThatIsNotTheAppsAndWhatIsBuiltOnIt() {
+        greet()
+        runBlocking { playerData.changeFavorites(FavoritesChange.Add(listOf(record("C")))).await() }
+        answer()
+
+        // The page took the record out before it heard of the app's change, and cleared the rest after.
+        tell("""{"type":"favorites","revision":0,"change":"remove","fileUris":["C"]}""")
+        tell("""{"type":"favorites","revision":1,"change":"clear"}""")
+        val revision = 5L
+        val refused = refusal("changed", revision)
+        assertEquals(listOf("C"), refused.getValue("records").jsonArray.map { it.jsonObject.fileUri })
+        assertEquals(revision, playerData.favorites.value.revision)
+
+        // On the list it was told it changes them again.
+        tell("""{"type":"favorites","revision":$revision,"change":"remove","fileUris":["C"]}""")
+        val kept = runBlocking { withTimeout(Patience) { playerData.favorites.first { it.revision == revision + 1 } } }
+        assertEquals(emptyList<JsonObject>(), kept.records)
+    }
+
+    @Test
+    fun refusesAChangeItDoesNotKnow() {
+        greet()
+
+        tell("""{"type":"favorites","revision":0,"change":"dance"}""")
+        refusal("refused", 2)
+
+        tell("""{"type":"favorites","change":"clear"}""")
+        assertEquals("a change of the favorites without a revision", faults.poll(Patience, TimeUnit.MILLISECONDS))
+    }
+
+    @Test
+    fun refusesWhatThePageMadeOnTopOfARefusedChange() {
+        greet()
+
+        // The page counts one for the change the app refuses, and makes the next on its copy.
+        tell("""{"type":"favorites","revision":0,"change":"dance"}""")
+        tell("""{"type":"favorites","revision":1,"change":"add","records":[{"fileUri":"A"}]}""")
+        refusal("changed", 4)
+        assertEquals(FavoritesList(4), playerData.favorites.value)
+
+        // On the list it was told it adds the record.
+        tell("""{"type":"favorites","revision":4,"change":"add","records":[{"fileUri":"A"}]}""")
+        val kept = runBlocking { withTimeout(Patience) { playerData.favorites.first { it.revision == 5L } } }
+        assertEquals(listOf("A"), kept.records.map { it.fileUri })
+        assertNull(answer(500))
+    }
+
+    @Test
+    fun keepsWhatThePageChangedAfterTheSessionIsClosed() {
+        greet()
+        runBlocking {
+            playerData.changing.withLock {
+                tell("""{"type":"favorites","revision":0,"change":"add","records":[{"fileUri":"A"}]}""")
+                session.close()
+            }
+            assertEquals(listOf("A"), withTimeout(Patience) { playerData.favorites.first { it.revision == 1L } }.files())
+        }
+    }
+
+    @Test
+    fun tellsANewPageOfWhatThePageBeforeItChanged() {
+        greet()
+        runBlocking {
+            playerData.changing.withLock {
+                tell("""{"type":"favorites","revision":0,"change":"add","records":[{"fileUri":"A"}]}""")
+                tell("""{"type":"favorites","revision":5,"change":"clear"}""")
+                greet()
+            }
+        }
+
+        // The change it made, and the one refused: the new page made neither, and is told no refusal.
+        val told = generateSequence { answer() }.first { it.getValue("revision").jsonPrimitive.long == 3L }
+        assertNull(told["error"])
+        assertEquals(listOf("A"), told.getValue("records").jsonArray.map { it.jsonObject.fileUri })
+        assertNull(answer(500))
+    }
+
+    @Test
+    fun refusesAChangeBeyondThoseThatMayWait() {
+        greet()
+        runBlocking {
+            playerData.changing.withLock {
+                repeat(MaxChangesWaiting) {
+                    tell("""{"type":"favorites","revision":$it,"change":"add","records":[{"fileUri":"$it"}]}""")
+                }
+                tell("""{"type":"favorites","revision":$MaxChangesWaiting,"change":"clear"}""")
+                // At once, with the list as it is.
+                refusal("refused", 0)
+            }
+        }
+
+        // Those that waited are made, and the page, whose copy is the list it was told, is told of them.
+        val revision = MaxChangesWaiting.toLong()
+        val told = generateSequence { answer() }.first { it.getValue("revision").jsonPrimitive.long == revision }
+        assertEquals(MaxChangesWaiting, told.getValue("records").jsonArray.size)
+        assertNull(told["error"])
+
+        // The app cannot tell what the page made on top of the change it left unmade: it takes none, even one that
+        // meets the revision, until another page greets.
+        tell("""{"type":"favorites","revision":$revision,"change":"clear"}""")
+        refusal("refused", revision)
+        greet()
+        tell("""{"type":"favorites","revision":$revision,"change":"clear"}""")
+        assertEquals(FavoritesList(revision + 1), runBlocking {
+            withTimeout(Patience) { playerData.favorites.first { it.revision > revision } }
+        })
+    }
+
+    private fun record(fileUri: String) = buildJsonObject { put("fileUri", fileUri) }
+
+    private fun FavoritesList.files() = records.map { it.fileUri }
+
+    /** Waits for the page to be told that a change was refused for [error], with the favorites at [revision]. */
+    private fun refusal(error: String, revision: Long): JsonObject = generateSequence { answer() }
+        .first { it["error"] == JsonPrimitive(error) && it.getValue("revision").jsonPrimitive.long == revision }
+
     private companion object {
         const val Patience = 10_000L
         const val Long = 60_000L
+
+        /** What the app tells a page after its answer to the greeting. */
+        val AfterGreeting = setOf("settings", "favorites", "uploads", "shared")
     }
+}
+
+/**
+ * What the app keeps of the player for the page, as the app's files keep it: a change is made after those asked for
+ * before it, on a scope of its own. While [changing] is held, none is made.
+ */
+private class MemoryPlayerData : PlayerData {
+    private val scope = CoroutineScope(Dispatchers.Default)
+    override val settings = MutableStateFlow(emptyMap<String, String>())
+    override val favorites = MutableStateFlow(FavoritesList())
+    val changing = Mutex()
+
+    override fun setSetting(key: String, value: String?): Deferred<Boolean> = changing {
+        settings.value.withSetting(key, value)?.also { settings.value = it } != null
+    }
+
+    override fun changeFavorites(change: FavoritesChange, revision: Long?): Deferred<FavoritesOutcome> = changing {
+        favorites.value.changed(change, revision).also { favorites.value = it.list }
+    }
+
+    // The mutex takes those that wait for it in their order.
+    private fun <T> changing(change: () -> T): Deferred<T> =
+        scope.async(start = CoroutineStart.UNDISPATCHED) { changing.withLock { change() } }
 }

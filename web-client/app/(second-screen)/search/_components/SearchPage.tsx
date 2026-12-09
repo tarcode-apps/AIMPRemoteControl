@@ -341,6 +341,7 @@ export function SearchPage() {
                             id={rowId(index)}
                             role="option"
                             data-testid="item-row"
+                            data-pressable
                             aria-selected={isActive}
                             title={hit?.dead ? t('playlist.dead') : undefined}
                             className={clsx(

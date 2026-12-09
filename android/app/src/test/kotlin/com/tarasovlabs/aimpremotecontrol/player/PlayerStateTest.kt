@@ -30,7 +30,10 @@ class PlayerStateTest {
                     title = "Track One",
                     artist = "Artist A",
                     album = "Album X",
-                    coverHash = "b34839fba2927a883f861e5460f8698d"
+                    coverHash = "b34839fba2927a883f861e5460f8698d",
+                    playlistId = "{A1B2C3D4-...}",
+                    playlistRevision = 7,
+                    index = 12
                 ),
                 position = 83.2,
                 duration = 266.4,

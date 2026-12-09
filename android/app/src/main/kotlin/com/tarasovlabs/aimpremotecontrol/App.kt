@@ -8,6 +8,7 @@ import com.tarasovlabs.aimpremotecontrol.calls.Calls
 import com.tarasovlabs.aimpremotecontrol.network.LocalNetworks
 import com.tarasovlabs.aimpremotecontrol.network.httpCacheDirectory
 import com.tarasovlabs.aimpremotecontrol.player.ConnectedPlayer
+import com.tarasovlabs.aimpremotecontrol.playerdata.PlayerDataStore
 import com.tarasovlabs.aimpremotecontrol.players.PlayersStore
 import com.tarasovlabs.aimpremotecontrol.transfers.Transfers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -33,7 +34,10 @@ fun Context.launcherIntent(): PendingIntent? =
 
 /** Holds what the whole app shares. */
 class App : Application() {
-    val players by lazy { PlayersStore(this) }
+    /** What the app keeps of each player for its web client. */
+    val playerData by lazy { PlayerDataStore(this) }
+
+    val players by lazy { PlayersStore(this, playerData) }
 
     val calls by lazy { Calls(this, players) }
 

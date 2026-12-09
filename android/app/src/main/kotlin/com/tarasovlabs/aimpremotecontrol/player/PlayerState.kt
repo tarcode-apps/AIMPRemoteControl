@@ -47,7 +47,12 @@ data class Track(
     val artist: String,
     val album: String,
     /** Names the track's cover by its bytes; empty without one. */
-    val coverHash: String
+    val coverHash: String,
+    /** The playlist the track is in: with [playlistRevision] and [index], what names the item to the player. */
+    val playlistId: String = "",
+    /** The revision of the playlist [index] is valid for: a change of the playlist tells another index. */
+    val playlistRevision: Long = 0,
+    val index: Int = -1
 )
 
 private val Format = Json { ignoreUnknownKeys = true }

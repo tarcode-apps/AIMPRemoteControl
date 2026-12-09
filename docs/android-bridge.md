@@ -33,7 +33,7 @@ The app answers with what it can be asked for, and with what the user's list of 
 ```json
 {
   "type": "hello",
-  "features": ["disconnect", "api", "download", "upload", "uploadFolder", "share"],
+  "features": ["disconnect", "api", "download", "upload", "uploadFolder", "share", "settings", "favorites"],
   "player": { "icon": "livingRoom", "ip": "192.168.88.10", "dns": "pc.admin.lan" }
 }
 ```
@@ -54,8 +54,9 @@ The app answers with what it can be asked for, and with what the user's list of 
 - The app takes a page that has greeted it for the client. On the first screen of such a page Back leaves the app with
   the player connected, since the page has the button that disconnects; on any other page Back disconnects.
 - A greeting is a new page: the app answers nothing the page before it asked.
-- After its answer the app tells the page of its uploads (`uploads`) and of the files another app shared (`shared`),
-  whatever the page can ask for: a client that does not know a message leaves it alone.
+- After its answer the app tells the page the settings (`settings`) and the favorites (`favorites`) it keeps of the
+  player, and of its uploads (`uploads`) and of the files another app shared (`shared`), whatever the page can ask for:
+  a client that does not know a message leaves it alone.
 
 ## Messages
 
@@ -81,6 +82,10 @@ The app answers with what it can be asked for, and with what the user's list of 
 | app    | `shared`       |              | `files`, `name`?                                         | The files another app shared, whenever they change        |
 | client | `dropShared`   | `share`      |                                                          | The user sends none of the files shared                   |
 | app    | `showPlaylist` |              | `playlistId`                                             | The user asks to see a playlist, from outside the page    |
+| app    | `settings`     | `settings`   | `values`                                                 | The client's settings, which the app keeps                |
+| client | `setting`      | `settings`   | `key`, `value`                                           | The client changes a setting                              |
+| app    | `favorites`    | `favorites`  | `revision`, `records`, `error`?                          | The player's favorites, which the app keeps               |
+| client | `favorites`    | `favorites`  | `revision`, `change`, and what it changes                | The client changes the favorites                          |
 
 ### `disconnect`
 
@@ -256,6 +261,111 @@ the app or at once where it has:
 The client selects the playlist and shows its screen; one that is gone meanwhile leaves the first one shown, as a
 playlist that is gone does. A client that knows no such message leaves it unread.
 
+### `settings`
+
+The client keeps settings of its own: what the user last chose on a screen, such as the folder of the files screen or
+the form of the timer, each under a key, as text only the client reads. In a browser they are the address's, in the
+browser's storage. Where the app names `settings` the app keeps them with its record of the player, and the client keeps
+none of its own: they stay when the user gives the player another address, go when the user deletes the player, and are
+in the app's backup. In the client the choice is made in one place, `app/_storage/storage.ts`, as for the API.
+
+After its answer to the greeting the app tells the page the settings, once for each page:
+
+```json
+{ "type": "settings", "values": { "files.sort": "{\"by\":\"name\",\"descending\":false}", "language": "ru" } }
+```
+
+A setting the client changes it sends at once, with `value` `null` where the setting is to be none; the app answers
+nothing:
+
+```json
+{ "type": "setting", "key": "files.sort", "value": "{\"by\":\"date\",\"descending\":true}" }
+```
+
+- The app keeps at most 256 settings of the player, each under a key of 1 to 128 characters, with a value of at most 65
+  536, and of at most 1 048 576 in all, keys and values. A setting beyond that it leaves unkept, as a browser leaves one
+  when its storage is full, and the page keeps it for as long as it is loaded. So it does a setting sent while 64
+  changes of the settings and the favorites wait to be made.
+- Until the settings come the client takes every setting for none, and what it changes meanwhile it sends as they come.
+
+### `favorites`
+
+The favorites are the tracks the user marked, each with the playlist it was taken from. In a browser the client keeps
+them in the browser's storage, for the address it is loaded from. Where the app names `favorites` the app keeps them as
+it keeps the settings, and the client keeps none of its own. The app changes them too: its notification has a button
+that adds the track the player is on, or takes it out. How the client groups them is a setting.
+
+**The list.** The app tells it whole: after its answer to the greeting, whenever the app itself changes it, and when it
+refuses a change of the page:
+
+```json
+{
+  "type": "favorites",
+  "revision": 12,
+  "records": [
+    {
+      "fileUri": "C:\\Music\\Artist A\\Track One.mp3",
+      "playlistId": "{A1B2C3D4-...}",
+      "playlistName": "Artist A",
+      "displayText": "Artist A - Track One",
+      "secondLine": "MP3 :: 44 kHz :: 320 kbps :: Stereo :: 10,16 MB",
+      "duration": 266.4,
+      "size": 10655744,
+      "isUrl": false,
+      "artist": "Artist A",
+      "album": "Album",
+      "genre": "Rock",
+      "year": "2008",
+      "folder": "Artist A"
+    }
+  ]
+}
+```
+
+- A record is an item as [`POST /api/v1/items/details`](web-api.md#post-apiv1itemsdetails) gives it, these fields of it,
+  and `playlistName`, the name its playlist had then. `fileUri` names the record: no two records have the same one,
+  compared byte for byte.
+- The app keeps a record as it was given, whatever fields it has, and reads its `fileUri` alone: the fields of a newer
+  client come back to it. A record the app adds itself has the fields above; the client takes a field that is missing
+  for an empty one.
+- A record nests no deeper than 8 levels and has at most 32 values in all, itself counted in both. A value that is no
+  text is a number of JSON, `true`, `false` or `null`: the app would not give back another as it was.
+- `revision` is a whole number, which every change made moves on by one.
+- Until the list comes the client shows no favorites and changes none.
+
+**A change.** The client makes a change in its own copy at once, and sends it with the `revision` of the copy it was
+made on:
+
+```json
+{ "type": "favorites", "revision": 12, "change": "remove", "fileUris": ["C:\\Music\\Artist A\\Track One.mp3"] }
+```
+
+- `add`, with `records`: they go to the end, in their order; one whose file is there already is left out.
+- `remove`, with `fileUris`: those records go; a file that is not there is passed over.
+- `replace`, with `fileUri` and `record`: the record takes the place of the one named. Where its own file is another one
+  that is there already, the one named just goes; where the one named is not there, nothing changes.
+- `order`, with `from`: `from[i]` is the place, in the list before, of the record that comes to place `i`; every place
+  is there once.
+- `clear`: no record is left.
+
+Where `revision` is that of its own list and the change is one the app makes, both lists are a revision on, whether or
+not a record changed; the app answers nothing. Otherwise the app leaves the records as they are, moves its revision on
+by two, and tells the list, as it is by then, with an `error`. The page counts one for each change it makes, so none of
+those it has made on top of the refused one meets the app's revision: each is refused in its turn, until the page makes
+one on the list it was told.
+
+- `changed`: the change was made on a list that is the app's no more: the app changed it meanwhile, or refused a change
+  before this one.
+- `refused`: the change is not as above: a `change` the app does not know, a record that is not as a record is to be, an
+  `order` that does not name every place once. Or it is one too many: at most 64 changes of the settings and the
+  favorites wait to be made, and of a page that sent one more the app takes no change of the favorites any more.
+- `too many`: the list would be more than the app keeps: 10 000 records, or 4 194 304 characters as text. A change that
+  adds nothing is made on a list of any length.
+
+The client takes the list it is told for its copy, and tells the user where a change was not made. A change is a message
+like any other, of at most 1 048 576 characters: the client adds or removes many records in several changes, of which
+the app may make some and refuse the rest.
+
 ## What the app takes from the page
 
 The page comes from the player over plain HTTP, so anybody who can answer for the player's address in the network can
@@ -282,6 +392,12 @@ write it. The app takes it for that:
   characters, with no slash and no control character. At most 16 uploads wait or run, each of at most 100 files.
 - Nothing the app keeps goes to the page: not the login, not the other players. A page that asks the API through the app
   can do with the player what the user can, and no more.
+- The settings and the favorites of a player go to the pages of that player and to no others, and those pages change
+  them: whoever can write the page can read and spoil them, as with what a browser keeps for an address. The app reads
+  nothing of them but the `fileUri` of the records, to tell whether the track the player is on is among them, and asks
+  the player for nothing they name. They cost the app a bounded amount: the settings of a player at most 1 048 576
+  characters, its favorites at most 10 000 records and 4 194 304 characters, and the changes that wait to be made at
+  most 64 messages.
 - The web view shows the player's pages only. A link to another address opens in the browser, and only when the user
   followed it; whatever else the page asks another address for is not loaded.
 - The web view answers no request for a login. It is told who asks and no more, not how and not at which port, so an
@@ -292,8 +408,10 @@ write it. The app takes it for that:
 ## Where it is
 
 - The app: `android/app/src/main/kotlin/com/tarasovlabs/aimpremotecontrol/bridge/`. `BridgeSession.kt` is the bridge,
-  and `WebBridge.kt` joins it to the web view.
-- The client: `web-client/app/_utils/androidApp.ts` (the greeting, the messages) and
-  `web-client/app/_api/helpers/appTransport.ts` (the API).
+  and `WebBridge.kt` joins it to the web view. The settings and the favorites it keeps are in `playerdata/` beside
+  `bridge/`, and the button of the notification in `playback/FavoriteButton.kt`.
+- The client: `web-client/app/_utils/androidApp.ts` (the greeting, the messages),
+  `web-client/app/_api/helpers/appTransport.ts` (the API) and `web-client/app/_storage/appStorage.ts` (the settings and
+  the favorites).
 - The client's side is tested without the app, by a stand-in for `window.aimpRemoteControlApp`:
   `web-client/e2e/ui/android-app.spec.ts`. The app's side is tested without a web view: `BridgeSessionTest.kt`.

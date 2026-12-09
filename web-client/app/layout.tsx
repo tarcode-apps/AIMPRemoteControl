@@ -10,6 +10,7 @@ import { DocumentTitle } from './_components/title';
 import { ToastProvider } from './_components/toast';
 import { DetectLanguage } from './_i18n/DetectLanguage';
 import { fallbackLanguage } from './_i18n/resources';
+import { FavoritesRefusals } from './_state/FavoritesRefusals';
 import { FileDragProvider } from './_state/FileDrag';
 import { NavigationProvider } from './_state/Navigation';
 import { PlaylistSelectionProvider } from './_state/PlaylistSelection';
@@ -44,6 +45,7 @@ export default function RootLayout({
                 <ApiProvider>
                     <ConnectionBanner />
                     <ToastProvider>
+                        <FavoritesRefusals />
                         <NavigationProvider>
                             <PlaylistSelectionProvider>
                                 <UploadsProvider>

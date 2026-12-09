@@ -97,7 +97,8 @@ fun PlayerWebView(
     onLoginRefused: () -> Unit,
     onLoadFailed: (reason: String) -> Unit
 ) {
-    val transfers = (LocalContext.current.applicationContext as App).transfers
+    val app = LocalContext.current.applicationContext as App
+    val transfers = app.transfers
     // A file the page saves may need the downloads folder, and its progress is told in a notification.
     val permissions = rememberPermissions()
     val uploads = remember(player.id) { transfers.uploads.shown(player.id) }
@@ -206,6 +207,7 @@ fun PlayerWebView(
                         onDropShared = transfers.uploads::dropShared,
                         shownPlaylist = shownPlaylist,
                         onPlaylistShown = { playlistShown() },
+                        playerData = app.playerData.of(player.id),
                         log = WebBridge::log
                     )
                 }

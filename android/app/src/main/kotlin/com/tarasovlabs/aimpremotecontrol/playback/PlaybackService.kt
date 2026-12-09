@@ -20,7 +20,9 @@ import com.tarasovlabs.aimpremotecontrol.R
 import com.tarasovlabs.aimpremotecontrol.calls.SoundCalls
 import com.tarasovlabs.aimpremotecontrol.launcherIntent
 import com.tarasovlabs.aimpremotecontrol.player.PlayerConnection
+import java.io.IOException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
@@ -35,6 +37,7 @@ import kotlinx.coroutines.launch
 private const val Tag = "PlaybackService"
 
 private val Disconnect = SessionCommand("disconnect", Bundle.EMPTY)
+private val ToggleFavorite = SessionCommand("toggleFavorite", Bundle.EMPTY)
 
 /**
  * The media session of the connected player. Media3 builds the notification from it and keeps the service
@@ -50,14 +53,17 @@ class PlaybackService : MediaSessionService() {
     private lateinit var player: RemotePlayer
     private lateinit var session: MediaSession
     private lateinit var sound: SoundCalls
+    private lateinit var disconnect: CommandButton
+    private var toggling: Job? = null
 
     override fun onCreate() {
         super.onCreate()
-        val connected = (application as App).connected
+        val app = application as App
+        val connected = app.connected
         val connection = connected.connection
         val noCover = noCoverImage(this)
         player = RemotePlayer(mainLooper, noCover, scope)
-        val disconnect = CommandButton.Builder(CommandButton.ICON_UNDEFINED)
+        disconnect = CommandButton.Builder(CommandButton.ICON_UNDEFINED)
             .setCustomIconResId(R.drawable.ic_close)
             .setDisplayName(getString(R.string.notification_disconnect))
             .setSessionCommand(Disconnect)
@@ -84,6 +90,10 @@ class PlaybackService : MediaSessionService() {
 
         val stopped = getString(R.string.player_stopped)
         scope.launch { connection.nowPlaying(connected.name, stopped).collect { player.told = it } }
+        // The heart, while the player is on a track: filled where it is a favorite.
+        scope.launch {
+            connected.trackIsFavorite(app.playerData).collect { session.setMediaButtonPreferences(buttons(it)) }
+        }
         scope.launch {
             connection.collect {
                 player.connection = it
@@ -98,7 +108,38 @@ class PlaybackService : MediaSessionService() {
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession = session
 
-    /** The session's command of its own: the button that leaves the player and closes the app. */
+    private fun buttons(favorite: Boolean?): List<CommandButton> = listOfNotNull(
+        favorite?.let {
+            val name = if (it) R.string.notification_favorite_remove else R.string.notification_favorite_add
+            CommandButton.Builder(if (it) CommandButton.ICON_HEART_FILLED else CommandButton.ICON_HEART_UNFILLED)
+                .setDisplayName(getString(name))
+                .setSessionCommand(ToggleFavorite)
+                .build()
+        },
+        disconnect
+    )
+
+    // One at a time: a press while the one before it still asks the player would do the same again, not undo it.
+    private fun toggleFavorite() {
+        if (toggling?.isActive == true) return
+        val app = application as App
+        toggling = scope.launch {
+            try {
+                app.connected.toggleFavorite(app.playerData)
+                    ?.let { Log.w(Tag, "the favorites took no change: ${it.word}") }
+            } catch (e: IOException) {
+                Log.w(Tag, "the favorites were not changed: $e")
+            } catch (e: SecurityException) {
+                // The local network is behind a permission the user has taken back.
+                Log.w(Tag, "the player cannot be reached: $e")
+            }
+        }
+    }
+
+    /**
+     * The session's commands of its own: the button that adds the track to the favorites or takes it out, and the one
+     * that leaves the player and closes the app.
+     */
     private inner class SessionCallback : MediaSession.Callback {
         // For the system's controls and the notification's; another app does not close this one.
         override fun onConnect(
@@ -108,7 +149,10 @@ class PlaybackService : MediaSessionService() {
             val result = MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller)
             if (controller.isTrusted) {
                 result.setAvailableSessionCommands(
-                    MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon().add(Disconnect).build()
+                    MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon()
+                        .add(Disconnect)
+                        .add(ToggleFavorite)
+                        .build()
                 )
             }
             return result.build()
@@ -120,11 +164,12 @@ class PlaybackService : MediaSessionService() {
             customCommand: SessionCommand,
             args: Bundle
         ): ListenableFuture<SessionResult> {
-            if (customCommand != Disconnect) {
-                return Futures.immediateFuture(SessionResult(SessionError.ERROR_NOT_SUPPORTED))
+            when (customCommand) {
+                ToggleFavorite -> toggleFavorite()
+                // The notification goes with the player, and the service with it.
+                Disconnect -> (application as App).close()
+                else -> return Futures.immediateFuture(SessionResult(SessionError.ERROR_NOT_SUPPORTED))
             }
-            // The notification goes with the player, and the service with it.
-            (application as App).close()
             return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
         }
     }

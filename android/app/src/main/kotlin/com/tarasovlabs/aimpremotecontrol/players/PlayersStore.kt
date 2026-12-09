@@ -1,17 +1,10 @@
 package com.tarasovlabs.aimpremotecontrol.players
 
 import android.content.Context
-import androidx.datastore.core.CorruptionException
-import androidx.datastore.core.DataStoreFactory
-import androidx.datastore.core.Serializer
 import androidx.datastore.dataStoreFile
-import java.io.InputStream
-import java.io.OutputStream
+import com.tarasovlabs.aimpremotecontrol.playerdata.PlayerDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
-import kotlinx.serialization.KSerializer
-import kotlinx.serialization.SerializationException
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.serializer
 
 /**
@@ -22,11 +15,11 @@ import kotlinx.serialization.serializer
  * the list without them.
  * The rules are in `res/xml/data_extraction_rules.xml` and `backup_rules.xml`, which name both files.
  */
-class PlayersStore(context: Context) {
-    private val list = DataStoreFactory.create(JsonSerializer<List<Player>>(emptyList(), serializer())) {
+class PlayersStore(context: Context, private val playerData: PlayerDataStore) {
+    private val list = jsonStore(emptyList(), serializer(), withoutUnreadable = List<Player>::withoutUnreadable) {
         context.dataStoreFile("players.json")
     }
-    private val digests = DataStoreFactory.create(JsonSerializer<Map<String, String>>(emptyMap(), serializer())) {
+    private val digests = jsonStore<Map<String, String>>(emptyMap(), serializer()) {
         context.dataStoreFile("digests.json")
     }
 
@@ -49,23 +42,13 @@ class PlayersStore(context: Context) {
         }
     }
 
+    /**
+     * Forgets the player, and first what the app keeps of it for its web client: left behind by a removal that was
+     * cut short, nothing would name it.
+     */
     suspend fun remove(id: String) {
+        playerData.remove(id)
         list.updateData { saved -> saved.filter { it.id != id } }
         digests.updateData { secrets -> secrets - id }
-    }
-}
-
-/** A file of DataStore as JSON. */
-internal class JsonSerializer<T>(override val defaultValue: T, private val serializer: KSerializer<T>) :
-    Serializer<T> {
-    override suspend fun readFrom(input: InputStream): T =
-        try {
-            Json.decodeFromString(serializer, input.readBytes().decodeToString())
-        } catch (e: SerializationException) {
-            throw CorruptionException("The file cannot be read", e)
-        }
-
-    override suspend fun writeTo(t: T, output: OutputStream) {
-        output.write(Json.encodeToString(serializer, t).encodeToByteArray())
     }
 }

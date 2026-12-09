@@ -20,6 +20,8 @@
     --color-divider: #dadce0;
     --color-hover: rgba(0, 0, 0, 0.06);
     --color-pressed: rgba(0, 0, 0, 0.12);
+    // A row under a finger, over its own fill.
+    --color-accent-pressed: color-mix(in srgb, var(--color-accent) 30%, transparent);
     --color-backdrop: rgba(0, 0, 0, 0.6);
     --color-shadow: rgba(0, 0, 0, 0.25);
     --color-tooltip-bg: #ffffff;

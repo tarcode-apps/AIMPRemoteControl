@@ -143,7 +143,10 @@
     "noValue": "Unknown",
     "missing": "The track is not in its playlist",
     "find": "Find in playlists",
-    "pickTitle": "Choose a track"
+    "pickTitle": "Choose a track",
+    "notChanged": "Favorites have just changed. Please try again",
+    "changeFailed": "Could not change favorites",
+    "tooMany": "Favorites are full. Remove some tracks to add new ones"
   },
   "queue": {
     "title": "Queue manager",

@@ -774,6 +774,7 @@ export function PlaylistPage({ playlist }: PlaylistPageProps) {
                                     id={rowId(index)}
                                     role="option"
                                     data-testid="item-row"
+                                    data-pressable
                                     aria-selected={isActive}
                                     title={item?.dead ? t('playlist.dead') : undefined}
                                     className={clsx(

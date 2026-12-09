@@ -5,6 +5,10 @@ import com.tarasovlabs.aimpremotecontrol.network.StreamSignal
 import com.tarasovlabs.aimpremotecontrol.network.read
 import com.tarasovlabs.aimpremotecontrol.player.ConnectionStatus
 import com.tarasovlabs.aimpremotecontrol.player.PlayerConnection
+import com.tarasovlabs.aimpremotecontrol.playerdata.FavoritesList
+import com.tarasovlabs.aimpremotecontrol.playerdata.FavoritesRefusal
+import com.tarasovlabs.aimpremotecontrol.playerdata.PlayerData
+import com.tarasovlabs.aimpremotecontrol.playerdata.favoritesChange
 import com.tarasovlabs.aimpremotecontrol.players.PlayerIcon
 import com.tarasovlabs.aimpremotecontrol.transfers.UploadState
 import com.tarasovlabs.aimpremotecontrol.transfers.UploadView
@@ -19,11 +23,14 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -70,6 +77,8 @@ private fun greeting(player: GreetedPlayer) = buildJsonObject {
         add("upload")
         add("uploadFolder")
         add("share")
+        add("settings")
+        add("favorites")
     }
     putJsonObject("player") {
         put("icon", player.icon.bridgeName)
@@ -110,6 +119,9 @@ private const val MaxRequestsAtOnce = 16
 
 /** How many downloads of the page may wait for the app's word of them. */
 internal const val MaxDownloadsAsked = 16
+
+/** How many changes of the settings and the favorites may wait to be made, each kept as it was sent until it is. */
+internal const val MaxChangesWaiting = 64
 
 /** The longest address of a download or an upload, which is kept with it: the player takes no longer one. */
 internal const val MaxTransferPath = 8192
@@ -257,6 +269,7 @@ private fun isApi(url: HttpUrl): Boolean =
  * @param onDropShared the user sends none of the files [shared].
  * @param shownPlaylist the playlist the page is to show, which it is told of once.
  * @param onPlaylistShown the page has been told of [shownPlaylist].
+ * @param playerData the settings and the favorites the app keeps of the player for the page, which keeps none itself.
  * @param log takes what is wrong with a message.
  */
 class BridgeSession(
@@ -273,6 +286,7 @@ class BridgeSession(
     private val onDropShared: () -> Unit,
     private val shownPlaylist: Flow<String?>,
     private val onPlaylistShown: () -> Unit,
+    private val playerData: PlayerData,
     private val log: (String) -> Unit
 ) {
     private val session = SupervisorJob(scope.coroutineContext.job)
@@ -294,6 +308,21 @@ class BridgeSession(
     @Volatile
     private var patient: Pair<PlayerHttp, OkHttpClient>? = null
 
+    private val changesWaiting = AtomicInteger()
+
+    // The revision of the favorites the page has, counting the changes it has sent: it makes each on its own copy at
+    // once, a revision on. Only a list beyond that is news to it.
+    @Volatile
+    private var pageRevision: Long? = null
+
+    // Why a change of the page was not made, until the page is told.
+    private val refusalToTell = MutableStateFlow<FavoritesRefusal?>(null)
+
+    // The page that sent more changes than may wait. One left unmade moves no revision on, so the app cannot refuse
+    // by the revision what the page made on top of it, and takes no change of the favorites of the page any more.
+    @Volatile
+    private var flooding: Job? = null
+
     /** Takes a message of the page; [reply] sends to the page it came from. */
     fun receive(text: String?, reply: (String) -> Unit) {
         val message = readMessage(text) ?: return log("not a message, ${text?.length} long: ${text?.take(LoggedLength)}")
@@ -303,6 +332,12 @@ class BridgeSession(
                 page = SupervisorJob(session)
                 reply(greeting(player()))
                 onGreeting()
+                pageRevision = null
+                refusalToTell.value = null
+                scope.launch(page) {
+                    reply(settingsMessage(playerData.settings.first()))
+                    tellFavorites(reply)
+                }
                 // The uploads that are there, and then whatever changes.
                 scope.launch(page) { uploads.collect { reply(uploadsMessage(it)) } }
                 scope.launch(page) { shared.collect { reply(sharedMessage(it)) } }
@@ -323,6 +358,8 @@ class BridgeSession(
             "upload" -> upload(message, reply)
             "cancel" -> message.primitive("id")?.intOrNull?.let(onCancelUpload)
             "dropShared" -> onDropShared()
+            "setting" -> setting(message)
+            "favorites" -> changeFavorites(message)
 
             // A client newer than the app asks for nothing the greeting did not name, so this is a fault.
             else -> log("not a message the app knows: ${type?.take(LoggedLength)}")
@@ -331,6 +368,64 @@ class BridgeSession(
 
     /** Ends what the web view's pages have asked for. */
     fun close() = session.cancel()
+
+    /**
+     * The one place the page is told the favorites: as it greets, when the app has changed them, and when a change of
+     * its own was refused, with the list as it is by then.
+     */
+    private suspend fun tellFavorites(reply: (String) -> Unit) {
+        playerData.favorites.combine(refusalToTell) { list, refusal -> list to refusal }.collect { (list, refusal) ->
+            val known = pageRevision
+            if (refusal == null && known != null && list.revision <= known) return@collect
+            pageRevision = list.revision
+            // Another one since is told next.
+            refusalToTell.compareAndSet(refusal, null)
+            reply(favoritesMessage(list, refusal))
+        }
+    }
+
+    /**
+     * Asks for a change of what is kept of the player, which is then made whether or not the page, or the session,
+     * is still there. Null where too many wait already: this one is not asked for.
+     */
+    private fun <T> queued(change: () -> Deferred<T>): Deferred<T>? {
+        if (changesWaiting.incrementAndGet() > MaxChangesWaiting) {
+            changesWaiting.decrementAndGet()
+            return null
+        }
+        return change().also { it.invokeOnCompletion { changesWaiting.decrementAndGet() } }
+    }
+
+    private fun setting(message: JsonObject) {
+        val key = message.string("key") ?: return log("a setting without a key")
+        val value = when (message["value"]) {
+            JsonNull -> null
+            else -> message.string("value") ?: return log("a setting without a value")
+        }
+        val kept = queued { playerData.setSetting(key, value) }
+            ?: return log("a setting beyond the changes that may wait: ${key.take(LoggedLength)}")
+        scope.launch(session) {
+            if (!kept.await()) log("a setting the app does not keep: ${key.take(LoggedLength)}")
+        }
+    }
+
+    private fun changeFavorites(message: JsonObject) {
+        val revision = message.primitive("revision")?.longOrNull
+            ?: return log("a change of the favorites without a revision")
+        val asked = page
+        if (flooding !== asked) {
+            // The page has made it on its own copy.
+            pageRevision = revision + 1
+            val outcome = queued { playerData.changeFavorites(favoritesChange(message), revision) }
+            if (outcome != null) {
+                // Only the page that made it is told: one that came since has the list as it is.
+                scope.launch(asked) { outcome.await().refusal?.let { refusalToTell.value = it } }
+                return
+            }
+            flooding = asked
+        }
+        refusalToTell.value = FavoritesRefusal.Refused
+    }
 
     private fun request(message: JsonObject, reply: (String) -> Unit) {
         val id = message.primitive("id")?.longOrNull ?: return log("a request without an id")
@@ -499,6 +594,18 @@ class BridgeSession(
 private const val ResponseType = "response"
 private const val DownloadType = "download"
 private const val UploadType = "upload"
+
+private fun settingsMessage(settings: Map<String, String>): String = buildJsonObject {
+    put("type", "settings")
+    putJsonObject("values") { for ((key, value) in settings) put(key, value) }
+}.toString()
+
+private fun favoritesMessage(list: FavoritesList, refusal: FavoritesRefusal? = null): String = buildJsonObject {
+    put("type", "favorites")
+    put("revision", list.revision)
+    put("records", JsonArray(list.records))
+    refusal?.let { put("error", it.word) }
+}.toString()
 
 private fun showPlaylistMessage(playlistId: String): String = buildJsonObject {
     put("type", "showPlaylist")

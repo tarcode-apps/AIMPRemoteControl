@@ -1,5 +1,6 @@
 package com.tarasovlabs.aimpremotecontrol.players
 
+import com.tarasovlabs.aimpremotecontrol.network.playerRoot
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
 
@@ -42,8 +43,25 @@ data class Player(
     val signsIn: Boolean get() = login.isNotEmpty() && passwordDigest.isNotEmpty()
 
     companion object {
+        /** An id as the app gives it: a UUID. */
+        val Id = Regex("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")
         const val DefaultPort = 3333
         val Ports = 1..65535
         const val DefaultCallVolume = 15
     }
 }
+
+/**
+ * The players of a file without those the app could not keep: one whose id is not the app's or is that of a player
+ * before it, and one whose [Player.host] and [Player.port] are no address to connect to.
+ */
+internal fun List<Player>.withoutUnreadable(): List<Player> =
+    filter { Player.Id.matches(it.id) && it.hasAddress }.distinctBy { it.id }
+
+private val Player.hasAddress: Boolean
+    get() = try {
+        playerRoot(host, port)
+        true
+    } catch (_: IllegalArgumentException) {
+        false
+    }

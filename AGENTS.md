@@ -159,10 +159,13 @@ Things that bite:
   Android app the page has no login, and the API is reached through the app
   ([docs/android-bridge.md](docs/android-bridge.md)). The screens ask the transport what it can do — its optional
   members (`save`, `sendFiles`, `picker`) and `direct` — and never whether they run in the app; what the app cannot do
-  yet is missing there. A class passed to a shared component never sets a property the component's own root class sets:
-  which of two rules of equal specificity wins depends on the order the bundler gives the stylesheets, which differs
-  between dev and build. The components take custom properties instead (`--icon-size`, `--icon-fill`,
-  `--icon-button-size`, `--icon-button-color`, …; each module names its own at the top).
+  yet is missing there. What the client keeps of its own, the settings of its screens and the favorites, goes the same
+  way through `app/_storage/storage.ts` (`usePersistedState` for a setting), never `localStorage`: in the app the app
+  keeps them with the player, and a change of the favorites it refuses comes back to the page. A class passed to a
+  shared component never sets a property the component's own root class sets: which of two rules of equal specificity
+  wins depends on the order the bundler gives the stylesheets, which differs between dev and build. The components take
+  custom properties instead (`--icon-size`, `--icon-fill`, `--icon-button-size`, `--icon-button-color`, …; each module
+  names its own at the top).
 - **Localization.** `plugin/Langs/*.lng` are UTF-16LE with BOM and CRLF line endings — preserve both, git treats them as
   binary. Keys used in code must exist in every language file; format placeholders (`{0}`) must survive translation.
   Error messages of both protocols share `[AIMPRemoteControlErrors]`, keyed by the `LocalizedRpcError` key or the

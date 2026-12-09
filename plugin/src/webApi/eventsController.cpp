@@ -16,18 +16,24 @@
 #include "settingsController.h"
 #include "stateUpdateEvents.h"
 #include "timerController.h"
+#include "updateCheck.h"
 
 namespace
 {
 	constexpr std::chrono::seconds KeepAliveInterval{30};
 	constexpr std::chrono::milliseconds BurstInterval{100};
 
-	std::string HelloData(const std::string &aimpVersion, const player::PlayerFeatures &features, const SharedSettings &settings)
+	std::string HelloData(const std::string &aimpVersion, const player::PlayerFeatures &features, const SharedSettings &settings,
+						  const UpdateCheck &updates)
 	{
+		nlohmann::json update = nullptr;
+		if (const std::optional<UpdateCheck::Release> release = updates.Available())
+			update = {{"version", release->Version}, {"published", release->Day.empty() ? nlohmann::json(nullptr) : nlohmann::json(release->Day)}};
 		return nlohmann::json{
 			{"pluginVersion", PLUGIN_VERSION_STRING},
 			{"aimpVersion", aimpVersion},
 			{"name", settings.Get().EffectivePlayerName()},
+			{"pluginUpdate", update},
 			{"features", {{"groupShuffle", features.GroupShuffle}}},
 		}.dump();
 	}
@@ -91,17 +97,17 @@ namespace
 }
 
 webapi::EventsController::EventsController(IAIMPCore *core, const player::PlayerFeatures &features, StateUpdateEvents &events,
-										   CoverIndex &covers, const SharedSettings &settings, const SleepTimer &timer)
-	: FCore(core), FFeatures(features), FEvents(events), FCovers(covers), FSettings(settings), FTimer(timer),
+										   CoverIndex &covers, const SharedSettings &settings, const SleepTimer &timer, const UpdateCheck &updates)
+	: FCore(core), FFeatures(features), FEvents(events), FCovers(covers), FSettings(settings), FTimer(timer), FUpdates(updates),
 	  FAIMPVersion(player::AIMPVersion(core))
 {
 }
 
 void webapi::EventsController::Register(IEndpointRouteBuilder &endpoints)
 {
-	endpoints.MapEventStream("/api/v1/events", [core = FCore, &features = FFeatures, &events = FEvents, &covers = FCovers, &settings = FSettings, &timer = FTimer, &aimpVersion = FAIMPVersion](IEventStream &stream)
+	endpoints.MapEventStream("/api/v1/events", [core = FCore, &features = FFeatures, &events = FEvents, &covers = FCovers, &settings = FSettings, &timer = FTimer, &updates = FUpdates, &aimpVersion = FAIMPVersion](IEventStream &stream)
 					   {
-		std::string hello = HelloData(aimpVersion, features, settings);
+		std::string hello = HelloData(aimpVersion, features, settings, updates);
 		if (!stream.Send("hello", hello))
 			return;
 
@@ -133,11 +139,12 @@ void webapi::EventsController::Register(IEndpointRouteBuilder &endpoints)
 				changed |= more;
 			}
 			for (int kind = 0; kind < StateUpdateEvents::KindCount; ++kind)
-				if (changed.test(kind) && !stream.Send(EventName(kind), EventData(core, events, covers, settings, timer, kind).dump()))
+				if (kind != StateUpdateEvents::About && changed.test(kind) &&
+					!stream.Send(EventName(kind), EventData(core, events, covers, settings, timer, kind).dump()))
 					return;
-			if (changed.test(StateUpdateEvents::Settings))
+			if (changed.test(StateUpdateEvents::Settings) || changed.test(StateUpdateEvents::About))
 			{
-				std::string renamed = HelloData(aimpVersion, features, settings);
+				std::string renamed = HelloData(aimpVersion, features, settings, updates);
 				if (renamed != hello && !stream.Send("hello", renamed))
 					return;
 				hello = std::move(renamed);

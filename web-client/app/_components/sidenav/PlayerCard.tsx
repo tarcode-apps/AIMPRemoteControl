@@ -1,9 +1,11 @@
 'use client';
 
-import { useAbout, type About } from '@/app/_api/about';
+import { useAbout, type About, type PluginUpdate } from '@/app/_api/about';
+import { usePersistedState } from '@/app/_hooks/usePersistedState';
 import { disconnect, useAppFeature, useAppPlayerForms, useAppPlayerIcon } from '@/app/_utils/androidApp';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import ArrowUpwardIcon from '~icons/material-symbols/arrow-upward';
 import BedOutlineIcon from '~icons/material-symbols/bed-outline';
 import CloseIcon from '~icons/material-symbols/close';
 import ComputerOutlineIcon from '~icons/material-symbols/computer-outline';
@@ -18,6 +20,7 @@ import MusicNoteIcon from '~icons/material-symbols/music-note';
 import SpeakerOutlineIcon from '~icons/material-symbols/speaker-outline';
 import WeekendOutlineIcon from '~icons/material-symbols/weekend-outline';
 import { IconButton, TextButton } from '../buttons';
+import textButtonStyles from '../buttons/TextButton.module.scss';
 import { Dialog } from '../dialogs';
 import { appSymbolPlay, appSymbolWaves, Icon, type IconSvg } from '../icons';
 import styles from './PlayerCard.module.scss';
@@ -25,6 +28,9 @@ import styles from './PlayerCard.module.scss';
 const sourceUrl = 'https://github.com/tarcode-apps/AIMPRemoteControl';
 // The build writes it beside the bundles whose licenses it collects.
 const licensesUrl = '/_next/static/third-party-licenses.txt';
+const releasePage = (version: string) => `${sourceUrl}/releases/tag/plugin-v${encodeURIComponent(version)}`;
+
+const parseSkippedUpdate = (stored: unknown) => (typeof stored === 'string' ? stored : undefined);
 
 // The icons a player may have in the Android app's list of players, by the names
 // the app tells them by (docs/android-bridge.md), drawn as they are there. An
@@ -47,13 +53,17 @@ const playerIcons = new Map<string, IconSvg>([
 // The player under control, at the top of the sidebar; it opens what is known of it.
 // In the Android app, which keeps several players and is connected to one of them,
 // the card has the button that leaves this one, and the icon the player has in
-// the app's list in place of the logo.
+// the app's list in place of the logo. A dot on the icon and a notice in what it
+// opens tell of a newer plugin, until the version is skipped.
 export function PlayerCard() {
     const { t } = useTranslation();
     const about = useAbout();
     const [open, setOpen] = useState(false);
     const canDisconnect = useAppFeature('disconnect');
     const playerIcon = playerIcons.get(useAppPlayerIcon() ?? '');
+    const [skippedUpdate, setSkippedUpdate] = usePersistedState('about.skippedUpdate', '', parseSkippedUpdate);
+    const pluginUpdate = about?.pluginUpdate;
+    const update = pluginUpdate && pluginUpdate.version !== skippedUpdate ? pluginUpdate : undefined;
 
     return (
         <div className={styles.header} data-row>
@@ -65,7 +75,10 @@ export function PlayerCard() {
                     data-pressable
                     onClick={() => setOpen(true)}
                 >
-                    {playerIcon ? <Icon icon={playerIcon} /> : <LogoIcon />}
+                    <span className={styles.icon}>
+                        {playerIcon ? <Icon icon={playerIcon} /> : <LogoIcon />}
+                        {update && <span className={styles.badge} role="img" title={t('about.updateAvailable')} />}
+                    </span>
                     <span className={styles.text}>
                         <span className={styles.name}>{about?.name || t('app.name')}</span>
                         {about && <span className={styles.details}>AIMP {about.aimpVersion}</span>}
@@ -77,7 +90,14 @@ export function PlayerCard() {
                     </IconButton>
                 )}
             </div>
-            {open && about && <AboutDialog about={about} onClose={() => setOpen(false)} />}
+            {open && about && (
+                <AboutDialog
+                    about={about}
+                    update={update}
+                    onSkipUpdate={() => update && setSkippedUpdate(update.version)}
+                    onClose={() => setOpen(false)}
+                />
+            )}
         </div>
     );
 }
@@ -103,7 +123,62 @@ function isPageHost(host: string) {
     return host.toLowerCase() === location.hostname.replace(/^\[|\]$/g, '').toLowerCase();
 }
 
-function AboutDialog({ about, onClose }: { about: About; onClose(): void }) {
+// "3 December", with the year when it is not this one.
+function formatDay(day: string, language: string) {
+    const [year, month, date] = day.split('-').map(Number);
+    return new Intl.DateTimeFormat(language, {
+        day: 'numeric',
+        month: 'long',
+        year: year === new Date().getFullYear() ? undefined : 'numeric',
+        timeZone: 'UTC',
+    }).format(Date.UTC(year, month - 1, date));
+}
+
+// The newer plugin, at the top of what is known of the player.
+function UpdateBanner({ update, onSkip }: { update: PluginUpdate; onSkip(): void }) {
+    const { t, i18n } = useTranslation();
+    const titleId = useId();
+    return (
+        <section className={styles.update} aria-labelledby={titleId}>
+            <div className={styles.updateHead}>
+                <Icon icon={ArrowUpwardIcon} className={styles.updateIcon} />
+                <div className={styles.updateText}>
+                    <h3 id={titleId} className={styles.updateTitle}>
+                        {t('about.updateTitle', { version: update.version })}
+                    </h3>
+                    {update.published && (
+                        <p className={styles.updateDay}>
+                            {t('about.updatePublished', { date: formatDay(update.published, i18n.language) })}
+                        </p>
+                    )}
+                </div>
+            </div>
+            <div className={styles.updateActions}>
+                <TextButton onClick={onSkip}>{t('about.skipUpdate')}</TextButton>
+                <a
+                    className={textButtonStyles.textButton}
+                    href={releasePage(update.version)}
+                    target="_blank"
+                    rel="noreferrer"
+                >
+                    {t('about.whatsNew')}
+                </a>
+            </div>
+        </section>
+    );
+}
+
+function AboutDialog({
+    about,
+    update,
+    onSkipUpdate,
+    onClose,
+}: {
+    about: About;
+    update?: PluginUpdate;
+    onSkipUpdate(): void;
+    onClose(): void;
+}) {
     const { t } = useTranslation();
     // The other form of the address, where the app tells it.
     const forms = useAppPlayerForms();
@@ -115,6 +190,7 @@ function AboutDialog({ about, onClose }: { about: About; onClose(): void }) {
             compact
             title={about.name || t('app.name')}
             onClose={onClose}
+            header={update && <UpdateBanner update={update} onSkip={onSkipUpdate} />}
             actions={<TextButton onClick={onClose}>{t('actions.close')}</TextButton>}
         >
             <dl className={styles.facts}>

@@ -32,8 +32,8 @@ player::PlayerFeatures player::DetectPlayerFeatures(IAIMPCore *core)
 		.DeadState = build >= 3095,
 		// Seen in v6.00 build 3097; the SDK names it from build 3100.
 		.RepeatModeProperty = build >= 3097,
-		// v6.00 build 3098, of SDK 6.00 RC 1.
-		.QueueClear = build >= 3098,
+		// v6.00 build 3100, of SDK 6.00 RC 2: the core hands it out from then on.
+		.QueueClear = build >= 3100,
 		// v5.10, built as 2418.
 		.GroupShuffle = build >= 2418,
 		// v5.11, built as 2436.

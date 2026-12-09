@@ -17,15 +17,6 @@ namespace
 {
 	using player::MutationResult;
 
-	// IAIMPPlaylistQueue3 as the player implements it (6.00.3098): after
-	// IAIMPPlaylistQueue2. The C++ header of SDK 6.00 RC 1 derives it from
-	// IAIMPPlaylistQueue, where Clear() lands on ListenerAdd() and crashes.
-	class PlaylistQueue3 : public IAIMPPlaylistQueue2
-	{
-	public:
-		virtual HRESULT WINAPI Clear() = 0;
-	};
-
 	IAIMPPlaylistQueue *Queue(IAIMPCore *core)
 	{
 		return AcquireService<IAIMPPlaylistQueue>(core, IID_IAIMPPlaylistQueue);
@@ -304,21 +295,18 @@ player::MutationResult player::MoveQueueItems(IAIMPCore *core, std::vector<std::
 // An older player deletes by playlist or by track, never the whole queue at once.
 player::MutationResult player::ClearQueue(IAIMPCore *core, const PlayerFeatures &features)
 {
+	if (features.QueueClear)
+	{
+		IAIMPPlaylistQueue3 *queue3 = AcquireService<IAIMPPlaylistQueue3>(core, IID_IAIMPPlaylistQueue3);
+		if (!queue3)
+			return MutationResult::Failed;
+		HRESULT result = queue3->Clear();
+		queue3->Release();
+		return ResultOf(result);
+	}
 	IAIMPPlaylistQueue *queue = Queue(core);
 	if (!queue)
 		return MutationResult::Failed;
-	if (features.QueueClear)
-	{
-		PlaylistQueue3 *queue3 = nullptr;
-		HRESULT result = queue->QueryInterface(IID_IAIMPPlaylistQueue3, reinterpret_cast<void **>(&queue3));
-		if (Succeeded(result) && queue3)
-		{
-			result = queue3->Clear();
-			queue3->Release();
-		}
-		queue->Release();
-		return ResultOf(queue3 ? result : E_NOINTERFACE);
-	}
 	std::set<std::string> playlistIds;
 	std::vector<IAIMPPlaylist *> playlists;
 	for (IAIMPPlaylistItem *item : QueuedItems(queue))

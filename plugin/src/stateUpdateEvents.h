@@ -30,6 +30,7 @@ public:
 		Timer,		  // sleep timer set/cancelled/fired (SleepTimer)
 		Effects,	  // balance, speed, tempo, pitch, a sound effect or the equalizer
 		Settings,	  // the plugin's settings were saved (OptionsFrame)
+		About,		  // what the hello tells changed otherwise: the update check found another version (UpdateCheck)
 		KindCount
 	};
 

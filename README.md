@@ -62,6 +62,10 @@ Open _Options → Plugins → Remote Control_:
 - **Client permissions** — what browsers and the app may do beyond playback. Only downloading tracks is on by default.
 - **Require authentication** — a username and password to control the player; a browser asks for them once. Recommended
   on any network you do not fully trust: without it, anyone on the network can control the player.
+- **Updates**, on a tab of its own — once a day the plugin asks GitHub whether a newer release is out, through the
+  player's own HTTP client: the request carries nothing but the player's usual User-Agent, which names AIMP's version
+  and the operating system. _Check now_ asks at once, the automatic check on or off. A newer version shows on the
+  options page and on the player's card in a browser, where it can be skipped.
 
 Ports: TCP `3333` (control, from a browser and from the app), UDP `3332` (discovery for the app). Make sure the firewall
 lets AIMP accept connections on them.

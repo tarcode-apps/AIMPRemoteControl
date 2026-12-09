@@ -32,6 +32,11 @@
     &:disabled {
         cursor: default;
     }
+
+    &:focus-visible {
+        outline: 2px solid var(--color-accent);
+        outline-offset: 2px;
+    }
 }
 
 // The whole screen, edge to edge.
@@ -213,6 +218,10 @@
 
     &:active {
         background: var(--color-pressed);
+    }
+
+    &:focus-visible {
+        outline: 2px solid var(--color-accent);
     }
 
     .empty & {

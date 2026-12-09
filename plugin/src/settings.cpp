@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <charconv>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -110,6 +111,10 @@ namespace
 	constexpr const char *KeyFeatScheduler = R"(AIMPRemoteControl\Features\Scheduler)";
 	constexpr const char *KeyFeatBrowseFiles = R"(AIMPRemoteControl\Features\BrowseFiles)";
 	constexpr const char *KeyNetExcludedInterfaces = R"(AIMPRemoteControl\Network\ExcludedInterfaces)";
+	constexpr const char *KeyUpdatesCheck = R"(AIMPRemoteControl\Updates\Check)";
+	constexpr const char *KeyUpdatesLastCheck = R"(AIMPRemoteControl\Updates\LastCheck)";
+	constexpr const char *KeyUpdatesAvailable = R"(AIMPRemoteControl\Updates\Available)";
+	constexpr const char *KeyUpdatesAvailableDay = R"(AIMPRemoteControl\Updates\AvailableDay)";
 	constexpr char InterfaceListSeparator = '|';
 
 	std::vector<std::string> SplitList(const std::string &joined, char separator)
@@ -185,6 +190,7 @@ Settings Settings::Load(IAIMPCore *core)
 	s.Features.Scheduler = store.GetInt(KeyFeatScheduler, 0) != 0;
 	s.Features.BrowseFiles = store.GetInt(KeyFeatBrowseFiles, 0) != 0;
 	s.Network.ExcludedInterfaces = SplitList(store.GetString(KeyNetExcludedInterfaces), InterfaceListSeparator);
+	s.Updates.Check = store.GetInt(KeyUpdatesCheck, 1) != 0;
 	return s;
 }
 
@@ -212,6 +218,37 @@ void Settings::Save(IAIMPCore *core) const
 		store.Delete(KeyNetExcludedInterfaces);
 	else
 		store.SetString(KeyNetExcludedInterfaces, JoinList(Network.ExcludedInterfaces, InterfaceListSeparator));
+	store.SetInt(KeyUpdatesCheck, Updates.Check ? 1 : 0);
+}
+
+UpdateRecord UpdateRecord::Load(IAIMPCore *core)
+{
+	UpdateRecord r;
+	ConfigStore store(core);
+	if (!store)
+		return r;
+	// Kept as text: a number of the config has 32 bits.
+	const std::string lastCheck = store.GetString(KeyUpdatesLastCheck);
+	std::from_chars(lastCheck.data(), lastCheck.data() + lastCheck.size(), r.LastCheck);
+	r.Available = store.GetString(KeyUpdatesAvailable);
+	r.AvailableDay = store.GetString(KeyUpdatesAvailableDay);
+	return r;
+}
+
+void UpdateRecord::Save(IAIMPCore *core) const
+{
+	ConfigStore store(core);
+	if (!store)
+		return;
+	store.SetString(KeyUpdatesLastCheck, std::to_string(LastCheck));
+	if (Available.empty())
+		store.Delete(KeyUpdatesAvailable);
+	else
+		store.SetString(KeyUpdatesAvailable, Available);
+	if (AvailableDay.empty())
+		store.Delete(KeyUpdatesAvailableDay);
+	else
+		store.SetString(KeyUpdatesAvailableDay, AvailableDay);
 }
 
 std::string Settings::EffectivePlayerName() const

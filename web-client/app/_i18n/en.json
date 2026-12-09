@@ -43,7 +43,12 @@
     "address": "Address",
     "plugin": "Plugin",
     "source": "Source code",
-    "licenses": "Licenses"
+    "licenses": "Licenses",
+    "updateTitle": "Version {{version}} is available",
+    "updatePublished": "Released {{date}}",
+    "whatsNew": "What's new",
+    "skipUpdate": "Skip",
+    "updateAvailable": "A plugin update is available"
   },
   "nav": {
     "main": "Main navigation",

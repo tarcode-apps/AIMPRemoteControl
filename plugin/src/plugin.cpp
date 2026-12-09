@@ -100,10 +100,11 @@ HRESULT WINAPI AIMPPlugin::Initialize(IAIMPCore *Core)
 	FFeatures = player::DetectPlayerFeatures(Core);
 	FSettings.Set(Settings::Load(Core));
 	FNetworkWatcher.SetExcludedInterfaces(FSettings.Get().Network.ExcludedInterfaces);
-	FOptionsFrame = new OptionsFrame(Core, FFeatures, FListenerStatus, [this](const Settings &s)
+	FOptionsFrame = new OptionsFrame(Core, FFeatures, FListenerStatus, FUpdates, [this](const Settings &s)
 									 {
 		FSettings.Set(s);
 		FStateEvents.Notify(StateUpdateEvents::Settings);
+		FUpdates.SetAutomatic(s.Updates.Check);
 		FNetworkWatcher.SetExcludedInterfaces(s.Network.ExcludedInterfaces);
 		FMdnsAnnouncer.Refresh();
 		if (FRemoteControlServer)
@@ -116,12 +117,19 @@ HRESULT WINAPI AIMPPlugin::Initialize(IAIMPCore *Core)
 		FOptionsFrame = nullptr;
 		return E_FAIL;
 	}
-	// The task holds the page: it may run after Finalize has let it go.
+	// The tasks hold the page: they may run after Finalize has let it go.
 	FOptionsFrame->AddRef();
-	FListenerStatus.OnChange([core = Core, frame = std::shared_ptr<OptionsFrame>(FOptionsFrame, [](OptionsFrame *f)
-																				  { f->Release(); })]
-						   { PostToMainThread(core, [frame]
-											  { frame->ShowTakenAddresses(); }); });
+	const std::shared_ptr<OptionsFrame> page(FOptionsFrame, [](OptionsFrame *f)
+											 { f->Release(); });
+	FListenerStatus.OnChange([core = Core, page]
+						   { PostToMainThread(core, [page]
+											  { page->ShowTakenAddresses(); }); });
+	FUpdates.OnChange([core = Core, page, &events = FStateEvents]
+					  {
+		events.Notify(StateUpdateEvents::About);
+		PostToMainThread(core, [page]
+						 { page->ShowUpdateStatus(); }); });
+	FUpdates.Start(Core, FSettings.Get().Updates.Check);
 	
 	FStateEvents.Start(Core, FFeatures);
 	FCoverIndex = std::make_unique<webapi::CoverIndex>(Core);
@@ -172,7 +180,7 @@ HRESULT WINAPI AIMPPlugin::Initialize(IAIMPCore *Core)
 	commands.push_back(std::make_unique<webapi::TimerController>(FSleepTimer, FSettings));
 	commands.push_back(std::make_unique<webapi::EffectsController>(Core, FStateEvents));
 	commands.push_back(std::make_unique<webapi::ItemsController>(Core, FFeatures, FStateEvents, FSettings));
-	commands.push_back(std::make_unique<webapi::EventsController>(Core, FFeatures, FStateEvents, *FCoverIndex, FSettings, FSleepTimer));
+	commands.push_back(std::make_unique<webapi::EventsController>(Core, FFeatures, FStateEvents, *FCoverIndex, FSettings, FSleepTimer, FUpdates));
 	FRemoteControlServer = std::make_unique<AIMPRemoteControlServer>(std::move(commands), FNetworkWatcher, FListenerStatus,
 		[core = FCore](const std::string &keyPath)
 		{
@@ -205,6 +213,7 @@ HRESULT WINAPI AIMPPlugin::Initialize(IAIMPCore *Core)
 
 HRESULT WINAPI AIMPPlugin::Finalize()
 {
+	FUpdates.Stop();
 	FNetworkWatcher.Stop();
 	FListenerStatus.OnChange(nullptr);
 	FSleepTimer.Stop();

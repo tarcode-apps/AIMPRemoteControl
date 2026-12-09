@@ -28,6 +28,8 @@ export type PluginSettings = {
     browseFiles: boolean;
     // Digest credentials the player asks for; none for an open player.
     auth: { username: string; password: string } | null;
+    // A newer plugin the last update check found, and the day it came out. The tests never check: that asks GitHub.
+    pluginUpdate: { version: string; published: string } | null;
 };
 
 // What the tests count on: every permission on and no authentication.
@@ -39,6 +41,7 @@ export const defaultPluginSettings: PluginSettings = {
     scheduler: true,
     browseFiles: true,
     auth: null,
+    pluginUpdate: null,
 };
 
 // Settings of the player itself that the tests seed.
@@ -153,6 +156,9 @@ function writePluginSettings(settings: PluginSettings) {
         'Features\\UploadFolder': uploadDir,
         'Features\\Scheduler': flag(settings.scheduler),
         'Features\\BrowseFiles': flag(settings.browseFiles),
+        'Updates\\Check': flag(false),
+        'Updates\\Available': settings.pluginUpdate?.version ?? '',
+        'Updates\\AvailableDay': settings.pluginUpdate?.published ?? '',
     });
 }
 

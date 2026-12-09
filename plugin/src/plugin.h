@@ -12,6 +12,7 @@
 #include "serviceDiscoveryServer.h"
 #include "sleepTimer.h"
 #include "stateUpdateEvents.h"
+#include "updateCheck.h"
 #include "webApi/helpers/coverIndex.h"
 
 #include <memory>
@@ -39,6 +40,7 @@ private:
 	StateUpdateEvents FStateEvents;
 	std::unique_ptr<webapi::CoverIndex> FCoverIndex;
 	SleepTimer FSleepTimer;
+	UpdateCheck FUpdates;
 };
 
 // Export

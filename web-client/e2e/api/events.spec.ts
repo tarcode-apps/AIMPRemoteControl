@@ -7,6 +7,7 @@ type PlaylistsEvent = { playlists: { id: string; revision: number }[] };
 const versions = {
     pluginVersion: expect.stringMatching(/^\d+\.\d+\.\d+\.\d+$/),
     aimpVersion: expect.stringMatching(/\d/),
+    pluginUpdate: null,
     features: { groupShuffle: true },
 };
 
@@ -104,5 +105,26 @@ test.describe('events of a named player', () => {
 
     test('greet with the name from the plugin settings', async ({ events }) => {
         expect(events.received('hello')[0].data).toEqual({ ...versions, name: 'rc-e2e player' });
+    });
+});
+
+// What an earlier check found is kept across restarts of the player.
+test.describe('events of a player that found a newer plugin', () => {
+    withPluginSettings({ pluginUpdate: { version: '99.0.0', published: '2025-11-23' } });
+
+    test('greet with the newer version and the day it came out', async ({ events }) => {
+        expect(events.received('hello')[0].data).toEqual({
+            ...versions,
+            name: os.hostname(),
+            pluginUpdate: { version: '99.0.0', published: '2025-11-23' },
+        });
+    });
+});
+
+test.describe('events of a player updated past the version it found', () => {
+    withPluginSettings({ pluginUpdate: { version: '1.0.0', published: '2025-11-23' } });
+
+    test('greet with no update', async ({ events }) => {
+        expect(events.received('hello')[0].data).toEqual({ ...versions, name: os.hostname() });
     });
 });

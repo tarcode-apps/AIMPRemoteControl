@@ -43,7 +43,12 @@
     "address": "Адрес",
     "plugin": "Плагин",
     "source": "Исходный код",
-    "licenses": "Лицензии"
+    "licenses": "Лицензии",
+    "updateTitle": "Доступна версия {{version}}",
+    "updatePublished": "Вышла {{date}}",
+    "whatsNew": "Что нового",
+    "skipUpdate": "Пропустить",
+    "updateAvailable": "Доступно обновление плагина"
   },
   "nav": {
     "main": "Основная навигация",

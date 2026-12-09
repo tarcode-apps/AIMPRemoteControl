@@ -10,6 +10,8 @@
 #include "player/playerFeatures.h"
 #include "pluginInfo.h"
 #include "remoteControlServer.h"
+#include "updateCheck.h"
+#include "updateReleases.h"
 
 class OptionsFrame::ChangeEvents : public IUnknownImpl<IAIMPUIChangeEvents>
 {
@@ -35,6 +37,8 @@ namespace
 	constexpr int AddressGap = 6;	  // horizontal space between an interface checkbox and its address link
 	constexpr int CheckRowHeight = 17;  // natural height of an autosized checkbox row
 	constexpr int GroupBottomPad = 6; // space under the last row of a group
+	constexpr int ButtonWidth = 140;	  // wide enough for the Russian "Check now"
+	constexpr int ButtonRowGap = 10;  // vertical space above a row with a button, which is not a setting of the rows before it
 
 	constexpr const char *FormName = "AIMPRemoteControlOptionsForm";
 
@@ -133,10 +137,10 @@ namespace
 		return rest;
 	}
 
-	IAIMPUIGroupBox *CreateGroup(IAIMPCore *core, IAIMPServiceUI *svc, IAIMPUIForm *form, IUnknown *events,
-								 const char *name, int checkMode, int topGap)
+	IAIMPUIGroupBox *CreateGroup(IAIMPCore *core, IAIMPServiceUI *svc, IAIMPUIForm *form, IAIMPUIWinControl *page,
+								 IUnknown *events, const char *name, int checkMode, int topGap)
 	{
-		auto *group = CreateControl<IAIMPUIGroupBox>(core, svc, form, form, events, name, IID_IAIMPUIGroupBox);
+		auto *group = CreateControl<IAIMPUIGroupBox>(core, svc, form, page, events, name, IID_IAIMPUIGroupBox);
 		if (!group)
 			return nullptr;
 		group->SetValueAsInt32(AIMPUI_GROUPBOX_PROPID_CHECKMODE, checkMode);
@@ -192,8 +196,9 @@ namespace
 }
 
 OptionsFrame::OptionsFrame(IAIMPCore *Core, const player::PlayerFeatures &features, const ListenerStatus &listenerStatus,
-						   SettingsChangedHandler onSettingsChanged)
-	: FCore(Core), FFeatures(features), FListenerStatus(listenerStatus), FOnSettingsChanged(std::move(onSettingsChanged))
+						   UpdateCheck &updates, SettingsChangedHandler onSettingsChanged)
+	: FCore(Core), FFeatures(features), FListenerStatus(listenerStatus), FUpdates(updates),
+	  FOnSettingsChanged(std::move(onSettingsChanged))
 {
 	FEvents = new ChangeEvents([this]
 							   { OnControlChanged(); });
@@ -201,6 +206,9 @@ OptionsFrame::OptionsFrame(IAIMPCore *Core, const player::PlayerFeatures &featur
 	FBrowseEvents = new ChangeEvents([this]
 									 { OnBrowseUploadFolder(); });
 	FBrowseEvents->AddRef();
+	FCheckNowEvents = new ChangeEvents([this]
+									   { FUpdates.CheckNow(); });
+	FCheckNowEvents->AddRef();
 }
 
 BOOL OptionsFrame::isOurRIID(REFIID riid)
@@ -240,17 +248,48 @@ HWND WINAPI OptionsFrame::CreateFrame(HWND ParentWnd)
 	return FForm ? FForm->GetHandle() : 0;
 }
 
+// The settings on one tab and the updates on another: all of them do not fit the options window. The version and
+// the links go with the updates.
 void OptionsFrame::BuildControls(IAIMPServiceUI *svc)
 {
-	BuildConnectionGroup(svc);
-	BuildFeaturesGroup(svc);
-	BuildAuthGroup(svc);
-	BuildAboutRow(svc);
+	auto *pages = CreateControl<IAIMPUIPageControl>(FCore, svc, FForm, FForm, nullptr, "pcPages", IID_IAIMPUIPageControl);
+	if (!pages)
+		return;
+	Align(pages, ualClient);
+	if (IAIMPUITabSheet *general = AddPage(pages, "tsGeneral", "General"))
+	{
+		BuildConnectionGroup(svc, general);
+		BuildFeaturesGroup(svc, general);
+		BuildAuthGroup(svc, general);
+		general->Release();
+	}
+	if (IAIMPUITabSheet *updates = AddPage(pages, "tsUpdates", "Updates"))
+	{
+		BuildUpdatesGroup(svc, updates);
+		BuildAboutRow(svc, updates);
+		updates->Release();
+	}
+	// Held by the form.
+	pages->Release();
 }
 
-void OptionsFrame::BuildAboutRow(IAIMPServiceUI *svc)
+IAIMPUITabSheet *OptionsFrame::AddPage(IAIMPUIPageControl *pages, const char *name, const char *caption)
 {
-	auto *row = CreateControl<IAIMPUIPanel>(FCore, svc, FForm, FForm, nullptr, "pnAbout", IID_IAIMPUIPanel);
+	IAIMPString *nameStr = StringToIAIMPString(FCore, name);
+	IAIMPUITabSheet *page = nullptr;
+	if (nameStr)
+	{
+		pages->Add(nameStr, &page);
+		nameStr->Release();
+	}
+	if (page)
+		SetString(FCore, page, AIMPUI_TABSHEET_PROPID_CAPTION, Localize(FCore, std::string(FormName) + "\\" + name, caption));
+	return page;
+}
+
+void OptionsFrame::BuildAboutRow(IAIMPServiceUI *svc, IAIMPUIWinControl *page)
+{
+	auto *row = CreateControl<IAIMPUIPanel>(FCore, svc, FForm, page, nullptr, "pnAbout", IID_IAIMPUIPanel);
 	if (!row)
 		return;
 	row->SetValueAsInt32(AIMPUI_PANEL_PROPID_TRANSPARENT, 1);
@@ -280,9 +319,9 @@ void OptionsFrame::BuildAboutRow(IAIMPServiceUI *svc)
 	addLabel("lbVersion", std::string(PLUGIN_NAME) + " " + PLUGIN_VERSION_STRING, nullptr);
 }
 
-void OptionsFrame::BuildConnectionGroup(IAIMPServiceUI *svc)
+void OptionsFrame::BuildConnectionGroup(IAIMPServiceUI *svc, IAIMPUIWinControl *page)
 {
-	auto *group = CreateGroup(FCore, svc, FForm, nullptr, "gbConnection", AIMPUI_CHECKMODE_NONE, 0);
+	auto *group = CreateGroup(FCore, svc, FForm, page, nullptr, "gbConnection", AIMPUI_CHECKMODE_NONE, 0);
 	if (!group)
 		return;
 
@@ -396,9 +435,9 @@ void OptionsFrame::ShowTakenAddresses()
 	}
 }
 
-void OptionsFrame::BuildAuthGroup(IAIMPServiceUI *svc)
+void OptionsFrame::BuildAuthGroup(IAIMPServiceUI *svc, IAIMPUIWinControl *page)
 {
-	FAuthGroup = CreateGroup(FCore, svc, FForm, FEvents, "gbAuth", AIMPUI_CHECKMODE_TOGGLE_ENABLED, GroupGap);
+	FAuthGroup = CreateGroup(FCore, svc, FForm, page, FEvents, "gbAuth", AIMPUI_CHECKMODE_TOGGLE_ENABLED, GroupGap);
 	if (!FAuthGroup)
 		return;
 
@@ -434,9 +473,9 @@ bool OptionsFrame::HasPassword() const
 	return !FSettings.Auth.Ha1.empty() && username == FSettings.Auth.Username;
 }
 
-void OptionsFrame::BuildFeaturesGroup(IAIMPServiceUI *svc)
+void OptionsFrame::BuildFeaturesGroup(IAIMPServiceUI *svc, IAIMPUIWinControl *page)
 {
-	auto *group = CreateGroup(FCore, svc, FForm, nullptr, "gbFeatures", AIMPUI_CHECKMODE_NONE, GroupGap);
+	auto *group = CreateGroup(FCore, svc, FForm, page, nullptr, "gbFeatures", AIMPUI_CHECKMODE_NONE, GroupGap);
 	if (!group)
 		return;
 
@@ -458,6 +497,87 @@ void OptionsFrame::BuildFeaturesGroup(IAIMPServiceUI *svc)
 	}
 
 	group->Release();
+}
+
+void OptionsFrame::BuildUpdatesGroup(IAIMPServiceUI *svc, IAIMPUIWinControl *page)
+{
+	auto *group = CreateGroup(FCore, svc, FForm, page, nullptr, "gbUpdates", AIMPUI_CHECKMODE_NONE, 0);
+	if (!group)
+		return;
+
+	FCheckUpdatesCheck = CreateCheckBox(FCore, svc, FForm, group, FEvents, "cbCheckUpdates");
+
+	if (auto *row = CreateControl<IAIMPUIPanel>(FCore, svc, FForm, group, nullptr, "pnCheckUpdates", IID_IAIMPUIPanel))
+	{
+		row->SetValueAsInt32(AIMPUI_PANEL_PROPID_TRANSPARENT, 1);
+		row->SetValueAsInt32(AIMPUI_PANEL_PROPID_BORDERS, 0);
+		Align(row, ualTop, RowHeight, {RowIndent, ButtonRowGap, 0, GroupBottomPad});
+
+		FCheckNowButton = CreateControl<IAIMPUIButton>(FCore, svc, FForm, row, FCheckNowEvents, "btnCheckUpdates", IID_IAIMPUIButton);
+		if (FCheckNowButton)
+			Align(FCheckNowButton, ualLeft, ButtonWidth);
+		IAIMPUIWinControl *rest = RowRest(FCore, svc, FForm, row, FFeatures);
+		const auto addLabel = [&](const char *name) -> IAIMPUIControl *
+		{
+			auto *label = CreateControl<IAIMPUILabel>(FCore, svc, FForm, rest, nullptr, name, IID_IAIMPUILabel);
+			if (!label)
+				return nullptr;
+			label->SetValueAsInt32(AIMPUI_LABEL_PROPID_AUTOSIZE, 1);
+			label->SetValueAsInt32(AIMPUI_LABEL_PROPID_TEXTALIGNVERT, AIMPUI_ALIGN_CENTER);
+			Align(label, ualLeft, 0, {LabelGap, 0, 0, 0});
+			return label;
+		};
+		FUpdateStatus = addLabel("lbUpdateStatus");
+		FUpdateLink = addLabel("lbUpdateLink");
+		row->Release();
+	}
+	group->Release();
+	ShowUpdateStatus();
+}
+
+void OptionsFrame::ShowUpdateStatus()
+{
+	if (!FForm)
+		return;
+	const UpdateCheck::Status status = FUpdates.Current();
+	const auto text = [&](const char *key, const char *fallback)
+	{ return Localize(FCore, std::string(FormName) + "\\" + key, fallback); };
+	std::string shown;
+	switch (status.Is)
+	{
+	case UpdateCheck::State::Unknown:
+		break;
+	case UpdateCheck::State::Checking:
+		shown = text("UpdateChecking", "Checking...");
+		break;
+	case UpdateCheck::State::UpToDate:
+		shown = text("UpdateUpToDate", "The latest version is installed");
+		break;
+	case UpdateCheck::State::Available:
+		break;
+	case UpdateCheck::State::Failed:
+		shown = text("UpdateFailed", "Could not check for updates");
+		break;
+	}
+	const bool available = status.Is == UpdateCheck::State::Available;
+	if (FUpdateStatus)
+	{
+		SetString(FCore, FUpdateStatus, AIMPUI_LABEL_PROPID_TEXT, shown);
+		FUpdateStatus->SetValueAsInt32(AIMPUI_CONTROL_PROPID_VISIBLE, available ? 0 : 1);
+	}
+	if (FUpdateLink)
+	{
+		if (const std::optional<ReleaseVersion> version = available ? ParseReleaseVersion(status.Version) : std::nullopt)
+		{
+			const std::string label = version->ToString();
+			SetString(FCore, FUpdateLink, AIMPUI_LABEL_PROPID_TEXT,
+					  std::vformat(text("UpdateAvailable", "Version {0} is available"), std::make_format_args(label)));
+			SetString(FCore, FUpdateLink, AIMPUI_LABEL_PROPID_URL, ReleasePage(*version));
+		}
+		FUpdateLink->SetValueAsInt32(AIMPUI_CONTROL_PROPID_VISIBLE, available ? 1 : 0);
+	}
+	if (FCheckNowButton)
+		FCheckNowButton->SetValueAsInt32(AIMPUI_CONTROL_PROPID_ENABLED, status.Is == UpdateCheck::State::Checking ? 0 : 1);
 }
 
 void OptionsFrame::UpdateEnabledStates()
@@ -494,6 +614,7 @@ void OptionsFrame::LoadFromSettings()
 	if (FUploadFolderEdit)
 		SetString(FCore, FUploadFolderEdit, AIMPUI_BASEEDIT_PROPID_TEXT, f.EffectiveUploadFolder());
 	SetChecked(FSchedulerCheck, AIMPUI_CHECKBOX_PROPID_STATE, f.Scheduler);
+	SetChecked(FCheckUpdatesCheck, AIMPUI_CHECKBOX_PROPID_STATE, FSettings.Updates.Check);
 
 	const std::vector<std::string> &excluded = FSettings.Network.ExcludedInterfaces;
 	for (const InterfaceCheck &c : FInterfaceChecks)
@@ -534,6 +655,7 @@ void OptionsFrame::SaveToSettings()
 		f.UploadFolder = Settings::FeatureSettings::UploadFolderForStorage(
 			GetPropertyAsString(FUploadFolderEdit, AIMPUI_BASEEDIT_PROPID_TEXT));
 	f.Scheduler = IsChecked(FSchedulerCheck, AIMPUI_CHECKBOX_PROPID_STATE);
+	s.Updates.Check = IsChecked(FCheckUpdatesCheck, AIMPUI_CHECKBOX_PROPID_STATE);
 
 	std::vector<std::string> &excluded = s.Network.ExcludedInterfaces;
 	for (const InterfaceCheck &c : FInterfaceChecks)
@@ -636,6 +758,10 @@ void WINAPI OptionsFrame::DestroyFrame()
 	Drop(FUploadTracksCheck);
 	Drop(FUploadFolderEdit);
 	Drop(FSchedulerCheck);
+	Drop(FCheckUpdatesCheck);
+	Drop(FCheckNowButton);
+	Drop(FUpdateStatus);
+	Drop(FUpdateLink);
 	if (FForm)
 	{
 		FForm->Destroy(false);

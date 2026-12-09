@@ -12,6 +12,7 @@
 #include "settings.h"
 
 class ListenerStatus;
+class UpdateCheck;
 
 namespace player
 {
@@ -24,11 +25,13 @@ public:
 	using SettingsChangedHandler = std::function<void(const Settings &)>;
 
 	OptionsFrame(IAIMPCore *Core, const player::PlayerFeatures &features, const ListenerStatus &listenerStatus,
-				 SettingsChangedHandler onSettingsChanged);
+				 UpdateCheck &updates, SettingsChangedHandler onSettingsChanged);
 
 	// Marks the addresses whose port is taken; the server's look at the network after
 	// the settings are applied brings it too.
 	void ShowTakenAddresses();
+	// Shows what the update check is doing or has found.
+	void ShowUpdateStatus();
 
 	BOOL isOurRIID(REFIID riid) override;
 
@@ -41,10 +44,12 @@ private:
 	class ChangeEvents;
 
 	void BuildControls(IAIMPServiceUI *svc);
-	void BuildConnectionGroup(IAIMPServiceUI *svc);
-	void BuildAuthGroup(IAIMPServiceUI *svc);
-	void BuildAboutRow(IAIMPServiceUI *svc);
-	void BuildFeaturesGroup(IAIMPServiceUI *svc);
+	IAIMPUITabSheet *AddPage(IAIMPUIPageControl *pages, const char *name, const char *caption);
+	void BuildConnectionGroup(IAIMPServiceUI *svc, IAIMPUIWinControl *page);
+	void BuildAuthGroup(IAIMPServiceUI *svc, IAIMPUIWinControl *page);
+	void BuildAboutRow(IAIMPServiceUI *svc, IAIMPUIWinControl *page);
+	void BuildFeaturesGroup(IAIMPServiceUI *svc, IAIMPUIWinControl *page);
+	void BuildUpdatesGroup(IAIMPServiceUI *svc, IAIMPUIWinControl *page);
 	void LoadFromSettings();
 	void SaveToSettings();
 	void OnControlChanged();
@@ -55,9 +60,11 @@ private:
 	IAIMPCore *FCore;
 	const player::PlayerFeatures &FFeatures;
 	const ListenerStatus &FListenerStatus;
+	UpdateCheck &FUpdates;
 	SettingsChangedHandler FOnSettingsChanged;
 	ChangeEvents *FEvents = nullptr;
 	ChangeEvents *FBrowseEvents = nullptr;
+	ChangeEvents *FCheckNowEvents = nullptr;
 
 	IAIMPUIForm *FForm = nullptr;
 
@@ -96,6 +103,13 @@ private:
 	IAIMPUICheckBox *FBrowseFilesCheck = nullptr;
 	std::vector<IAIMPUIControl *> FUploadChildren;
 	IAIMPUICheckBox *FSchedulerCheck = nullptr;
+
+	// Updates group; one of the two labels shows beside the button: the state of the check, or the link to the
+	// release it found.
+	IAIMPUICheckBox *FCheckUpdatesCheck = nullptr;
+	IAIMPUIButton *FCheckNowButton = nullptr;
+	IAIMPUIControl *FUpdateStatus = nullptr;
+	IAIMPUIControl *FUpdateLink = nullptr;
 
 	Settings FSettings;
 	bool FLoading = false;

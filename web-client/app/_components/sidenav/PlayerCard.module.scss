@@ -56,6 +56,24 @@
     margin-right: 8px;
 }
 
+.icon {
+    position: relative;
+    display: flex;
+    flex: none;
+}
+
+// A newer plugin is out: a dot on the icon's corner, cut out of the card.
+.badge {
+    position: absolute;
+    top: -2px;
+    right: -2px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--color-accent);
+    box-shadow: 0 0 0 2px var(--color-surface-raised);
+}
+
 .logo {
     flex: none;
     width: var(--icon-size);
@@ -98,13 +116,93 @@
     }
 }
 
+// The newer plugin: the layout of a dialog's own actions inside a tinted block, a little wider than the text below.
+.update {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin: 0 -8px 8px;
+    padding: 16px 16px 8px;
+    border-radius: 12px;
+    background: var(--color-selection-soft);
+}
+
+.updateHead {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+}
+
+.updateIcon {
+    --icon-size: 20px;
+
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: var(--color-accent);
+    color: var(--color-dialog);
+}
+
+.updateText {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.updateTitle {
+    margin: 0;
+    font-size: 16px;
+    line-height: 22px;
+    font-weight: var(--font-weight-medium);
+}
+
+.updateDay {
+    margin: 0;
+    font-size: 14px;
+    line-height: 20px;
+    color: var(--color-text-details);
+}
+
+.updateActions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 4px;
+    margin-right: -8px;
+}
+
 .links {
     display: flex;
     flex-wrap: wrap;
     gap: 8px 24px;
     margin: 20px 0 0;
+    // The last thing of the body, which clips what passes its edge: room for the links' focus ring, with a spare pixel
+    // for a fractional scale.
+    padding-bottom: 6px;
 
+    // Wider than the text, so that the hover shows around it and the body's edge does not clip the focus ring.
     a {
+        margin: -2px -4px;
+        padding: 2px 4px;
+        border-radius: 4px;
         color: var(--color-accent);
+
+        @include mixins.hover-capable {
+            &:hover {
+                background: var(--color-hover);
+            }
+        }
+
+        &:active {
+            background: var(--color-pressed);
+        }
+
+        &:focus-visible {
+            outline: 2px solid var(--color-accent);
+        }
     }
 }

@@ -8,6 +8,7 @@ class IAIMPCore;
 class SharedSettings;
 class SleepTimer;
 class StateUpdateEvents;
+class UpdateCheck;
 
 namespace player
 {
@@ -22,7 +23,7 @@ namespace webapi
 	{
 	public:
 		EventsController(IAIMPCore *core, const player::PlayerFeatures &features, StateUpdateEvents &events, CoverIndex &covers,
-						 const SharedSettings &settings, const SleepTimer &timer);
+						 const SharedSettings &settings, const SleepTimer &timer, const UpdateCheck &updates);
 
 		void Register(IEndpointRouteBuilder &endpoints) override;
 
@@ -33,6 +34,7 @@ namespace webapi
 		CoverIndex &FCovers;
 		const SharedSettings &FSettings;
 		const SleepTimer &FTimer;
+		const UpdateCheck &FUpdates;
 		const std::string FAIMPVersion;
 	};
 }

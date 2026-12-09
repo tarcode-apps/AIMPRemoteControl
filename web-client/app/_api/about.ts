@@ -6,9 +6,14 @@ export type About = {
     name: string;
     aimpVersion: string;
     pluginVersion: string;
+    // A newer release of the plugin that its update check has found, null for none; plugins before 3.0 do not tell.
+    pluginUpdate?: PluginUpdate | null;
     // What the player can do that an older one cannot.
     features: { groupShuffle: boolean };
 };
+
+// `published` is the day it came out, YYYY-MM-DD in UTC, null where GitHub did not say.
+export type PluginUpdate = { version: string; published: string | null };
 
 let current: About | undefined;
 const listeners = new Set<() => void>();

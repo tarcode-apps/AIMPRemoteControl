@@ -24,6 +24,10 @@ project is; this file adds the constraints and conventions that are not obvious 
   `<route>/index.html` for every page.
 - **Windows Release links the CRT statically** (`AIMP_MSVC_STATIC_RUNTIME`, `/MT`): the plugin ships to machines without
   the VC++ Redistributable. Don't add dependencies that break this.
+- **The systems are newer than the player's own.** Windows 10 and later: `IsSupportedSystem` in `plugin.cpp` keeps the
+  plugin from starting on Windows 8, and Windows 7 cannot load it, as the compiler's library imports what it lacks.
+  Linux with glibc 2.38 and the libstdc++ of GCC 13, which is what CI builds on. The README and `docs/catalog/` say so;
+  keep them in step when the toolchain or the CI image changes.
 
 ## Building
 
@@ -124,6 +128,18 @@ Things that bite:
   GB (4 GB on x86, where httplib keeps body lengths in a 32-bit `size_t`), in at most `MaxUploadParts` parts. The cap is
   checked after authentication so an unauthorized client learns nothing about the limits; both checks still run in the
   pre-routing handler, which httplib calls before it buffers any body.
+- **Other sites are refused first.** The pre-routing handler answers `403` to a request whose `Origin` is not its own
+  `Host`, or the `X-Forwarded-Host` the Next dev proxy sets, and, with authentication off, to a `Host` that is no
+  address, `localhost` or a name of the computer (DNS rebinding). It does so before authentication, so that no challenge
+  makes a browser ask for the password. The names are the computer's own and the PTR names the name servers give its
+  addresses (`plugin/src/ownHostNames.*`), asked through the system (`helpers/reverseDns.*`) so that it leaves out the
+  computer's own name, which it answers with for the computer's addresses: `DnsQueryEx` with `DNS_QUERY_WIRE_ONLY` on
+  Windows, and on Linux systemd-resolved over its own socket with `NO_SYNTHESIZE`, or `res_nquery` where it does not
+  run. They are asked on a thread of their own and for three seconds at most, the query cancelled after that and when
+  the plugin stops: Windows itself waits twelve for a name server that is not there. Each address is asked about on its
+  own; no answer, which is not the name servers' answer that there is no such name, leaves it the names it had. A
+  request by an unknown name waits two. The rules are in `plugin/src/requestOrigin.*`, which reads the headers with
+  httplib's own URL parser; both have unit tests.
 - **Static is public, the API is not.** Any `GET`/`HEAD` that no explicit route claims skips authentication and falls
   through to the static handler, so a miss answers 404 instead of a Digest challenge. Existence is deliberately not part
   of that test: gating it on the file would turn every unknown path into a login prompt, which is what browsers hit on

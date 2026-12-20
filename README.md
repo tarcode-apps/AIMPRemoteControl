@@ -40,16 +40,28 @@ computer's files, deleting tracks from disk, downloading and uploading tracks, t
 excluded network interface has no open port at all. Browsing and uploading are separate permissions in a browser; the
 Android app reaches the file browser through its upload menu, so there it needs both.
 
+## Requirements
+
+|         | Required                                                                                                   |
+| ------- | ---------------------------------------------------------------------------------------------------------- |
+| AIMP    | 5.00 or later                                                                                              |
+| Windows | 10 or later, 32-bit or 64-bit                                                                              |
+| Linux   | 64-bit, glibc 2.38 and the libstdc++ of GCC 13 or later: Ubuntu 24.04, Debian 13, Fedora 39, Linux Mint 22 |
+
+The plugin does not start in an older player or on an older system, although AIMP itself runs on systems older than
+these.
+
+Two features need a newer player: shuffling a playlist by groups needs AIMP 5.10, and marking the tracks whose files the
+player did not find needs AIMP 6.0.
+
+Tested with AIMP 5.00 to 5.40 on Windows and AIMP 6.0 on Windows and Linux.
+
 ## Installation
 
 1. Download `aimp_remote_control.aimppack` from [Releases](../../releases).
 2. Open it with AIMP: double-click it or drop it onto the player. If double-clicking does nothing, open _Options →
    Plugins_ and click _install_. The package contains the builds for all platforms; AIMP picks the right one.
 3. Enable the plugin in _Options → Plugins_, then open `http://<address>:3333/` in a browser (see [Setup](#setup)).
-
-The plugin requires AIMP 5.00 or later and does not start in an older player. Tested with AIMP 5.00 to 5.40 on Windows
-and AIMP 6.0 on Windows and Linux. Two things depend on the player's version: shuffling a playlist by groups needs AIMP
-5.10, and marking the tracks whose files the player did not find needs AIMP 6.0.
 
 ## Setup
 

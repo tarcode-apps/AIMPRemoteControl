@@ -23,7 +23,9 @@
 #include "listenerStatus.h"
 #include "moduleDirectory.h"
 #include "networkWatcher.h"
+#include "ownHostNames.h"
 #include "pluginInfo.h"
+#include "requestOrigin.h"
 #include "requestScope.h"
 #include "utf8Path.h"
 #include "apiController.h"
@@ -124,6 +126,9 @@ struct AIMPRemoteControlServer::Impl : IEndpointRouteBuilder
 	std::vector<std::regex> AuthenticatedPaths;
 	jsonrpc::JsonRpcServer Rpc;
 	DigestAuthenticator Auth;
+	// Off with authentication: a page that reached the player by another site's name has no credentials.
+	std::atomic<bool> CheckHost = true;
+	OwnHostNames HostNames;
 	NetworkWatcher &Network;
 	ListenerStatus &Status;
 	MessageLocalizer LocalizeMessage;
@@ -146,6 +151,8 @@ struct AIMPRemoteControlServer::Impl : IEndpointRouteBuilder
 
 			http.set_pre_routing_handler([this](const httplib::Request &req, httplib::Response &res)
 										 {
+											 if (!AdmitSite(req, res))
+												 return httplib::Server::HandlerResponse::Handled;
 											 if (RequiresAuthentication(req) && !Auth.Authorize(req, res))
 												 return httplib::Server::HandlerResponse::Handled;
 											 if (PayloadTooLarge(req))
@@ -169,7 +176,9 @@ struct AIMPRemoteControlServer::Impl : IEndpointRouteBuilder
 		AddStaticFileFallback();
 
 		Network.Subscribe([this](const std::vector<NetworkAddress> &allowed)
-						  { return Reconcile(allowed); });
+						  {
+							  HostNames.Update(allowed);
+							  return Reconcile(allowed); });
 	}
 
 	void MapRpc(const std::string &name, RpcMethod method) override
@@ -448,6 +457,27 @@ struct AIMPRemoteControlServer::Impl : IEndpointRouteBuilder
 									{ ServeStaticFile(req, res); }); });
 	}
 
+	// Answers 403 to what may be a request of a page of another site. Before authentication: a challenge would have
+	// the browser ask for the password.
+	bool AdmitSite(const httplib::Request &req, httplib::Response &res)
+	{
+		if (req.has_header("Origin") &&
+			!IsOwnOrigin(req.get_header_value("Origin"), req.get_header_value("Host"), req.get_header_value("X-Forwarded-Host")))
+		{
+			res.status = 403;
+			return false;
+		}
+		if (!CheckHost)
+			return true;
+		if (const std::string name = NameInHost(req.get_header_value("Host")); !name.empty() && !HostNames.Contains(name))
+		{
+			res.status = 403;
+			res.set_content(LocalizeMessage("AIMPRemoteControlMessages\\ForeignHost"), "text/plain; charset=utf-8");
+			return false;
+		}
+		return true;
+	}
+
 	bool RequiresAuthentication(const httplib::Request &req) const
 	{
 		if (req.method != "GET" && req.method != "HEAD")
@@ -630,4 +660,5 @@ void AIMPRemoteControlServer::Stop()
 void AIMPRemoteControlServer::ApplySettings(const Settings &settings)
 {
 	FImpl->Auth.SetSettings(settings.Auth);
+	FImpl->CheckHost = !settings.Auth.IsActive();
 }

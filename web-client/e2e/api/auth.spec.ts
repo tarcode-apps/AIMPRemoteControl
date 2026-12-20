@@ -100,6 +100,17 @@ test.describe('with authentication', () => {
         expect(response.status()).toBe(200);
     });
 
+    // A site that points its name at the computer gets no answer without the credentials, which its page has not.
+    test('a name that is not the computer’s is let through to the challenge', async ({ api, playerUrl }) => {
+        const host = `evil.example:${new URL(playerUrl).port}`;
+        expect((await api.context.get('/api/v1/player', { headers: { Host: host } })).status()).toBe(401);
+    });
+
+    test('a request of a page of another site is refused before the challenge', async ({ api }) => {
+        const headers = { Origin: 'http://evil.example' };
+        expect((await api.context.get('/api/v1/player', { headers })).status()).toBe(403);
+    });
+
     test('the web client and misses are public', async ({ api }) => {
         expect((await api.context.get('/')).status()).toBe(200);
         expect((await api.context.get('/timer/')).status()).toBe(200);

@@ -19,7 +19,8 @@ Not affiliated with the AIMP or the app authors.
   планшете или другом компьютере или из приложения "AIMP Remote Control"
   для Android. Поддерживаются сборки плеера для Windows и для Linux.
 
-  Требуется AIMP 5.00 или новее.
+  Требуется AIMP 5.00 или новее. Система: Windows 10 или новее, либо Linux
+  с glibc 2.38 или новее (Ubuntu 24.04, Debian 13, Fedora 39 и новее).
 
   Возможности: плейлисты с группами, обложками и рейтингами, поиск по
   плейлисту или по всем плейлистам, сортировка, перестановка и удаление
@@ -79,7 +80,8 @@ DESCRIPTION
   Android app. Both the Windows and the Linux builds of the player are
   supported.
 
-  AIMP 5.00 or later is required.
+  AIMP 5.00 or later is required. The system: Windows 10 or later, or Linux
+  with glibc 2.38 or later (Ubuntu 24.04, Debian 13, Fedora 39 and newer).
 
   Features: playlists with groups, covers and ratings, search in a playlist
   or across all of them, sorting, reordering and removing tracks, playback

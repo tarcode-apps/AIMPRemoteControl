@@ -137,6 +137,24 @@ Implementation notes that matter for compatibility:
   parameters, so an empty `?` a proxy dropped or `%7b` for `%7B` still passes. A `uri` naming another resource gets
   `400 Bad Request`, which is neither a challenge nor a failed attempt for the rate limit.
 
+### Requests from other sites
+
+A page of any site, open in a browser on the network, can send requests to the player. Two checks refuse them with
+`403 Forbidden` before authentication, since a challenge would have the browser ask for the password. Both are an
+addition to the original plugin, which took such requests; the app sends no `Origin` and is not affected.
+
+- A request whose `Origin` names a host and port other than its `Host`, or than its `X-Forwarded-Host`, which a proxy in
+  front of the player sets; `Origin: null` too. A page cannot set `X-Forwarded-Host` on a request to another site: the
+  player answers no CORS preflight.
+- With authentication off, a request whose `Host` is a name the computer does not have; an IP address and `localhost`
+  always pass. The computer's names are its own (`mypc`, `mypc.local`) and the ones the name servers of its networks
+  give its addresses (PTR records), such as a name set on the router (`test.admin.lan`); the plugin asks the system's
+  resolver for them when the addresses change, and again, at most every 30 seconds, when a request comes by a name it
+  does not know; an address whose name servers give no answer keeps the names it had. Another name may be one a site has
+  pointed at the computer's address to read the player's answers (DNS rebinding): a site cannot put its name in the
+  network's name servers. The answer has a short text in the language of the player's interface for whoever opened the
+  player by such a name.
+
 ---
 
 ## 4. Identifiers and data types

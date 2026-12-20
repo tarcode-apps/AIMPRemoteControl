@@ -101,3 +101,25 @@ std::string HostName()
 	return gethostname(name, sizeof(name) - 1) == 0 ? std::string(name) : std::string();
 #endif
 }
+
+std::string ToAsciiHostName(const std::string &name)
+{
+#ifdef _WIN32
+	const int wideSize = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, name.data(), static_cast<int>(name.size()), nullptr, 0);
+	if (wideSize <= 0)
+		return name;
+	std::wstring wide(static_cast<std::size_t>(wideSize), L'\0');
+	MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, name.data(), static_cast<int>(name.size()), wide.data(), wideSize);
+	wchar_t ascii[256];
+	const int size = IdnToAscii(0, wide.data(), wideSize, ascii, static_cast<int>(std::size(ascii)));
+	// A name the system cannot write so is compared as it is.
+	if (size <= 0)
+		return name;
+	std::string result(static_cast<std::size_t>(size), '\0');
+	for (int i = 0; i < size; ++i)
+		result[static_cast<std::size_t>(i)] = static_cast<char>(ascii[i]);
+	return result;
+#else
+	return name;
+#endif
+}

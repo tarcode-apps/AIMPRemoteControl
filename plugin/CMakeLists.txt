@@ -149,6 +149,11 @@ target_link_libraries(AIMPRemoteControlCode PUBLIC
   # GetAdaptersAddresses for the address list in the options dialog.
   $<$<BOOL:${WIN32}>:iphlpapi>
   $<$<BOOL:${WIN32}>:ws2_32>
+  # DnsQueryEx / res_nquery for the names the name servers give the computer's addresses.
+  $<$<BOOL:${WIN32}>:dnsapi>
+  # IdnToAscii for the computer's name as a browser sends it.
+  $<$<BOOL:${WIN32}>:normaliz>
+  $<$<NOT:$<BOOL:${WIN32}>>:resolv>
   # BCryptGenRandom for the key that signs the Digest nonces.
   $<$<BOOL:${WIN32}>:bcrypt>
   # dlopen for libavahi-client, which the mDNS announcer takes at run time.

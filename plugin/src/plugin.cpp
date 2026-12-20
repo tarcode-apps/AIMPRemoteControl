@@ -55,6 +55,20 @@
 
 namespace
 {
+	// Whether the plugin is made for the system it runs on: Windows 10 or later. A Linux too old for it cannot load it.
+	bool IsSupportedSystem()
+	{
+#ifdef _WIN32
+		// Not GetVersionEx: it tells the version the player's manifest names, Windows 8 for a player that names none.
+		using RtlGetVersionFunction = LONG(WINAPI *)(OSVERSIONINFOW *);
+		const auto rtlGetVersion = reinterpret_cast<RtlGetVersionFunction>(GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "RtlGetVersion"));
+		OSVERSIONINFOW version = {sizeof(version)};
+		return rtlGetVersion && rtlGetVersion(&version) == 0 && version.dwMajorVersion >= 10;
+#else
+		return true;
+#endif
+	}
+
 	bool HasService(IAIMPCore *core, REFIID iid)
 	{
 		IUnknown *service = nullptr;
@@ -87,7 +101,8 @@ DWORD WINAPI AIMPPlugin::InfoGetCategories()
 
 HRESULT WINAPI AIMPPlugin::Initialize(IAIMPCore *Core)
 {
-	if (!player::IsSupportedPlayer(Core) ||
+	if (!IsSupportedSystem() ||
+		!player::IsSupportedPlayer(Core) ||
 		!HasService(Core, IID_IAIMPServicePlayer) ||
 		!HasService(Core, IID_IAIMPServicePlaylistManager) ||
 		!HasService(Core, IID_IAIMPServiceMessageDispatcher) ||

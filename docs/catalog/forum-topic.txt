@@ -15,7 +15,7 @@ AIMP Remote Control - удалённое управление плеером п�
 [b]Лицензия:[/b] MIT
 [b]Исходный код:[/b] [url=https://github.com/tarcode-apps/AIMPRemoteControl]github.com/tarcode-apps/AIMPRemoteControl[/url]
 [b]Совместимость:[/b] AIMP 5.00 и новее
-[b]Платформы:[/b] Windows 32/64-бит, Linux 64-бит
+[b]Платформы:[/b] Windows 10 и новее, 32/64-бит; Linux 64-бит с glibc 2.38 и новее (Ubuntu 24.04, Debian 13, Fedora 39)
 
 [hr]
 

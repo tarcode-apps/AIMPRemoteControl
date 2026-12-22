@@ -71,18 +71,23 @@ internal fun Modifier.bleed(horizontal: Dp) = layout { measurable, constraints -
 }
 
 /**
- * A player the user keeps. [online] is null while nothing is known yet; [outdated] is a player whose plugin
- * the app does not work with; [callsRefused] that the app may not know of calls, which its action for them
- * needs. Its settings are rows across the card, as in the system's settings, so that
- * they fit a narrow screen whatever their values say.
+ * A player the user keeps. [online] is null while nothing is known yet; [approval] is a player that lets in only the
+ * devices it has allowed, and [accessNeeded] one that does not let this device in; [outdated] is a player whose
+ * plugin the app does not work with; [untrusted] one at an address of HTTPS whose certificate did not pass the
+ * check, and [foreignName] one that does not answer by the name it is kept by; [callsRefused] that the app may not
+ * know of calls, which its action for them needs. Its settings are rows across the card, as in the system's
+ * settings, so that they fit a narrow screen whatever their values say.
  */
 @Composable
 fun SavedPlayerCard(
     player: Player,
     address: String,
     online: Boolean?,
-    loginNeeded: Boolean,
+    approval: Boolean,
+    accessNeeded: Boolean,
     outdated: Boolean,
+    untrusted: Boolean,
+    foreignName: Boolean,
     connecting: Boolean,
     unreachable: Boolean,
     onConnect: () -> Unit,
@@ -117,12 +122,7 @@ fun SavedPlayerCard(
                     horizontalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     IconTile(player.icon.drawable, size = 48.dp, active = online == true && !unreachable && !outdated)
-                    NameAndAddress(
-                        player.title,
-                        address,
-                        locked = player.signsIn || loginNeeded,
-                        large = true
-                    )
+                    NameAndAddress(player.title, address, locked = approval, large = true)
                 }
                 PlayerMenu(player.title, onEdit, onDelete)
             }
@@ -143,7 +143,11 @@ fun SavedPlayerCard(
 
                             outdated -> Outdated()
 
-                            else -> Status(online, authMissing = loginNeeded && !player.signsIn)
+                            untrusted -> Failure(stringResource(R.string.player_untrusted), Modifier)
+
+                            foreignName -> Failure(stringResource(R.string.player_foreign_name), Modifier)
+
+                            else -> Status(online, accessNeeded)
                         }
                     }
                 },
@@ -152,7 +156,7 @@ fun SavedPlayerCard(
                     when {
                         connecting -> CapsButton(stringResource(R.string.action_cancel), onClick = onCancel)
 
-                        unreachable || outdated ->
+                        unreachable || outdated || untrusted || foreignName ->
                             CapsButton(stringResource(R.string.action_retry), onClick = onConnect)
 
                         else -> CapsButton(
@@ -233,7 +237,7 @@ fun FoundPlayerCard(
     name: String,
     address: String,
     ip: String?,
-    loginNeeded: Boolean,
+    accessNeeded: Boolean,
     outdated: Boolean,
     connecting: Boolean,
     unreachable: Boolean,
@@ -264,7 +268,7 @@ fun FoundPlayerCard(
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         IconTile(R.drawable.ic_player_desktop, size = 44.dp, active = false)
-                        NameAndAddress(name, address, locked = loginNeeded, large = false, ip = ip)
+                        NameAndAddress(name, address, locked = accessNeeded, large = false, ip = ip)
                     }
                 },
                 button = {
@@ -372,7 +376,7 @@ private fun PlayerMenu(title: String, onEdit: () -> Unit, onDelete: () -> Unit) 
 }
 
 @Composable
-private fun Status(online: Boolean?, authMissing: Boolean) {
+private fun Status(online: Boolean?, accessNeeded: Boolean) {
     val colors = MaterialTheme.colorScheme
     Column {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -396,10 +400,10 @@ private fun Status(online: Boolean?, authMissing: Boolean) {
                 color = if (online == true) colors.onSurface else colors.onSurfaceVariant
             )
         }
-        // Only what the user has to do something about: a saved password needs no word.
-        if (authMissing) {
+        // Only what the user has to do something about: a player that has let the device in needs no word.
+        if (accessNeeded) {
             Text(
-                stringResource(R.string.auth_required),
+                stringResource(R.string.access_needed),
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.onSurfaceVariant,
                 maxLines = 1,
@@ -411,7 +415,7 @@ private fun Status(online: Boolean?, authMissing: Boolean) {
 
 /**
  * A player's name over its address, and the [ip] the address stands for under it where it is a name, with a lock
- * after the name when the player asks for a password. The name is [large] on the card of a kept player.
+ * after the name when the player lets in only the devices it has allowed. The name is [large] on the card of a kept player.
  */
 @Composable
 private fun NameAndAddress(
@@ -435,7 +439,7 @@ private fun NameAndAddress(
             if (locked) {
                 Icon(
                     painterResource(R.drawable.ic_lock),
-                    contentDescription = stringResource(R.string.auth_required),
+                    contentDescription = stringResource(R.string.access_by_approval),
                     modifier = Modifier.size(if (large) 18.dp else 16.dp),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )

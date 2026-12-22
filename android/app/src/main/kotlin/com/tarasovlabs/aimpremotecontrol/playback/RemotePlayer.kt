@@ -246,7 +246,7 @@ class RemotePlayer(looper: Looper, private val noCover: ByteArray, private val s
             PlayerApi(connection.http).command()
             return true
         } catch (e: HttpStatusException) {
-            if (e.code == HttpURLConnection.HTTP_UNAUTHORIZED) connection.loginRefused()
+            if (e.code == HttpURLConnection.HTTP_UNAUTHORIZED) connection.accessRefused()
             undo(e)
         } catch (e: IOException) {
             connection.failed()

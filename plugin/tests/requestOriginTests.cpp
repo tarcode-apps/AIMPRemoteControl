@@ -1,5 +1,5 @@
 // IsOwnOrigin and NameInHost: what tells a request of a page of another site from the player's own.
-#include "requestOrigin.h"
+#include "server/requestOrigin.h"
 
 #include "check.h"
 

@@ -26,16 +26,19 @@ import com.tarasovlabs.aimpremotecontrol.ui.theme.LocalExtraColors
 
 /**
  * A dialog as the web client draws it (`Dialog.module.scss`): the title in the accent colour, the content,
- * and the buttons in capitals at the end.
+ * and the buttons in capitals at the end. Back dismisses it, and so does a touch beside it unless
+ * [dismissOnClickOutside] says otherwise.
  */
 @Composable
 fun AppDialog(
     title: String,
     onDismiss: () -> Unit,
+    dismissOnClickOutside: Boolean = true,
     actions: @Composable RowScope.() -> Unit,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(dismissOnClickOutside = dismissOnClickOutside, usePlatformDefaultWidth = false)
+    ) {
         Surface(
             modifier = Modifier
                 .padding(16.dp)

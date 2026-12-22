@@ -2,25 +2,31 @@ package com.tarasovlabs.aimpremotecontrol.network
 
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
+import javax.crypto.Mac
+import javax.crypto.spec.SecretKeySpec
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.RecordedRequest
 import okio.Buffer
 
 /**
- * A player as far as its login goes, checking a signature as the plugin does: a nonce it no longer takes
- * and a count used twice are answered with `stale=true`, anything else that is wrong with a plain challenge.
- * Without a [login] it lets everybody in. Every answer names [version], as the plugin's does; none is a
- * plugin that knows of no such header. It challenges in the plugin's realm unless told another [realm].
+ * A player as far as letting in goes: with a [token] it answers the device that sends it and refuses the rest as
+ * the plugin does; without one it lets everybody in, whatever token a request has: one the player does not know
+ * is as none. It proves to anybody that it has the session of its token, and of no other. Every answer names
+ * [version], as the plugin's does; none is a plugin that knows of no such header.
  */
-class PlayerStub(
-    private val login: String = "",
-    private val password: String = "",
-    private val version: String? = "3.0.0.0",
-    private val realm: String = PluginRealm
-) : Dispatcher() {
-    /** The requests as they came: the `Authorization` header of each, null where there was none. */
+class PlayerStub(private val token: String = "", private val version: String? = "3.0.0.0") : Dispatcher() {
+    /**
+     * The requests as they came, but those for a proof: the `Authorization` header of each, null where there was
+     * none.
+     */
     val seen = mutableListOf<String?>()
+
+    /** The requests for a proof of a session, as [seen] has the others. */
+    val proofs = mutableListOf<String?>()
 
     /** How many bytes `/api/v1/long` answers with. */
     @Volatile
@@ -30,15 +36,6 @@ class PlayerStub(
     @Volatile
     var away: String? = null
 
-    private var nonce = 1
-    private val counts = mutableSetOf<String>()
-
-    /** From now on the nonce given so far is stale. */
-    @Synchronized
-    fun expireNonce() {
-        nonce++
-    }
-
     @Synchronized
     override fun dispatch(request: RecordedRequest): MockResponse {
         val answer = answer(request)
@@ -47,20 +44,12 @@ class PlayerStub(
 
     private fun answer(request: RecordedRequest): MockResponse {
         val authorization = request.headers["Authorization"]
-        seen += authorization
-        if (login.isEmpty()) return page(request)
-        if (authorization == null) return challenge(stale = false)
-
-        val fields = Field.findAll(authorization).associate { it.groupValues[1] to it.groupValues[2].ifEmpty { it.groupValues[3] } }
-        val ha1 = md5("$login:$realm:$password")
-        val ha2 = md5("${request.method}:${fields["uri"]}")
-        val expected = md5("$ha1:${fields["nonce"]}:${fields["nc"]}:${fields["cnonce"]}:auth:$ha2")
-        return when {
-            fields["username"] != login || fields["response"] != expected -> challenge(stale = false)
-            fields["uri"] != request.target -> MockResponse.Builder().code(400).build()
-            fields["nonce"] != "nonce$nonce" || !counts.add("${fields["nonce"]} ${fields["nc"]}") -> challenge(stale = true)
-            else -> page(request)
+        if (request.url.encodedPath == "/api/v1/access/proof") {
+            proofs += authorization
+            return proof(request)
         }
+        seen += authorization
+        return if (token.isEmpty() || authorization == "Bearer $token") page(request) else refusal()
     }
 
     private fun page(request: RecordedRequest): MockResponse = when (request.url.encodedPath) {
@@ -95,11 +84,33 @@ class PlayerStub(
         else -> MockResponse.Builder().code(200).body("{}").build()
     }
 
-    private fun challenge(stale: Boolean): MockResponse {
-        val header = "Digest realm=\"$realm\", qop=\"auth\", algorithm=MD5, nonce=\"nonce$nonce\"" +
-            if (stale) ", stale=true" else ""
-        return MockResponse.Builder().code(401).addHeader("WWW-Authenticate", header).body("Unauthorized").build()
+    // As the plugin makes it (`docs/web-api.md`, Access), and not with the code of the app.
+    private fun proof(request: RecordedRequest): MockResponse {
+        val asked = Json.parseToJsonElement(request.body!!.utf8()).jsonObject
+        val kept = sha256(token)
+        if (token.isEmpty() || asked.getValue("tokenId").jsonPrimitive.content != sha256(kept)) {
+            return MockResponse.Builder().code(404)
+                .addHeader("Content-Type", "application/json")
+                .body("""{"error":{"code":"sessionNotFound"}}""")
+                .build()
+        }
+        val mac = Mac.getInstance("HmacSHA256")
+        mac.init(SecretKeySpec(kept.toByteArray(), "HmacSHA256"))
+        val proof = mac.doFinal(asked.getValue("nonce").jsonPrimitive.content.toByteArray()).toHexString()
+        return MockResponse.Builder().code(200)
+            .addHeader("Content-Type", "application/json")
+            .body("""{"proof":"$proof"}""")
+            .build()
     }
+
+    private fun sha256(text: String) = MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).toHexString()
+
+    private fun refusal(): MockResponse =
+        MockResponse.Builder().code(401)
+            .addHeader("WWW-Authenticate", "Bearer")
+            .addHeader("Content-Type", "application/json")
+            .body("""{"error":{"code":"unauthorized"}}""")
+            .build()
 
     companion object {
         /** How long `/api/v1/slow` takes to answer. */
@@ -110,11 +121,5 @@ class PlayerStub(
 
         /** What `/api/v1/covers/abc` gives: bytes that are no text. */
         val Image = byteArrayOf(-119, 80, 78, 71, 0, -1, 10)
-
-        // As the plugin names it, written out: the app's own constant is what the tests check.
-        private const val PluginRealm = "AIMP Remote Control"
-        private val Field = Regex("""(\w+)=(?:"([^"]*)"|([^,\s]*))""")
-
-        private fun md5(text: String) = MessageDigest.getInstance("MD5").digest(text.toByteArray()).toHexString()
     }
 }

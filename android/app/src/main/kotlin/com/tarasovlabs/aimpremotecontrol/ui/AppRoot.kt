@@ -34,13 +34,25 @@ fun AppRoot(viewModel: PlayersViewModel = viewModel(factory = PlayersViewModel.F
         PlayerWebView(
             player = connected,
             connection = viewModel.connection,
-            shownPlaylist = viewModel.shownPlaylist,
-            onPlaylistShown = viewModel::playlistShown,
+            shown = viewModel.pageShown,
+            onShown = viewModel::shownOnPage,
             onDisconnect = viewModel::disconnect,
-            onLoginRefused = { viewModel.loginRefused(connected.id) },
+            onLeave = { viewModel.leave(connected.id) },
+            onRequestAccess = { viewModel.requestAccess(connected.id) },
+            onAccessRefused = { viewModel.accessRefused(connected.id) },
             onLoadFailed = { reason -> viewModel.loadFailed(connected.id, reason) }
         )
     } else {
         PlayersScreen(viewModel = viewModel, onEdit = { context.startActivity(context.playerSettings(it)) })
+    }
+    // Over the list, or over the page of the player that is asked from there.
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    state.access?.let { wait ->
+        AccessDialog(
+            player = wait.player,
+            step = wait.step,
+            onRetry = viewModel::retryAccess,
+            onCancel = viewModel::cancelAccess
+        )
     }
 }

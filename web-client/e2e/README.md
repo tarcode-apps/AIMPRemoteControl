@@ -31,9 +31,10 @@ What a run needs:
 - **Your own AIMP closed.** The player runs one instance, and the tests start their own.
 
 The run starts a **throwaway copy** of the installed AIMP: its binaries are copied into `e2e/runtime/aimp/`, the built
-plugin is linked into its `Plugins`, and a clean profile is seeded with every permission of the plugin on, no
-authentication and the sound muted. Nothing of your own profile is read or written. The copy is closed when the run ends
-and rebuilt from scratch on the next one; it stays in `runtime/` for a look in between.
+plugin is linked into its `Plugins`, and a clean profile is seeded with every permission of the plugin on, the open
+access mode, the old app let in without a password and the sound muted. Nothing of your own profile is read or written.
+The copy is closed when the run ends and rebuilt from scratch on the next one; it stays in `runtime/` for a look in
+between.
 
 Everything a run creates is under `e2e/runtime/` (ignored by git): `aimp/` the throwaway player and its profile
 (`aimp.pid` its process), `media/` the generated tracks (a passed test's are removed after it, a failed test's stay for
@@ -41,14 +42,16 @@ a look), `uploads/` the player's upload folder, `test-results/` traces and scree
 HTML report. The one exception: the tests that delete tracks from disk send a few small generated WAV files to the
 Recycle Bin, because that is where the player deletes to.
 
-A few specs restart the throwaway player with other plugin settings — every permission off, or Digest authentication on
-— or with a setting of the player itself, such as the playlists' switch column hidden, and restore the usual ones
-afterwards (`withPluginSettings` in `fixtures.ts`); `ui/events.spec.ts` restarts it to see the client get its event
-stream back. They are skipped with `E2E_PLAYER_URL`, since a player the run did not start cannot be restarted.
+A few specs restart the throwaway player with other plugin settings — every permission off, a password for the old app,
+the old app turned off, or the approval mode with sessions seeded into the profile, since no test can press Allow in the
+player's options — or with a setting of the player itself, such as the playlists' switch column hidden, and restore the
+usual ones afterwards (`withPluginSettings` in `fixtures.ts`); `ui/events.spec.ts` restarts it to see the client get its
+event stream back. They are skipped with `E2E_PLAYER_URL`, since a player the run did not start cannot be restarted.
 
 To test a player that is already running instead, set `E2E_PLAYER_URL` (e.g. `http://127.0.0.1:3333`); it must have
-every permission on and no authentication, and the tests will change its state: playback, queue, timer, equalizer.
-`E2E_CLIENT_URL` points the UI tests at another client, such as the dev server on `http://localhost:3334`.
+every permission on, the open access mode and the old app let in without a password, and the tests will change its
+state: playback, queue, timer, equalizer. `E2E_CLIENT_URL` points the UI tests at another client, such as the dev server
+on `http://localhost:3334`.
 
 ## Layout
 
@@ -63,7 +66,7 @@ e2e/
     api.ts               the web API and /RPC_JSON over Playwright's request context
     legacy.ts            ids and entries as the frozen protocol names them
     events.ts            the Server-Sent Events stream, with `next(name, predicate)`
-    digest.ts            Digest authentication headers
+    digest.ts            Digest authentication headers, as the old app sends them
     http.ts              requests Playwright cannot make, such as headers without a body
     media.ts             generated WAV tracks with tags (RIFF INFO, plus ID3 for the rest), CUE sheets, covers, .lrc lyrics
     streams.ts           an HTTP server broadcasting endless silence, a radio station for what only a stream allows

@@ -69,10 +69,16 @@ $Sdk = Find-Sdk
 $Adb = Join-Path $Sdk 'platform-tools\adb.exe'
 if (-not (Test-Path $Adb)) { throw "No adb at ${Adb}: set ANDROID_HOME to the Android SDK." }
 
-if (-not $env:ANDROID_SERIAL)
+$Device = $env:ANDROID_SERIAL
+if ($Device)
 {
-    $device = Get-Devices | Select-Object -First 1
-    if (-not $device)
+    # A device over Wi-Fi comes back on another port after it is connected again.
+    if ((Get-Devices) -notcontains $Device) { throw "ANDROID_SERIAL is $Device, which adb does not see: connect it, or clear the variable to take the first device." }
+}
+else
+{
+    $Device = Get-Devices | Select-Object -First 1
+    if (-not $Device)
     {
         $emulator = Join-Path $Sdk 'emulator\emulator.exe'
         if (-not $Avd) { $Avd = & $emulator -list-avds | Select-Object -First 1 }
@@ -81,18 +87,27 @@ if (-not $env:ANDROID_SERIAL)
         Start-Process $emulator -ArgumentList '-avd', $Avd
         & $Adb wait-for-device
         while ((& $Adb shell getprop sys.boot_completed) -ne '1') { Start-Sleep -Seconds 2 }
-        $device = Get-Devices | Select-Object -First 1
+        $Device = Get-Devices | Select-Object -First 1
     }
-    # Gradle installs on every device unless told which.
-    $env:ANDROID_SERIAL = $device
 }
 
-Write-Step "Building and installing on $env:ANDROID_SERIAL"
-& (Join-Path $PSScriptRoot 'gradlew.bat') -p $PSScriptRoot installDebug
-if ($LASTEXITCODE -ne 0) { throw "Gradle failed with exit code $LASTEXITCODE." }
+Write-Step "Building and installing on $Device"
+# Gradle installs on every device unless told which. Told for this call alone: a variable the script set would stay
+# in the session that ran it, and name the device in every later run, after it is gone too.
+$keptSerial = $env:ANDROID_SERIAL
+$env:ANDROID_SERIAL = $Device
+try
+{
+    & (Join-Path $PSScriptRoot 'gradlew.bat') -p $PSScriptRoot installDebug
+    if ($LASTEXITCODE -ne 0) { throw "Gradle failed with exit code $LASTEXITCODE." }
+}
+finally
+{
+    $env:ANDROID_SERIAL = $keptSerial
+}
 
 if ($NoStart) { return }
 
 Write-Step 'Starting the app'
-& $Adb shell am start -n "$Package/.MainActivity" | Out-Null
+& $Adb -s $Device shell am start -n "$Package/.MainActivity" | Out-Null
 if ($LASTEXITCODE -ne 0) { throw "The app did not start: adb exit code $LASTEXITCODE." }

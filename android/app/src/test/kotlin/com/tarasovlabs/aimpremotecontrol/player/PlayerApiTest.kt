@@ -1,7 +1,7 @@
 package com.tarasovlabs.aimpremotecontrol.player
 
-import com.tarasovlabs.aimpremotecontrol.network.DigestAuth
 import com.tarasovlabs.aimpremotecontrol.network.HttpStatusException
+import com.tarasovlabs.aimpremotecontrol.network.LocalNetworks
 import com.tarasovlabs.aimpremotecontrol.network.PlayerHttp
 import com.tarasovlabs.aimpremotecontrol.network.PlayerStub
 import java.io.IOException
@@ -13,6 +13,7 @@ import mockwebserver3.MockWebServer
 import mockwebserver3.RecordedRequest
 import okhttp3.OkHttpClient
 import org.junit.After
+import org.junit.Before
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -24,13 +25,17 @@ class PlayerApiTest {
     // The app's own timeouts suit a player, not a computer busy with a build.
     private val patient = OkHttpClient.Builder().readTimeout(1, TimeUnit.MINUTES).build()
 
+    // What a player proved holds while the networks of the device stay: each test has its own.
+    @Before
+    fun newNetworks() = LocalNetworks.changed()
+
     @After
     fun close() = server.close()
 
     private fun api(dispatcher: Dispatcher = PlayerStub()): PlayerApi {
         server.dispatcher = dispatcher
         server.start()
-        return PlayerApi(PlayerHttp(server.hostName, server.port, "", "", patient))
+        return PlayerApi(PlayerHttp(server.url("/"), base = patient))
     }
 
     /** What the player was asked: the method, the path and the body. */
@@ -87,14 +92,14 @@ class PlayerApiTest {
     }
 
     @Test
-    fun signsACommandForAPlayerWithALogin() = runBlocking {
-        val stub = PlayerStub("user", "secret")
+    fun sendsACommandAsTheDeviceThePlayerLetIn() = runBlocking {
+        val stub = PlayerStub("token")
         server.dispatcher = stub
         server.start()
 
-        PlayerApi(PlayerHttp(server.hostName, server.port, "user", DigestAuth.passwordDigest("user", "secret"), patient)).next()
+        PlayerApi(PlayerHttp(server.url("/"), "token", patient)).next()
 
-        assertTrue(stub.seen.last()!!.startsWith("Digest "))
+        assertEquals("Bearer token", stub.seen.last())
     }
 
     @Test

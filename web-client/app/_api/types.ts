@@ -364,13 +364,15 @@ export type PlayerPatch = Partial<
     Pick<PlayerState, 'position' | 'volume' | 'mute' | 'repeat' | 'shuffle' | 'radioCapture'>
 >;
 
-// What the plugin's options page lets a client do.
+// What the player lets a client do: the permissions of its session, or without
+// one those of the plugin's options page.
 export type Permissions = {
     downloadTracks: boolean;
     uploadTracks: boolean;
     browseFiles: boolean;
     physicalDeletion: boolean;
     scheduler: boolean;
+    manageConnections: boolean;
 };
 
 export type Settings = {

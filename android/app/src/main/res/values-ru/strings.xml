@@ -29,39 +29,49 @@
     <string name="player_connect">Подключить</string>
     <string name="player_connecting">Подключение…</string>
     <string name="player_unreachable">Плеер не отвечает</string>
+    <string name="player_foreign_name">Плеер не принимает это имя: укажите адрес или имя в сети из его настроек</string>
+    <string name="player_untrusted">Сертификат по этому адресу не прошёл проверку</string>
     <string name="player_outdated">Обновите плагин в AIMP до версии %1$s или новее</string>
     <string name="player_more">Ещё: %1$s</string>
     <string name="player_edit">Изменить</string>
     <string name="player_delete">Удалить</string>
 
-    <!-- The words of the plugin's own settings: «Требовать авторизацию», «Имя пользователя», «Пароль». -->
-    <string name="auth_required">Требуется авторизация</string>
-    <string name="auth_refused">Неверное имя пользователя или пароль</string>
-    <string name="auth_username">Имя пользователя</string>
-    <string name="auth_password">Пароль</string>
-    <string name="auth_sign_in">Войти</string>
-    <string name="auth_show_password">Показать пароль</string>
-    <string name="auth_hide_password">Скрыть пароль</string>
+    <!-- The words of the web client's own request for access, and of the plugin's settings: «С подтверждением». -->
+    <string name="access_needed">Нужен доступ</string>
+    <string name="access_by_approval">Доступ с подтверждением</string>
+    <string name="access_title">Доступ к плееру</string>
+    <string name="access_sending">Отправка запроса…</string>
+    <string name="access_allow_at_player">Разрешите подключение на компьютере с AIMP.</string>
+    <string name="access_allow_at_player_or_device">Разрешите подключение на компьютере с AIMP или на другом подключённом устройстве.</string>
+    <string name="access_device_name">Имя устройства</string>
+    <string name="access_device_address">Адрес</string>
+    <string name="access_address_via">%1$s через %2$s</string>
+    <string name="access_cancel_request">Отменить запрос</string>
+    <string name="access_declined">Запрос отклонён.</string>
+    <string name="access_expired">На запрос никто не ответил.</string>
+    <string name="access_channel">Запросы на доступ</string>
+    <string name="access_channel_description">Устройства, которые ждут разрешения подключиться к плееру</string>
+    <string name="access_request_title">Запрос на доступ</string>
+    <string name="access_request_text">%1$s (%2$s) просит доступ к плееру</string>
+    <string name="access_request_via">%1$s (%2$s, через %3$s) просит доступ к плееру</string>
 
     <string name="edit_new_player">Новый плеер</string>
     <string name="edit_name">Название</string>
     <string name="edit_name_placeholder">Имя из настроек плагина</string>
-    <string name="edit_password_unchanged">(без изменений)</string>
     <string name="edit_address_placeholder">Например, 192.168.0.100</string>
     <string name="edit_icon">Значок</string>
     <string name="edit_address">Адрес</string>
     <string name="edit_address_required">Введите адрес</string>
-    <string name="edit_address_invalid">Имя компьютера или IP-адрес, без http:// и порта</string>
+    <string name="edit_address_invalid">Имя компьютера или IP-адрес без порта; https:// в начале — для шифрованного подключения</string>
     <string name="edit_address_use">Подставить в адрес</string>
     <string name="edit_port">Порт</string>
-    <string name="edit_section_auth">Авторизация</string>
     <string name="edit_section_launch">При запуске приложения</string>
     <string name="edit_auto_connect">Подключаться автоматически</string>
     <string name="edit_auto_connect_hint">Такой плеер один: у остальных настройка выключится</string>
     <string name="edit_delete">Удалить плеер</string>
 
     <string name="delete_title">Удалить плеер?</string>
-    <string name="delete_text">Он исчезнет из списка вместе с настройками и данными для входа.</string>
+    <string name="delete_text">Он исчезнет из списка вместе с настройками.</string>
 
     <string name="call_title">Во время звонка</string>
     <string name="call_nothing">Ничего</string>
@@ -108,7 +118,7 @@
     <string name="upload_no_length">Размер файла %1$s неизвестен: его нельзя отправить</string>
     <string name="upload_unknown">Файлы отправлены, но ответ плеера не пришёл: проверьте плейлист</string>
     <string name="upload_broken">Плеер раз за разом обрывает загрузку</string>
-    <string name="upload_disabled">Загрузка файлов выключена в настройках плагина</string>
+    <string name="upload_disabled">Загрузка файлов не разрешена этому устройству</string>
     <string name="upload_too_large">Файлы больше, чем плеер принимает за раз (%1$s)</string>
     <string name="upload_too_many">Слишком много файлов: %1$d, плеер принимает за раз до %2$d</string>
     <plurals name="shared_waiting">

@@ -1,6 +1,8 @@
 #pragma once
 
-#include "apiController.h"
+#include <string>
+
+#include "server/apiController.h"
 
 class IAIMPCore;
 class SharedSettings;
@@ -21,7 +23,13 @@ namespace webapi
 
 		void Register(IEndpointRouteBuilder &endpoints) override;
 
+		// Whether the path, decoded, is of the route that sends the file of an item: the one a browser is given a
+		// link to.
+		static bool IsItemFile(const std::string &path);
+
 	private:
+		static constexpr const char *ItemFileRoute = R"(/api/v1/playlists/([^/]+)/items/file)";
+
 		IAIMPCore *FCore;
 		const player::PlayerFeatures &FFeatures;
 		StateUpdateEvents &FEvents;

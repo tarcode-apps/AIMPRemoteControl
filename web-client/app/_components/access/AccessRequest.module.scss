@@ -1,0 +1,302 @@
+@use "../../_styles/mixins" as mixins;
+
+// A page the player refused, narrow: nothing of the client but a card with the way to ask, in the middle.
+.screen {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 20px;
+    box-sizing: border-box;
+    min-height: 100dvh;
+    padding: calc(16px + var(--safe-top)) calc(16px + var(--safe-right)) calc(16px + var(--safe-bottom))
+        calc(16px + var(--safe-left));
+    overflow-y: auto;
+}
+
+.card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    box-sizing: border-box;
+    width: min(400px, 100%);
+    padding: 32px 24px 24px;
+    border-radius: 28px;
+    background: var(--color-dialog);
+    text-align: center;
+}
+
+.note {
+    max-width: 360px;
+    margin: 0;
+    padding: 0 16px;
+    color: var(--color-text-secondary);
+    font-size: 13px;
+    line-height: 1.45;
+    text-align: center;
+}
+
+// Wide: what the player is on the left, the request on the right.
+.split {
+    display: flex;
+    flex: 1;
+    min-height: 100dvh;
+}
+
+// What the player is, in the middle of its column; the lines of its points start together.
+.panel {
+    display: flex;
+    flex: 0 0 min(40%, 520px);
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    padding: calc(48px + var(--safe-top)) 64px 48px calc(64px + var(--safe-left));
+    background: var(--color-dialog);
+    overflow-y: auto;
+}
+
+.host {
+    margin: 28px 0 0;
+    font-size: 28px;
+    text-align: center;
+    font-weight: var(--font-weight-medium);
+    overflow-wrap: anywhere;
+}
+
+.points {
+    display: flex;
+    flex-direction: column;
+    gap: 22px;
+    margin: 48px 0 0;
+    padding: 0;
+    list-style: none;
+
+    li {
+        display: flex;
+        gap: 14px;
+        font-size: 15px;
+        line-height: 1.45;
+    }
+}
+
+.pointIcon {
+    --icon-size: 22px;
+
+    display: flex;
+    color: var(--color-accent);
+}
+
+.side {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    box-sizing: border-box;
+    padding: 48px calc(48px + var(--safe-right)) 48px 96px;
+    overflow-y: auto;
+}
+
+.sideForm {
+    display: flex;
+    flex-direction: column;
+    width: min(440px, 100%);
+}
+
+// The logo, with rings going out of it while the device waits.
+.logo {
+    position: relative;
+    flex: none;
+    width: 64px;
+    height: 64px;
+
+    .split & {
+        width: 96px;
+        height: 96px;
+    }
+
+    img {
+        position: relative;
+        width: 100%;
+        height: 100%;
+    }
+
+    &.waiting {
+        @include mixins.waiting-rings(1.9);
+    }
+}
+
+@include mixins.waiting-ring-keyframes;
+
+.title {
+    margin: 18px 0 0;
+    font-size: 22px;
+    font-weight: var(--font-weight-medium);
+
+    .split & {
+        margin: 0;
+        font-size: 32px;
+    }
+}
+
+.chip {
+    --icon-size: 16px;
+
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    max-width: 100%;
+    margin: 10px 0 0;
+    padding: 5px 12px 5px 10px;
+    border-radius: 16px;
+    background: var(--color-surface);
+    color: var(--color-text-details);
+    font-size: 14px;
+    overflow-wrap: anywhere;
+}
+
+.intro {
+    margin: 20px 0 0;
+    font-size: 15px;
+    line-height: 1.45;
+}
+
+.actions {
+    display: flex;
+    flex-direction: column;
+    align-self: stretch;
+    gap: 8px;
+    margin-top: 24px;
+    user-select: none;
+
+    .split & {
+        flex-direction: row;
+        align-self: flex-start;
+        margin-top: 32px;
+    }
+}
+
+.wideButton {
+    width: 100%;
+
+    .split & {
+        width: auto;
+    }
+}
+
+// The steps, in a dialog and on a screen.
+.text {
+    margin: 8px 0;
+
+    .card &,
+    .split & {
+        margin: 12px 0 0;
+        font-size: 15px;
+        line-height: 1.45;
+    }
+}
+
+.label {
+    display: block;
+    margin: 12px 0 2px;
+}
+
+.name {
+    --text-field-font-size: 18px;
+
+    width: 100%;
+}
+
+.hint {
+    margin: 6px 0 8px;
+    font-size: 13px;
+    color: var(--color-text-secondary);
+}
+
+.error {
+    margin: 8px 0 0;
+    color: var(--color-accent);
+
+    .card &,
+    .split & {
+        align-self: stretch;
+        text-align: left;
+    }
+}
+
+// The device as the list of requests shows it, for the one who allows to find it there.
+.caption {
+    align-self: stretch;
+    margin: 20px 4px 8px;
+    color: var(--color-text-secondary);
+    font-size: 13px;
+    text-align: left;
+    // A sentence a line, as the texts break them.
+    white-space: pre-line;
+}
+
+.device {
+    display: flex;
+    align-items: center;
+    align-self: stretch;
+    gap: 14px;
+    padding: 14px 16px;
+    border-radius: 16px;
+    background: var(--color-surface);
+    text-align: left;
+}
+
+.deviceIcon {
+    --icon-size: 28px;
+
+    display: flex;
+    color: var(--color-accent);
+}
+
+.deviceFacts {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    margin: 0;
+
+    dt {
+        @include mixins.visually-hidden;
+    }
+
+    dd {
+        margin: 0;
+        overflow-wrap: anywhere;
+    }
+}
+
+.deviceName {
+    font-size: 16px;
+    font-weight: var(--font-weight-medium);
+}
+
+// Before the request, the name in the card is a field: the device names itself.
+.deviceNameLine {
+    --icon-size: 18px;
+
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 16px;
+    font-weight: var(--font-weight-medium);
+
+    > span {
+        color: var(--color-text-secondary);
+    }
+}
+
+.deviceNameField {
+    flex: 1;
+    min-width: 0;
+}
+
+.deviceAddress {
+    color: var(--color-text-details);
+    font-size: 14px;
+}

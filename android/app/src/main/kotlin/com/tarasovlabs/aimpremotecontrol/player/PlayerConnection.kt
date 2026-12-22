@@ -73,7 +73,7 @@ data class ConnectionTimes(
  *
  * It lives from when it is made until [close].
  *
- * @param http the requests to the player, under the login the stream is opened with.
+ * @param http the requests to the player, as the device the stream is opened as.
  * @param elapsed the time since the device started, its sleep included.
  * @param clock the time of day, which the web client reads too.
  * @param log takes what happened to the stream.
@@ -93,11 +93,15 @@ class PlayerConnection(
     private val statusFlow = MutableStateFlow(ConnectionStatus())
     private val refusedFlow = MutableStateFlow(false)
     private val stateFlow = MutableStateFlow<PlayerState?>(null)
+    private val waitingFlow = MutableStateFlow<List<WaitingRequest>?>(null)
     private val signalFlow = MutableSharedFlow<StreamSignal>(extraBufferCapacity = 64)
     private val restarts = MutableStateFlow(0)
 
     private var open = false
     private var hello: ServerEvent? = null
+
+    // What this stream told of the devices that wait, null until it has.
+    private var requests: ServerEvent? = null
     private var failures = 0
     private var heardAt = elapsed()
     private var wakeUntil = 0L
@@ -106,7 +110,7 @@ class PlayerConnection(
 
     val status: StateFlow<ConnectionStatus> = statusFlow.asStateFlow()
 
-    /** The player takes the login no more; the stream is not tried again. */
+    /** The player lets the device in no more; the stream is not tried again. */
     val refused: StateFlow<Boolean> = refusedFlow.asStateFlow()
 
     /**
@@ -116,8 +120,16 @@ class PlayerConnection(
     val state: StateFlow<PlayerState?> = stateFlow.asStateFlow()
 
     /**
+     * The devices that wait to be let in, as the player last told; null until it has, which it does only to a
+     * device that may manage its connections, and null again once the device manages them no more. Empty while the
+     * player's setting to tell of them is off. It stands through a loss of the player.
+     */
+    val waitingRequests: StateFlow<List<WaitingRequest>?> = waitingFlow.asStateFlow()
+
+    /**
      * The stream as it goes, for one listener: [StreamSignal.Open] whenever it opens, and its events but the
-     * pings. A listener that comes while the stream is open is told so, and gets the player's `hello` again.
+     * pings. A listener that comes while the stream is open is told so, and gets again the player's `hello` and what
+     * it last told of the devices that wait: the player tells each once.
      */
     val signals: Flow<StreamSignal> = flow {
         emitAll(
@@ -125,6 +137,7 @@ class PlayerConnection(
                 if (open) {
                     emit(StreamSignal.Open)
                     hello?.let { emit(StreamSignal.Event(it)) }
+                    requests?.let { emit(StreamSignal.Event(it)) }
                 }
             }
         )
@@ -147,8 +160,8 @@ class PlayerConnection(
         restart()
     }
 
-    /** A request was refused for its login. */
-    fun loginRefused() {
+    /** The player refused a request: it lets the device in no more. */
+    fun accessRefused() {
         refusedFlow.value = true
     }
 
@@ -216,6 +229,7 @@ class PlayerConnection(
                 when (signal) {
                     StreamSignal.Open -> {
                         open = true
+                        requests = null
                         signalFlow.emit(signal)
                         asking = launch { found(askState()) }
                     }
@@ -223,6 +237,11 @@ class PlayerConnection(
                     is StreamSignal.Event -> {
                         when (signal.event.name) {
                             "hello" -> hello = signal.event
+
+                            "accessRequests" -> {
+                                requests = signal.event
+                                waitingFlow.value = readWaitingRequests(signal.event.data)
+                            }
 
                             "player" -> {
                                 asking?.cancel()
@@ -236,6 +255,10 @@ class PlayerConnection(
                                 goOffline(closed = true)
                             }
                         }
+                        // The player tells of the devices that wait right after its hello, to a device that
+                        // manages them: anything else in their place says that this one manages no more, and what
+                        // it was told before the stream opened anew is void.
+                        if (requests == null && signal.event.name != "hello") waitingFlow.value = null
                         if (signal.event.name != "ping") signalFlow.emit(signal)
                     }
                 }

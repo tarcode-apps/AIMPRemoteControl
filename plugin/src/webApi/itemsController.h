@@ -1,9 +1,8 @@
 #pragma once
 
-#include "apiController.h"
+#include "server/apiController.h"
 
 class IAIMPCore;
-class SharedSettings;
 class StateUpdateEvents;
 
 namespace player
@@ -17,8 +16,8 @@ namespace webapi
 	class ItemsController : public IApiController
 	{
 	public:
-		ItemsController(IAIMPCore *core, const player::PlayerFeatures &features, StateUpdateEvents &events, const SharedSettings &settings)
-			: FCore(core), FFeatures(features), FEvents(events), FSettings(settings) {}
+		ItemsController(IAIMPCore *core, const player::PlayerFeatures &features, StateUpdateEvents &events)
+			: FCore(core), FFeatures(features), FEvents(events) {}
 
 		void Register(IEndpointRouteBuilder &endpoints) override;
 
@@ -26,6 +25,5 @@ namespace webapi
 		IAIMPCore *FCore;
 		const player::PlayerFeatures &FFeatures;
 		StateUpdateEvents &FEvents;
-		const SharedSettings &FSettings;
 	};
 }

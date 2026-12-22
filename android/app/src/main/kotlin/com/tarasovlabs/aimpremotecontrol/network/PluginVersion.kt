@@ -1,14 +1,14 @@
 package com.tarasovlabs.aimpremotecontrol.network
 
 /**
- * The header of every answer of the plugin, a refusal for want of a login too, with its version: `3.0.0.0`.
+ * The header of every answer of the plugin, a refusal of a device too, with its version: `3.0.0.0`.
  * The plugins before 3.0 send none.
  */
 internal const val PluginVersionHeader = "AIMP-Remote-Control-Version"
 
 /**
  * The oldest plugin the app works with, as the user is told of it: the web client that comes with an older
- * one reaches the player by itself, with a login the web view does not give it.
+ * one reaches the player by itself, and the web view has nothing to be let in with.
  */
 const val MinPluginVersion = "3.0"
 

@@ -1,5 +1,9 @@
 @use "../../_styles/mixins" as mixins;
 
+// Each of its custom properties, set from outside:
+// --dialog-scrollbar-gutter: the room kept for the scrollbar of the content, `stable` by default; `auto` for one whose
+//   blocks span its width, which the room would leave off centre while nothing scrolls.
+
 // The dialog keeps clear of the cutouts and the system bars itself, so what it
 // holds needs no room for them. It covers the connection banner, which is no
 // inset of its own.
@@ -68,27 +72,55 @@
     align-items: center;
     padding-right: 10px;
     overflow: hidden;
-    scrollbar-gutter: stable;
+    scrollbar-gutter: var(--dialog-scrollbar-gutter, stable);
+}
+
+// Centred on the title and the line under it.
+.titleIcon {
+    align-self: stretch;
+    display: flex;
+    align-items: center;
+    flex: none;
+    padding: 24px 0 8px 24px;
+}
+
+.titleText {
+    flex: 1;
+    min-width: 0;
+    padding: 24px 24px 8px;
+
+    .titleIcon + & {
+        padding-left: 16px;
+    }
 }
 
 // One line, so that a long title does not push the content down.
 .title {
     @include mixins.ellipsis;
 
-    flex: 1;
-    min-width: 0;
     margin: 0;
-    padding: 24px 24px 8px;
     font-size: 20px;
     font-weight: var(--font-weight-medium);
     color: var(--color-accent);
+}
+
+.subtitle {
+    margin: 2px 0 0;
+    font-size: 14px;
+    color: var(--color-text-secondary);
+}
+
+.subtitleLine {
+    @include mixins.ellipsis;
+
+    display: block;
 }
 
 .body {
     flex: 1;
     min-height: 0;
     overflow-y: auto;
-    scrollbar-gutter: stable;
+    scrollbar-gutter: var(--dialog-scrollbar-gutter, stable);
     padding: 0 24px;
 }
 

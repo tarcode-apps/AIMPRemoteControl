@@ -1,6 +1,7 @@
 package com.tarasovlabs.aimpremotecontrol.player
 
 import com.tarasovlabs.aimpremotecontrol.network.PlayerHttp
+import com.tarasovlabs.aimpremotecontrol.network.playerRoot
 import com.tarasovlabs.aimpremotecontrol.network.ServerEvent
 import com.tarasovlabs.aimpremotecontrol.network.StreamSignal
 import com.tarasovlabs.aimpremotecontrol.network.StreamStub
@@ -46,7 +47,7 @@ class PlayerConnectionTest {
 
     private fun connect(times: ConnectionTimes = this.times): PlayerConnection {
         val time = { System.nanoTime() / 1_000_000 }
-        return PlayerConnection(PlayerHttp(stub.host, stub.port, "", ""), times, time, time) {}.also { made = it }
+        return PlayerConnection(PlayerHttp(playerRoot(stub.host, stub.port)), times, time, time) {}.also { made = it }
     }
 
     /**
@@ -83,6 +84,35 @@ class PlayerConnectionTest {
     }
 
     @Test
+    fun keepsTheDevicesThatWaitToBeLetIn() {
+        val connection = connect()
+        val stream = stub.stream()
+        // Not told to a device that may not manage the player's connections.
+        assertNull(connection.waitingRequests.value)
+
+        stream.send(
+            "accessRequests",
+            """{"requests":[{"id":"5f0c","name":"Pixel","kind":"app","address":"10.0.0.2","host":"music.example","created":1}]}"""
+        )
+
+        val told = runBlocking { withTimeout(Patience) { connection.waitingRequests.first { it != null } } }
+        assertEquals(listOf(WaitingRequest("5f0c", "Pixel", "10.0.0.2", "music.example")), told)
+        stream.send("accessRequests", """{"requests":[]}""")
+        val none = runBlocking { withTimeout(Patience) { connection.waitingRequests.first { it!!.isEmpty() } } }
+        assertEquals(emptyList<WaitingRequest>(), none)
+    }
+
+    @Test
+    fun opensAStreamAnewThatToldNoRequestsOfAPlayer() {
+        val connection = connect(times.copy(firstRetry = 50, maxRetry = 50))
+        stub.stream().send("accessRequests", """{"requests":[{"name":"Pixel"}]}""")
+
+        // What sent it is not a player: the stream is tried again, and nothing is taken of it.
+        assertTrue(stub.opensWithin(Patience))
+        assertNull(connection.waitingRequests.value)
+    }
+
+    @Test
     fun tellsAListenerThatComesLateWhatItMissed() {
         val connection = connect()
         val first = connection.heard()
@@ -101,6 +131,43 @@ class PlayerConnectionTest {
         // Told of the open stream once, and of nothing else that came before it.
         assertEquals(event("queue", "3"), late.next())
         assertEquals(event("queue", "3"), first.next())
+    }
+
+    @Test
+    fun tellsAListenerThatComesLateOfTheDevicesThatWait() {
+        val connection = connect()
+        val first = connection.heard()
+        val stream = stub.stream()
+        assertEquals(StreamSignal.Open, first.next())
+        stream.send("hello", "1")
+        stream.send("accessRequests", """{"requests":[]}""")
+        assertEquals(event("hello", "1"), first.next())
+        assertEquals(event("accessRequests", """{"requests":[]}"""), first.next())
+
+        // The player tells of them once, as the stream opens.
+        val late = connection.heard()
+        assertEquals(StreamSignal.Open, late.next())
+        assertEquals(event("hello", "1"), late.next())
+        assertEquals(event("accessRequests", """{"requests":[]}"""), late.next())
+    }
+
+    @Test
+    fun forgetsTheDevicesThatWaitOnceAStreamTellsOfThemNoMore() {
+        val connection = connect()
+        val first = stub.stream()
+        first.send("hello", "1")
+        first.send("accessRequests", """{"requests":[{"id":"5f0c","name":"Pixel","address":"10.0.0.2"}]}""")
+        runBlocking { withTimeout(Patience) { connection.waitingRequests.first { it != null } } }
+        first.close()
+
+        // A stream that opens anew keeps the list until it says otherwise: to a device that manages the
+        // connections no more it tells of none, and goes on with something else.
+        val second = stub.stream()
+        second.send("hello", "1")
+        assertEquals(1, connection.waitingRequests.value?.size)
+        second.send("queue", "2")
+
+        runBlocking { withTimeout(Patience) { connection.waitingRequests.first { it == null } } }
     }
 
     @Test
@@ -178,7 +245,7 @@ class PlayerConnectionTest {
     }
 
     @Test
-    fun triesNoMoreOnceTheLoginIsRefused() {
+    fun triesNoMoreOnceTheDeviceIsRefused() {
         stub.status = 401
         val connection = connect()
 

@@ -124,8 +124,11 @@ fun PlayersScreen(viewModel: PlayersViewModel, onEdit: (id: String?) -> Unit) {
             player = player,
             address = item.address,
             online = item.online,
-            loginNeeded = item.loginNeeded,
+            approval = item.approval,
+            accessNeeded = item.accessNeeded,
             outdated = item.outdated,
+            untrusted = item.untrusted,
+            foreignName = item.foreignName,
             connecting = state.connecting == player.id,
             unreachable = player.id in state.unreachable,
             onConnect = { viewModel.connect(player) },
@@ -145,7 +148,7 @@ fun PlayersScreen(viewModel: PlayersViewModel, onEdit: (id: String?) -> Unit) {
             name = item.name,
             address = item.address,
             ip = item.ip,
-            loginNeeded = item.loginNeeded,
+            accessNeeded = item.accessNeeded,
             outdated = item.outdated,
             connecting = state.connecting == item.key,
             unreachable = item.key in state.unreachable,
@@ -298,14 +301,6 @@ fun PlayersScreen(viewModel: PlayersViewModel, onEdit: (id: String?) -> Unit) {
         }
     }
 
-    state.loginRequest?.let { request ->
-        LoginDialog(
-            login = request.player.login,
-            refused = request.refused,
-            onSignIn = viewModel::signIn,
-            onCancel = viewModel::dismissLogin
-        )
-    }
     state.saved.firstOrNull { it.player.id == callActionOf }?.let { item ->
         CallActionSheet(player = item.player, onChange = viewModel::save, onDismiss = { callActionOf = null })
     }

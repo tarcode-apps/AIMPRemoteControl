@@ -20,8 +20,8 @@ import kotlinx.coroutines.launch
 private const val Tag = "CoverLoader"
 
 /**
- * The covers of the session: a cover's address is its path on the connected player, which is asked under the
- * player's login, and the HTTP cache of the app keeps what it answers. A cover the player cannot give, for it
+ * The covers of the session: a cover's address is its path on the connected player, which is asked as the
+ * device the player let in, and the HTTP cache of the app keeps what it answers. A cover the player cannot give, for it
  * no longer knows it or is not there, is shown as [noCover], as a track without one is.
  */
 @OptIn(UnstableApi::class)

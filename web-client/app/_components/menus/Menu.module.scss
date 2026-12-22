@@ -21,9 +21,21 @@
     box-shadow: 0 4px 16px var(--color-shadow);
 }
 
+// Below its button first, else above it: for a button at the top, such as one in the title of a dialog.
+.below {
+    margin: 0 0 calc(8px + var(--safe-bottom));
+    position-area: block-end span-inline-start;
+    position-try-fallbacks: --menu-above, --menu-over;
+}
+
 @position-try --menu-below {
     position-area: block-end span-inline-start;
     margin: 0 0 calc(8px + var(--safe-bottom));
+}
+
+@position-try --menu-above {
+    position-area: block-start span-inline-start;
+    margin: calc(8px + var(--safe-top)) 0 0;
 }
 
 @position-try --menu-over {

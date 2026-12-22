@@ -1,4 +1,5 @@
 import { receiveAbout, type About } from '@/app/_api/about';
+import { connectionKeys, receiveAccessRequests, type AccessRequestRow } from '@/app/_api/connections';
 import { receiveEffects } from '@/app/_api/effects';
 import { favoriteKeys } from '@/app/_api/favorites';
 import { playerKeys, snapshot } from '@/app/_api/player';
@@ -61,6 +62,8 @@ export function useEventStream(client: QueryClient) {
             effects: (data: EffectsState) => receiveEffects(client, data),
             queue: invalidate(queueKeys.all),
             settings: invalidate(settingsKeys.all),
+            accessRequests: ({ requests }: { requests: AccessRequestRow[] }) => receiveAccessRequests(requests),
+            connections: invalidate(connectionKeys.all),
         };
 
         let opened = false;
@@ -69,18 +72,32 @@ export function useEventStream(client: QueryClient) {
         void transport.then(({ listen }) => {
             if (ended) return;
             end = listen(Object.keys(handlers), {
-                // Whatever changed while the stream was down went unheard.
                 opened() {
+                    // Whatever changed while the stream was down went unheard.
                     if (opened) void client.invalidateQueries();
                     opened = true;
+                    // Whether devices wait to be let in, the stream says again if this
+                    // session is still to know.
+                    receiveAccessRequests([]);
                 },
                 event: (name, data) => handlers[name](JSON.parse(data) as never),
+            });
+        });
+
+        // Another session, or none, is answered otherwise: with other permissions,
+        // or not at all. Not asked of a page the player has just refused.
+        let endAccess: (() => void) | undefined;
+        void transport.then(({ access }) => {
+            if (ended || !access) return;
+            endAccess = access.subscribe(() => {
+                if (!access.state().refused) void client.invalidateQueries();
             });
         });
 
         return () => {
             ended = true;
             end?.();
+            endAccess?.();
         };
     }, [client]);
 }

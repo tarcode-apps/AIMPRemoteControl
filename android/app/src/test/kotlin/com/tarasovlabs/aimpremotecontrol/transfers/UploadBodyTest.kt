@@ -57,7 +57,7 @@ class UploadBodyTest {
     }
 
     @Test
-    fun goesOnceToAPlayerThatAsksForItsLogin() {
+    fun goesOnceWhateverAsksForItAgain() {
         server.enqueue(MockResponse.Builder().code(401).build())
         server.enqueue(MockResponse.Builder().code(200).build())
         val sent = mutableListOf<Long>()
@@ -67,7 +67,7 @@ class UploadBodyTest {
             .build()
         server.start()
 
-        // The files are not sent again with the login: they may be in the playlist by then.
+        // The files are not sent a second time: they may be in the playlist by then.
         val code = answering.newCall(Request.Builder().url(server.url("/")).post(body).build()).execute()
             .use { it.code }
 

@@ -5,12 +5,14 @@
 #include <string>
 #include <vector>
 
+#include "access/accessRules.h"
 #include "pluginInfo.h"
 
 class IAIMPCore;
 
 struct Settings
 {
+	// The login the old app is asked for, by HTTP Digest.
 	struct AuthSettings
 	{
 		static constexpr const char *Realm = PLUGIN_AUTH_REALM;
@@ -29,6 +31,21 @@ struct Settings
 		static std::string NewNonceKey();
 	};
 
+	// The old Android app: whether the player answers its protocol and its search of the network at all, and
+	// with what login.
+	struct OldAppSettings
+	{
+		bool Enabled = false;
+		AuthSettings Auth;
+	};
+
+	struct AccessSettings
+	{
+		AccessMode Mode = AccessMode::Approval;
+		bool NotifyRequests = true;
+	};
+
+	// The permissions here are the default ones: of a request without a session, and of the old app.
 	struct FeatureSettings
 	{
 		bool PhysicalDeletion = false;
@@ -38,6 +55,8 @@ struct Settings
 		bool Scheduler = false;
 		bool BrowseFiles = false;
 		std::string UploadFolder;
+
+		Permissions DefaultPermissions() const;
 
 		static std::string DefaultUploadFolder();
 		std::string EffectiveUploadFolder() const;
@@ -57,12 +76,14 @@ struct Settings
 
 	// Empty for the computer's name, so that renaming the computer renames the player.
 	std::string PlayerName;
-	AuthSettings Auth;
+	OldAppSettings OldApp;
+	AccessSettings Access;
 	FeatureSettings Features;
 	NetworkSettings Network;
 	UpdateSettings Updates;
 
 	std::string EffectivePlayerName() const;
+	AccessRules Rules() const;
 	static std::string PlayerNameForStorage(const std::string &name);
 
 	static Settings Load(IAIMPCore *core);
@@ -82,6 +103,11 @@ struct UpdateRecord
 	static UpdateRecord Load(IAIMPCore *core);
 	void Save(IAIMPCore *core) const;
 };
+
+// The sessions of the devices as AccessControl stores them, kept with the settings. Not a setting either: the server
+// changes them.
+std::string LoadStoredSessions(IAIMPCore *core);
+void SaveStoredSessions(IAIMPCore *core, const std::string &sessions);
 
 class SharedSettings
 {

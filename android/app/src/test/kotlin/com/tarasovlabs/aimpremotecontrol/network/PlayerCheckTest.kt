@@ -6,7 +6,10 @@ import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import mockwebserver3.RecordedRequest
+import okhttp3.tls.HandshakeCertificates
+import okhttp3.tls.HeldCertificate
 import org.junit.After
+import org.junit.Before
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -14,6 +17,10 @@ import org.junit.Test
 
 class PlayerCheckTest {
     private val server = MockWebServer()
+
+    // What a player proved holds while the networks of the device stay: each test has its own.
+    @Before
+    fun newNetworks() = LocalNetworks.changed()
 
     @After
     fun closeServer() = server.close()
@@ -27,44 +34,58 @@ class PlayerCheckTest {
         override fun dispatch(request: RecordedRequest) = response
     })
 
-    private fun ask(login: String = "", password: String = "", timeout: Long = 5000): PlayerAnswer =
-        runBlocking { ask(server.hostName, server.port, login, DigestAuth.passwordDigest(login, password), timeout) }
+    private fun ask(token: String = "", timeout: Long = 5000): PlayerAnswer =
+        runBlocking { ask(server.url("/"), token, timeout) }
 
     @Test
     fun anOpenPlayerLetsIn() {
         serve(PlayerStub())
 
         assertEquals(PlayerAnswer.Ok, ask())
-        assertEquals(PlayerAnswer.Ok, ask("user", "secret"))
     }
 
     @Test
-    fun aGuardedPlayerWantsALogin() {
-        serve(PlayerStub("user", "secret"))
+    fun aPlayerThatAllowsItsDevicesWantsThisOneAllowed() {
+        serve(PlayerStub("token"))
 
-        assertEquals(PlayerAnswer.LoginNeeded, ask())
+        assertEquals(PlayerAnswer.AccessNeeded, ask())
     }
 
     @Test
-    fun aLoginWithoutItsPasswordWantsOne() {
-        serve(PlayerStub("user", "secret"))
+    fun theTokenOfTheDeviceLetsIn() {
+        serve(PlayerStub("token"))
 
-        assertEquals(PlayerAnswer.LoginNeeded, runBlocking { ask(server.hostName, server.port, "user", "", 5000) })
+        assertEquals(PlayerAnswer.Ok, ask("token"))
     }
 
     @Test
-    fun theRightLoginLetsIn() {
-        serve(PlayerStub("user", "secret"))
+    fun aTokenThePlayerDoesNotKnowIsRefusedAsNoneIs() {
+        serve(PlayerStub("token"))
 
-        assertEquals(PlayerAnswer.Ok, ask("user", "secret"))
+        assertEquals(PlayerAnswer.AccessNeeded, ask("other"))
     }
 
     @Test
-    fun aWrongLoginIsRefused() {
-        serve(PlayerStub("user", "secret"))
+    fun anotherPlayerAtTheAddressIsNotToldTheToken() {
+        val stranger = PlayerStub("other")
+        serve(stranger)
 
-        assertEquals(PlayerAnswer.LoginRefused, ask("user", "wrong"))
-        assertEquals(PlayerAnswer.LoginRefused, ask("other", "secret"))
+        assertEquals(PlayerAnswer.AccessNeeded, ask("token"))
+        assertEquals(listOf<String?>(null), stranger.seen)
+    }
+
+    @Test
+    fun aPlayerThatTakesNotTheNameIsToldApart() {
+        serve(MockResponse.Builder().code(403).addHeader(PluginVersionHeader, "3.0.0.0").build())
+
+        assertEquals(PlayerAnswer.ForeignName, ask())
+    }
+
+    @Test
+    fun anOpenPlayerLetsInWithATokenItDoesNotKnow() {
+        serve(PlayerStub())
+
+        assertEquals(PlayerAnswer.Ok, ask("other"))
     }
 
     @Test
@@ -75,12 +96,12 @@ class PlayerCheckTest {
     }
 
     @Test
-    fun anOutdatedPluginIsNotAskedForALogin() {
-        serve(PlayerStub("user", "secret", version = "2.0.1.0"))
+    fun anOutdatedPluginIsNotAskedToLetIn() {
+        serve(PlayerStub("token", version = "2.0.1.0"))
 
         assertEquals(PlayerAnswer.Outdated, ask())
-        assertEquals(PlayerAnswer.Outdated, ask("user", "secret"))
-        assertEquals(PlayerAnswer.Outdated, ask("user", "wrong"))
+        assertEquals(PlayerAnswer.Outdated, ask("token"))
+        assertEquals(PlayerAnswer.Outdated, ask("other"))
     }
 
     @Test
@@ -99,24 +120,12 @@ class PlayerCheckTest {
     }
 
     @Test
-    fun aLoginOtherThanDigestIsUnreachable() {
-        serve(
-            MockResponse.Builder().code(401)
-                .addHeader("WWW-Authenticate", "Basic realm=\"x\"")
-                .addHeader(PluginVersionHeader, "3.0.0.0")
-                .build()
-        )
-
-        assertEquals(PlayerAnswer.Unreachable("not a Digest challenge"), ask("user", "secret"))
-    }
-
-    @Test
     fun aClosedPortIsUnreachable() {
         server.start()
         val port = server.port
         server.close()
 
-        val answer = runBlocking { ask("localhost", port, "", "", 5000) }
+        val answer = runBlocking { ask(playerRoot("localhost", port), "", 5000) }
 
         assertTrue(answer.toString(), answer is PlayerAnswer.Unreachable)
     }
@@ -133,9 +142,30 @@ class PlayerCheckTest {
     }
 
     @Test
-    fun whatCannotBeAHostIsUnreachable() {
-        val answer = runBlocking { ask("a b", 3333, "", "", 5000) }
+    fun aCertificateTheSystemDoesNotTrustIsTold() {
+        // Signed by itself, as a proxy's own would be: no authority the system knows stands behind it.
+        val certificate = HeldCertificate.Builder().addSubjectAlternativeName("localhost").build()
+        server.useHttps(HandshakeCertificates.Builder().heldCertificate(certificate).build().sslSocketFactory())
+        serve(PlayerStub())
+
+        val answer = runBlocking { ask(playerRoot(server.hostName, server.port, https = true), "", 5000) }
+
+        assertTrue(answer.toString(), answer is PlayerAnswer.Untrusted)
+    }
+
+    @Test
+    fun plainHttpAtAnAddressOfHttpsIsUnreachable() {
+        serve(PlayerStub())
+
+        val answer = runBlocking { ask(playerRoot(server.hostName, server.port, https = true), "", 5000) }
 
         assertTrue(answer.toString(), answer is PlayerAnswer.Unreachable)
+    }
+
+    @Test
+    fun whatCannotBeATokenIsUnreachable() {
+        serve(PlayerStub())
+
+        assertTrue(ask("a\nb") is PlayerAnswer.Unreachable)
     }
 }

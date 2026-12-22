@@ -8,6 +8,10 @@ import styles from './Dialog.module.scss';
 export type DialogProps = {
     open: boolean;
     title: string;
+    // Before the title, such as the logo of what the dialog tells of.
+    icon?: ReactNode;
+    // Lines under the title, each cut to the width there is.
+    subtitle?: string | readonly string[];
     // At the end of the title, such as a button that switches a mode.
     titleAction?: ReactNode;
     onClose(): void;
@@ -34,9 +38,14 @@ function keepKeys(event: KeyboardEvent) {
 // A modal on the native dialog, which traps the focus and closes on Escape itself,
 // and on the back gesture as the drawer does: in the Android app's web view the
 // gesture goes back in the page's history, which knows nothing of the dialog.
+// A dialog over another goes beside it, not among its children: its form would be
+// one inside another, which the browser submits itself, past React, reloading the
+// page.
 export function Dialog({
     open,
     title,
+    icon,
+    subtitle,
     titleAction,
     onClose,
     onSubmit,
@@ -63,7 +72,8 @@ export function Dialog({
             ref={ref}
             className={clsx(styles.dialog, compact && styles.compact, className)}
             aria-labelledby={titleId}
-            onClose={onClose}
+            // React passes the close of a dialog inside this one up its tree as well.
+            onClose={event => event.target === event.currentTarget && onClose()}
             onKeyDown={keepKeys}
         >
             <form
@@ -74,9 +84,21 @@ export function Dialog({
                 }}
             >
                 <div className={styles.titleBar}>
-                    <h2 id={titleId} className={styles.title}>
-                        {title}
-                    </h2>
+                    {icon && <div className={styles.titleIcon}>{icon}</div>}
+                    <div className={styles.titleText}>
+                        <h2 id={titleId} className={styles.title}>
+                            {title}
+                        </h2>
+                        {subtitle && (
+                            <p className={styles.subtitle}>
+                                {[subtitle].flat().map((line, index) => (
+                                    <span key={index} className={styles.subtitleLine}>
+                                        {line}
+                                    </span>
+                                ))}
+                            </p>
+                        )}
+                    </div>
                     {titleAction}
                 </div>
                 {header && <div className={styles.header}>{header}</div>}

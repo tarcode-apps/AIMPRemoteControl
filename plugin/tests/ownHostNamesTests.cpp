@@ -1,12 +1,14 @@
 // OwnHostNames: the names a request may reach the computer by, and when the name servers are asked again.
-#include "ownHostNames.h"
+#include "server/ownHostNames.h"
 
+#include <atomic>
 #include <chrono>
 #include <map>
 #include <mutex>
 #include <optional>
 #include <string>
 #include <system_error>
+#include <thread>
 #include <vector>
 
 #include "check.h"
@@ -33,6 +35,15 @@ int main()
 			return answers[address];
 		},
 		[&] { return computer; }, [&] { return now; });
+	// Told on the thread that asks, after the waiting requests: the tests wait a moment for it.
+	std::atomic<int> changes = 0;
+	names.OnChange([&] { ++changes; });
+	const auto changedTimes = [&](int count)
+	{
+		for (int i = 0; i < 100 && changes < count; ++i)
+			std::this_thread::sleep_for(std::chrono::milliseconds(10));
+		return changes == count;
+	};
 
 	Check("the computer's name in lower case", names.Contains("vm-win-10"));
 	Check("the computer's name in mDNS", names.Contains("vm-win-10.local"));
@@ -44,6 +55,9 @@ int main()
 	// The name servers are asked on another thread; a name not known yet waits for their answer.
 	Check("a name the router gives, in lower case and without its dot", names.Contains("test.admin.lan"));
 	Check("an update asks the name servers", lookUps == 1);
+	Check("the names of the address", names.NamesOf("192.168.10.240") == std::vector<std::string>{"test.admin.lan"});
+	Check("of another none", names.NamesOf("192.168.10.241").empty());
+	Check("the change is told", changedTimes(1));
 	Check("about the addresses it is given", askedFor == std::vector<std::string>{"192.168.10.240"});
 	Check("a known name asks no name server", lookUps == 1);
 	names.Update({address});
@@ -58,6 +72,8 @@ int main()
 	Check("by asking the name servers again", lookUps == 2);
 	Check("another site's name", !names.Contains("evil.example"));
 	Check("which does not ask again so soon", lookUps == 2);
+	Check("the names in order", names.NamesOf("192.168.10.240") == std::vector<std::string>{"music.admin.lan", "test.admin.lan"});
+	Check("the second change is told", changedTimes(2));
 
 	now += OwnHostNames::AskAgainInterval;
 	answers["192.168.10.240"] = std::vector<std::string>{"music.admin.lan"};
@@ -74,6 +90,7 @@ int main()
 	answers["192.168.10.240"] = std::nullopt;
 	Check("name servers that do not answer are asked", !names.Contains("evil.example") && lookUps == 5);
 	Check("and leave the address the names it had", names.Contains("music.admin.lan"));
+	Check("which is no change", changedTimes(3) && changes == 3);
 
 	NetworkAddress tunnel;
 	tunnel.Address = "10.8.0.2";

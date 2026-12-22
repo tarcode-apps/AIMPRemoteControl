@@ -2,9 +2,8 @@
 
 #include <nlohmann/json.hpp>
 
-#include "apiController.h"
+#include "server/apiController.h"
 
-class SharedSettings;
 class SleepTimer;
 
 namespace webapi
@@ -12,7 +11,7 @@ namespace webapi
 	class TimerController : public IApiController
 	{
 	public:
-		TimerController(SleepTimer &timer, const SharedSettings &settings) : FTimer(timer), FSettings(settings) {}
+		explicit TimerController(SleepTimer &timer) : FTimer(timer) {}
 
 		void Register(IEndpointRouteBuilder &endpoints) override;
 
@@ -21,6 +20,5 @@ namespace webapi
 
 	private:
 		SleepTimer &FTimer;
-		const SharedSettings &FSettings;
 	};
 }

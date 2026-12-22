@@ -1,6 +1,6 @@
 #include "filesController.h"
 
-#include "apiErrors.h"
+#include "server/apiErrors.h"
 
 #include <optional>
 #include <string>
@@ -11,7 +11,7 @@
 #include "helpers/requestHelpers.h"
 #include "mainThreadRunner.h"
 #include "player/files.h"
-#include "settings.h"
+#include "server/requestScope.h"
 
 namespace
 {
@@ -78,9 +78,9 @@ namespace
 
 void webapi::FilesController::Register(IEndpointRouteBuilder &endpoints)
 {
-	endpoints.MapApi(HttpMethod::Get, "/api/v1/files", [core = FCore, &settings = FSettings](const ApiRequest &request) -> nlohmann::json
+	endpoints.MapApi(HttpMethod::Get, "/api/v1/files", [core = FCore](const ApiRequest &request) -> nlohmann::json
 			   {
-		if (!settings.Get().Features.BrowseFiles)
+		if (!requestScope::Permissions().BrowseFiles)
 			throw ApiError(403, "browseFilesDisabled");
 		const std::string path = QueryString(request, "path");
 		const player::FileFilter filter = FilterOf(request);

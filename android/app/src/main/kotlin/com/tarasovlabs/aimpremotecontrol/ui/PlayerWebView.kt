@@ -6,9 +6,11 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
+import android.net.http.SslError
 import android.util.Log
 import android.view.ViewGroup
 import android.webkit.HttpAuthHandler
+import android.webkit.SslErrorHandler
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
@@ -40,6 +42,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.tarasovlabs.aimpremotecontrol.App
 import com.tarasovlabs.aimpremotecontrol.bridge.BridgeSession
+import com.tarasovlabs.aimpremotecontrol.bridge.Shown
 import com.tarasovlabs.aimpremotecontrol.bridge.GreetedPlayer
 import com.tarasovlabs.aimpremotecontrol.bridge.Saved
 import com.tarasovlabs.aimpremotecontrol.bridge.SharedView
@@ -50,7 +53,6 @@ import com.tarasovlabs.aimpremotecontrol.bridge.WebBridge
 import com.tarasovlabs.aimpremotecontrol.network.HostForms
 import com.tarasovlabs.aimpremotecontrol.network.LocalNetworks
 import com.tarasovlabs.aimpremotecontrol.network.hostForms
-import com.tarasovlabs.aimpremotecontrol.network.playerRoot
 import com.tarasovlabs.aimpremotecontrol.network.sameOrigin
 import com.tarasovlabs.aimpremotecontrol.player.PlayerConnection
 import com.tarasovlabs.aimpremotecontrol.players.Player
@@ -74,27 +76,30 @@ private const val Tag = "PlayerWebView"
 
 /**
  * The web client of the connected player, loaded from the player itself. The pages are the player's public
- * ones; what needs the login, the client asks of the app over the bridge, and the app asks the player
- * through [connection]. [onLoginRefused] comes when the player takes the kept login no more, and
- * [onLoadFailed] when the page does not load. The page is told to show [shownPlaylist] as it greets the app, or at
- * once where it has; [onPlaylistShown] comes then.
+ * ones; what only a device the player lets in may ask, the client asks of the app over the bridge, and the app
+ * asks the player through [connection]. [onAccessRefused] comes when the player lets the device in no more, and
+ * [onLoadFailed] when the page does not load. The page is told to show [shown] as it greets the app, or at once
+ * where it has; [onShown] comes then.
  *
  * Back on the client's first screen leaves the app with the player connected, as the player's own app
- * would. The way to the other players is to disconnect, which the client offers: [onDisconnect].
+ * would. The way to the other players is to disconnect, which the client offers: [onDisconnect]. The client also
+ * offers to leave the player for good: [onLeave] has the player end the device's session, and throws where it did not.
  *
  * The web view is the player's alone. The page comes over plain HTTP and may be anybody's in the network,
  * so it gets nothing it asks another address for, a link that leads elsewhere opens in the browser, and the
- * web view answers no request for a login: an answer needs the password in clear, which the app does not keep.
+ * web view answers no request for a login: the app has none to give.
  */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun PlayerWebView(
     player: Player,
     connection: StateFlow<PlayerConnection?>,
-    shownPlaylist: Flow<String?>,
-    onPlaylistShown: () -> Unit,
+    shown: Flow<Shown?>,
+    onShown: () -> Unit,
     onDisconnect: () -> Unit,
-    onLoginRefused: () -> Unit,
+    onLeave: suspend () -> Unit,
+    onRequestAccess: () -> Unit,
+    onAccessRefused: () -> Unit,
     onLoadFailed: (reason: String) -> Unit
 ) {
     val app = LocalContext.current.applicationContext as App
@@ -136,10 +141,12 @@ fun PlayerWebView(
     // Where the requests of the page run: on the main thread, as the bridge hears the page and answers it.
     val scope = remember { MainScope() }
     DisposableEffect(scope) { onDispose { scope.cancel() } }
-    val root = remember(player.host, player.port) { playerRoot(player.host, player.port) }
+    val root = remember(player.host, player.port, player.https) { player.root }
     val disconnect by rememberUpdatedState(onDisconnect)
-    val playlistShown by rememberUpdatedState(onPlaylistShown)
-    val refused by rememberUpdatedState(onLoginRefused)
+    val leave by rememberUpdatedState(onLeave)
+    val requestAccess by rememberUpdatedState(onRequestAccess)
+    val shownOnPage by rememberUpdatedState(onShown)
+    val refused by rememberUpdatedState(onAccessRefused)
     val loadFailed by rememberUpdatedState(onLoadFailed)
     var view by remember { mutableStateOf<WebView?>(null) }
     var canGoBack by remember { mutableStateOf(false) }
@@ -162,6 +169,12 @@ fun PlayerWebView(
     LaunchedEffect(connection) {
         connection.awaitRefused()
         refused()
+    }
+    // A device that may manage the player's connections is told of the devices that wait to be let in in
+    // notifications, which need the user's leave from Android 13 on.
+    LaunchedEffect(connection) {
+        connection.awaitManager()
+        permissions.ask(AppPermission.Notifications)
     }
     // Out of sight the app may have slept, and its connections with it.
     LifecycleEventEffect(Lifecycle.Event.ON_START) { connection.value?.wake() }
@@ -186,6 +199,8 @@ fun PlayerWebView(
                         player = { GreetedPlayer(icon, forms?.ip, forms?.dns) },
                         onGreeting = { greeted = true },
                         onDisconnect = { disconnect() },
+                        onLeave = { leave() },
+                        onRequestAccess = { requestAccess() },
                         onSave = { saving ->
                             permissions.ask(AppPermission.Storage, AppPermission.Notifications)
                             permissions.answered()
@@ -205,8 +220,8 @@ fun PlayerWebView(
                         onCancelUpload = transfers.uploads::cancel,
                         shared = shared,
                         onDropShared = transfers.uploads::dropShared,
-                        shownPlaylist = shownPlaylist,
-                        onPlaylistShown = { playlistShown() },
+                        shown = shown,
+                        onShown = { shownOnPage() },
                         playerData = app.playerData.of(player.id),
                         log = WebBridge::log
                     )
@@ -265,8 +280,8 @@ fun PlayerWebView(
                                 }
 
                                 // The web view is told who asks and no more: not how, and not at which port, so
-                                // it cannot tell the player from whoever asks in its name. An answer needs the
-                                // password in clear, which the app does not keep.
+                                // it cannot tell the player from whoever asks in its name. The app has no login
+                                // to answer with: the player knows the device by its token.
                                 override fun onReceivedHttpAuthRequest(
                                     view: WebView,
                                     handler: HttpAuthHandler,
@@ -294,6 +309,15 @@ fun PlayerWebView(
                                 ) {
                                     if (request.isForMainFrame) loadFailed("${error.errorCode} ${error.description}")
                                 }
+
+                                // A certificate the system does not trust is not taken, as a browser would not
+                                // without the user's word; the app's own check found it first, as a rule.
+                                override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) {
+                                    handler.cancel()
+                                    if (root.sameOrigin(error.url.toHttpUrlOrNull() ?: return)) {
+                                        loadFailed("certificate: ${error.primaryError}")
+                                    }
+                                }
                             }
                             WebBridge.attach(this, root.toString().removeSuffix("/"), WebBridge(bridge))
                             loadUrl(root.toString())
@@ -307,7 +331,13 @@ fun PlayerWebView(
     }
 }
 
-/** Waits until the player takes the kept login no more. */
+/** Waits until the player tells of the devices that wait to be let in: this one may manage its connections. */
+@OptIn(ExperimentalCoroutinesApi::class)
+private suspend fun StateFlow<PlayerConnection?>.awaitManager() {
+    flatMapLatest { it?.waitingRequests ?: flowOf(null) }.first { it != null }
+}
+
+/** Waits until the player lets the device in no more. */
 @OptIn(ExperimentalCoroutinesApi::class)
 private suspend fun StateFlow<PlayerConnection?>.awaitRefused() {
     flatMapLatest { it?.refused ?: flowOf(false) }.first { it }

@@ -88,6 +88,41 @@ export function saveThroughApp(path: string): Promise<void> {
     });
 }
 
+// What the app answers the device's leaving with: nothing more where the player
+// ended the session, the player's status where it refused, or why there is no
+// answer. Where the session is ended the app leaves the player, and the page with
+// it, so the answer may not come.
+type LeaveMessage = { id: number; status?: number; error?: string };
+
+const leaves = new Map<number, (leave: LeaveMessage) => void>();
+
+onAppMessage('leave', message => {
+    const leave = message as unknown as LeaveMessage;
+    const settle = leaves.get(leave.id);
+    leaves.delete(leave.id);
+    settle?.(leave);
+});
+
+// The app has the player end the device's session, forgets its token and leaves
+// the player for its list of players.
+export function leaveThroughApp(): Promise<void> {
+    return new Promise((resolve, reject) => {
+        const id = ++lastId;
+        leaves.set(id, ({ status, error }) => {
+            if (error === 'network') reject(new NetworkError(error));
+            else if (error !== undefined) reject(new Error(`No leaving through the app: ${error}`));
+            else if (status !== undefined) reject(responseError(status, null, ''));
+            else resolve();
+        });
+        sendToApp({ type: 'leave', id });
+    });
+}
+
+// The app asks for the device and shows the request itself; nothing comes back.
+export function requestAccessThroughApp() {
+    sendToApp({ type: 'requestAccess' });
+}
+
 // What the app answers an upload with: how many files go, none where the user
 // picked none; or why it sends none.
 type UploadMessage = { id: number; files?: number; limit?: number; error?: string };

@@ -6,46 +6,53 @@ in the same package.
 
 ## Conventions
 
-|                |                                                                                                                                                                                                                                                                                                     |
-| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Transport      | JSON over HTTP under `/api/v1`, UTF-8, same port as everything else (3333)                                                                                                                                                                                                                          |
-| Other sites    | requests of a page of another site are refused with `403`, and so, with authentication off, are requests to a name that is not the computer's: see [the protocol](remote-control-protocol.md#requests-from-other-sites)                                                                             |
-| Authentication | the same HTTP Digest as the frozen protocol; every method, `GET` included                                                                                                                                                                                                                           |
-| Identifiers    | a playlist `id` is AIMP's own playlist id (string), stable across player restarts                                                                                                                                                                                                                   |
-| Version        | every answer of the server, a `401` and a static file too, has the header `AIMP-Remote-Control-Version` with the plugin's version (`3.0.0.0`), so that a client learns it before it has a login; the plugins before 3.0 send none                                                                   |
-| Field names    | camelCase                                                                                                                                                                                                                                                                                           |
-| Errors         | HTTP status plus `{"error": {"code": string, "message": string}}`; `code` is stable, `message` is for humans and comes in the language of the player's interface (`Langs/*.lng`, section `[AIMPRemoteControlErrors]`, keyed by `code`). An error may carry more fields, which its description names |
-| Limits         | request bodies above 16 MB, and chunked ones, whose size is unknown, are refused with `413`; only the [uploads](#post-apiv1playlistsidupload) take more, up to the `uploadLimit` of the [settings](#get-apiv1settings): 16 GB, 4 GB in the x86 build                                                |
+|             |                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Transport   | JSON over HTTP under `/api/v1`, UTF-8, same port as everything else (3333)                                                                                                                                                                                                                                                                                                                                           |
+| Other sites | requests of a page of another site are refused with `403`, and so, where the player answers without a session, are requests to a name that is not the computer's: see [the protocol](remote-control-protocol.md#requests-from-other-sites)                                                                                                                                                                           |
+| Access      | by the access mode of the plugin's settings: in the open mode anyone in the network, in the approval mode a device with a [session](#access), which sends `Authorization: Bearer <token>`; without one the answer is `401` with `WWW-Authenticate: Bearer`. A token or a ticket of no session is as none, in either mode: [`GET /api/v1/access`](#get-apiv1access) tells a device whether the player knows its token |
+| Identifiers | a playlist `id` is AIMP's own playlist id (string), stable across player restarts                                                                                                                                                                                                                                                                                                                                    |
+| Version     | every answer of the server, a `401` and a static file too, has the header `AIMP-Remote-Control-Version` with the plugin's version (`3.0.0.0`), so that a client learns it before it has a login; the plugins before 3.0 send none                                                                                                                                                                                    |
+| Field names | camelCase                                                                                                                                                                                                                                                                                                                                                                                                            |
+| Errors      | HTTP status plus `{"error": {"code": string, "message": string}}`; `code` is stable, `message` is for humans and comes in the language of the player's interface (`Langs/*.lng`, section `[AIMPRemoteControlErrors]`, keyed by `code`). An error may carry more fields, which its description names                                                                                                                  |
+| Limits      | request bodies above 16 MB, and chunked ones, whose size is unknown, are refused with `413`; only the [uploads](#post-apiv1playlistsidupload) take more, up to the `uploadLimit` of the [settings](#get-apiv1settings): 16 GB, 4 GB in the x86 build                                                                                                                                                                 |
 
 Error codes so far:
 
-| Status | `code`                     | Meaning                                                                                                                                          |
-| ------ | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `400`  | `invalidJson`              | the request body is not valid JSON                                                                                                               |
-| `400`  | `invalidQuery`             | a query parameter is missing, malformed or out of range                                                                                          |
-| `400`  | `invalidBody`              | the request body is not the expected object                                                                                                      |
-| `404`  | `playlistNotFound`         | no loaded playlist has this `id`                                                                                                                 |
-| `404`  | `groupNotFound`            | the playlist has no group with this index                                                                                                        |
-| `409`  | `playlistChanged`          | the `revision` in the request is not the playlist's current one                                                                                  |
-| `403`  | `playlistReadOnly`         | the playlist is read-only in the player, so it cannot be sorted or reordered                                                                     |
-| `404`  | `itemNotFound`             | an item index in the request is outside the playlist                                                                                             |
-| `404`  | `fileNotFound`             | the item has no file on disk to send: it is a stream, or its file is gone                                                                        |
-| `400`  | `itemInContainer`          | an item to delete from disk is a part of a container file, such as one track of a CUE sheet                                                      |
-| `403`  | `physicalDeletionDisabled` | deleting files from disk is not allowed in the plugin settings                                                                                   |
-| `403`  | `filesNotDeletable`        | some of the files to delete from disk cannot be deleted right now; `files` lists their paths                                                     |
-| `500`  | `playlistUpdateFailed`     | the player refused the change                                                                                                                    |
-| `500`  | `playerCommandFailed`      | the player refused a playback command or setting                                                                                                 |
-| `404`  | `coverNotFound`            | the item has no cover, the `key` is not the item's current one, or the image named by this hash is no longer known                               |
-| `409`  | `queueChanged`             | the `revision` in the request is not the playback queue's current one                                                                            |
-| `403`  | `browseFilesDisabled`      | browsing the computer's files is not allowed in the plugin settings, so neither is adding them by path                                           |
-| `404`  | `pathInaccessible`         | the folder does not exist or cannot be read                                                                                                      |
-| `403`  | `downloadDisabled`         | downloading tracks is not allowed in the plugin settings                                                                                         |
-| `403`  | `uploadDisabled`           | uploading tracks is not allowed in the plugin settings                                                                                           |
-| `507`  | `uploadNoSpace`            | the drive of the upload folder has no room for the uploaded file                                                                                 |
-| `500`  | `uploadFailed`             | a file could not be written into the upload folder, or the folder is no absolute path or cannot be created; nothing of the upload is left behind |
-| `403`  | `schedulerDisabled`        | timer functions are not allowed in the plugin settings                                                                                           |
-| `404`  | `presetNotFound`           | the player's equalizer library has no preset of this name                                                                                        |
-| `409`  | `presetExists`             | another equalizer preset already has the new name                                                                                                |
+| Status | `code`                     | Meaning                                                                                                                                                               |
+| ------ | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `400`  | `invalidJson`              | the request body is not valid JSON                                                                                                                                    |
+| `400`  | `invalidQuery`             | a query parameter is missing, malformed or out of range                                                                                                               |
+| `400`  | `invalidBody`              | the request body is not the expected object                                                                                                                           |
+| `404`  | `playlistNotFound`         | no loaded playlist has this `id`                                                                                                                                      |
+| `404`  | `groupNotFound`            | the playlist has no group with this index                                                                                                                             |
+| `409`  | `playlistChanged`          | the `revision` in the request is not the playlist's current one                                                                                                       |
+| `403`  | `playlistReadOnly`         | the playlist is read-only in the player, so it cannot be sorted or reordered                                                                                          |
+| `404`  | `itemNotFound`             | an item index in the request is outside the playlist                                                                                                                  |
+| `404`  | `fileNotFound`             | the item has no file on disk to send: it is a stream, or its file is gone                                                                                             |
+| `400`  | `itemInContainer`          | an item to delete from disk is a part of a container file, such as one track of a CUE sheet                                                                           |
+| `403`  | `physicalDeletionDisabled` | deleting files from disk is not allowed for the request                                                                                                               |
+| `403`  | `filesNotDeletable`        | some of the files to delete from disk cannot be deleted right now; `files` lists their paths                                                                          |
+| `500`  | `playlistUpdateFailed`     | the player refused the change                                                                                                                                         |
+| `500`  | `playerCommandFailed`      | the player refused a playback command or setting                                                                                                                      |
+| `404`  | `coverNotFound`            | the item has no cover, the `key` is not the item's current one, or the image named by this hash is no longer known                                                    |
+| `409`  | `queueChanged`             | the `revision` in the request is not the playback queue's current one                                                                                                 |
+| `403`  | `browseFilesDisabled`      | browsing the computer's files is not allowed for the request, so neither is adding them by path                                                                       |
+| `404`  | `pathInaccessible`         | the folder does not exist or cannot be read                                                                                                                           |
+| `403`  | `downloadDisabled`         | downloading tracks is not allowed for the request                                                                                                                     |
+| `403`  | `uploadDisabled`           | uploading tracks is not allowed for the request                                                                                                                       |
+| `507`  | `uploadNoSpace`            | the drive of the upload folder has no room for the uploaded file                                                                                                      |
+| `500`  | `uploadFailed`             | a file could not be written into the upload folder, or the folder is no absolute path or cannot be created; nothing of the upload is left behind                      |
+| `403`  | `schedulerDisabled`        | timer functions are not allowed in the plugin settings                                                                                                                |
+| `404`  | `presetNotFound`           | the player's equalizer library has no preset of this name                                                                                                             |
+| `409`  | `presetExists`             | another equalizer preset already has the new name                                                                                                                     |
+| `404`  | `accessRequestNotFound`    | no request for access has this secret or this id: it was never made, was withdrawn, pushed out of the list, is older than ten minutes, or its answer was already told |
+| `404`  | `sessionNotFound`          | no session has this id, or the request came without a session                                                                                                         |
+| `403`  | `connectionsDisabled`      | the request may not manage connections                                                                                                                                |
+| `403`  | `permissionNotHeld`        | the permissions to give have one that the session giving them lacks itself                                                                                            |
+
+The errors that end in `Disabled` tell that the permissions of the request lack one: those of its [session](#access), or
+the default ones of the plugin's options page for a request without a session.
 
 ## Playlists
 
@@ -1150,16 +1157,288 @@ What the client may know of the plugin's settings, grouped so that more can be a
     "uploadTracks": true,
     "browseFiles": false,
     "physicalDeletion": false,
-    "scheduler": true
+    "scheduler": true,
+    "manageConnections": false
   },
   "uploadLimit": 17179869184,
   "uploadFileLimit": 100000
 }
 ```
 
-`permissions` are the client permissions of the plugin's options page. The [`settings` event](#get-apiv1events) tells
-when they change. `uploadLimit` is the largest upload body in bytes and `uploadFileLimit` the most parts it may have, so
-that the client can refuse a bigger one before sending it.
+`permissions` are what the request may do: the permissions of its [session](#access), or without one the default ones of
+the plugin's options page, which never have `manageConnections`. The [`settings` event](#get-apiv1events) tells when
+they change. `uploadLimit` is the largest upload body in bytes and `uploadFileLimit` the most parts it may have, so that
+the client can refuse a bigger one before sending it.
+
+## Access
+
+Whom the API answers is a setting of the plugin, the access mode:
+
+- `open`: anyone in the network, without a session. Such a request has the default permissions of the plugin's options
+  page.
+- `approval`: the devices that were let in, each with a session and permissions of its own.
+
+A device gets a session by asking for it. It makes a request; somebody allows it, at the player's computer or on a
+device whose session may manage [connections](#connections); the device, which asks for the state of its request
+meanwhile, is told a token. There is no password and no code: who allows a request knows its row by the name and the
+address of the device. The token is 32 random bytes in hex, of which the player keeps a hash. A session has no term: it
+ends when it is revoked or its device leaves. It is kept, in the player's profile too, once its device has used the
+token: one whose token was not used in ten minutes, as when the answer that told it was lost on its way, is closed, and
+none of them outlives a restart of the player. Sessions are the same in both modes; in the open one a device asks for a
+session to get more than the default permissions.
+
+A token of no session is answered as a request without a token is: with the default permissions in the open mode, with
+`401` in the approval mode. So a device need not forget a token that was refused: the player that refused it may be
+another one that had the address for a while, and `GET /api/v1/access` tells whether a token is known.
+
+Nothing here is encrypted: whoever can read the network's traffic reads the tokens too. The approval mode keeps out the
+devices that merely are in the network, not one that listens to it.
+
+Nor does plain HTTP tell a device which player it talks to: in another network another one may have the address. A
+device that sends its token by itself, as the Android app does, asks for a [proof](#post-apiv1accessproof) of its
+session first, and does not tell the token to a player that gives none. Over HTTPS, as through a proxy, the certificate
+tells the player, and a browser has no use for the proof: the page it would ask from is the address's own.
+
+The routes of a request, of the device and of the proof answer anyone, in either mode, and take a body of 4 KB at most.
+
+### `GET /api/v1/access/device`
+
+The device as the player sees it, for the device to show before it asks: what a request of it would have.
+
+```json
+{ "address": "192.168.1.5", "host": null }
+```
+
+`address` and `host` are those of [a request](#post-apiv1accessrequests).
+
+### `POST /api/v1/access/requests`
+
+Asks to be let in.
+
+```json
+{ "name": "Chrome on Windows", "kind": "browser" }
+```
+
+`kind` is `browser` or `app`. Of `name` the player keeps one line without spaces around it, at most 256 bytes, and
+without the characters that show nothing or turn the text around, by which a name could look like another.
+
+```json
+{
+  "id": "5f0c3a9e2b7d4c18",
+  "secret": "9b1c…",
+  "name": "Chrome on Windows",
+  "address": "192.168.1.5",
+  "host": null,
+  "hasManagers": true
+}
+```
+
+`secret`, 32 random bytes in hex, is what the device learns its answer by, and nobody else knows it. `id` names the row
+of the request to who allows it. `name` and `address` are the device as the player sees it, for the device to show
+beside "allow the connection": they are what the row is known by. `hasManagers` tells whether a connected device could
+allow the request, or the player's computer alone.
+
+`host` is the name the request was sent to when it is none of the computer's, in lower case and without the port; `null`
+for a request sent to an address or to a name of the computer. In the approval mode no name is refused, so that the
+player may stand behind a proxy with a domain of its own, and these routes need no token; a page of another site that
+has pointed its name at the player (DNS rebinding) can therefore ask for access too, from the address of the device it
+is open on. The name is what tells the two apart: the owner's own domain, or a site that asks for itself. Whoever allows
+a request with a `host` is shown the name and asked again; a client that manages connections does the same.
+
+The list is kept in memory and holds eight requests that wait. A new one beyond that pushes out the oldest request of
+the address that holds the most, so that one address cannot take the whole list. A request lives ten minutes. Neither a
+refusal nor the sessions of an address hold back its next request.
+
+Errors: `400 invalidBody`.
+
+### `POST /api/v1/access/requests/state`
+
+What became of a request, by its secret: `{"secret": "9b1c…"}`. The device asks every few seconds; the request holds no
+connection open.
+
+| Answer                                      | Meaning                                                                                |
+| ------------------------------------------- | -------------------------------------------------------------------------------------- |
+| `{"state": "pending", "hasManagers": true}` | nobody has answered yet                                                                |
+| `{"state": "allowed", "token": "4e7a…"}`    | the device is let in: a session was opened for it with this answer, and this its token |
+| `{"state": "declined"}`                     | the request was declined; the device may make another at once                          |
+
+An answer other than `pending` is told once, and the request is gone with it. It waits for its device ten minutes from
+the moment it was given.
+
+Errors: `400 invalidBody`, `404 accessRequestNotFound`.
+
+### `POST /api/v1/access/requests/withdraw`
+
+Takes a request back, by its secret: `{"secret": "9b1c…"}`. The response is an empty object, whether the request was
+still there or not.
+
+Errors: `400 invalidBody`.
+
+### `POST /api/v1/access/proof`
+
+Proves that the player has the session of a token, to a device that has not told it the token.
+
+```json
+{
+  "tokenId": "03111fb2d75652051d96cfb0111376554de0cd6ccc3729a73fb3d8e48edb29e0",
+  "nonce": "000102030405060708090a0b0c0d0e0f"
+}
+```
+
+`tokenId` names the session without telling the token: the SHA-256 of the SHA-256 of the token. `nonce` is 16 random
+bytes the device makes up for this one question. Like every hash here they are lower-case hex, and are hashed as that
+text.
+
+```json
+{ "proof": "f9cda6df0e2eabd5a6311981f6c143e846a9ff75db48e3803f65d280d4404e11" }
+```
+
+`proof` is the HMAC-SHA-256 of `nonce` by the SHA-256 of the token: what the player keeps of a token, and what nobody
+but its device can make. The example is of the token `4e7a`. The device compares the proof with its own. Asking is no
+use of the token: a session that was only proved is not kept.
+
+The proof tells the player from another one at the address. It does not stop one who passes the question on to the
+player while the device waits, nor one who reads the traffic.
+
+Errors: `400 invalidBody`, `404 sessionNotFound` for a token of no session.
+
+### `GET /api/v1/access`
+
+Who the request is to the player.
+
+```json
+{
+  "mode": "approval",
+  "session": { "id": "c41d0e7f5a2b9c36", "name": "Chrome on Windows", "kind": "browser", "created": 1797800000000 },
+  "permissions": {
+    "downloadTracks": true,
+    "uploadTracks": false,
+    "browseFiles": false,
+    "physicalDeletion": false,
+    "scheduler": false,
+    "manageConnections": false
+  }
+}
+```
+
+`session` is `null` for a request without one. `created` is in milliseconds since 1970. `permissions` are the same
+object as in the [settings](#get-apiv1settings).
+
+### `DELETE /api/v1/access/session`
+
+Ends the session of the request: its device leaves. The response is an empty object.
+
+Errors: `404 sessionNotFound` for a request without a session.
+
+### `POST /api/v1/access/tickets`
+
+A ticket for a request that cannot carry the token: a browser's `EventSource` and a link to a file send no header of the
+page's.
+
+```json
+{ "path": "/api/v1/playlists/%7BA1B2C3D4-...%7D/items/file?uri=C%3A%5CMusic%5Ctrack.mp3" }
+```
+
+`path` is the path and the query of the request to make, under `/api/` and of 8192 bytes at most. The answer is
+`{"ticket": "0f3b…"}`, and the request is made with the parameter `ticket` added to its query. A ticket is good for a
+`GET` of that one resource and for as long as the session lasts, but no longer than a minute; one for the
+[file of an item](#get-apiv1playlistsiditemsfileuri) is good for a day, so that a browser goes on with the file after a
+pause or a lost connection. The time is checked when a request begins: a file that is being sent is sent to its end.
+Within its time a ticket may be used again, and is not spent by a file sent whole. The resource is compared as the
+server reads it, not as text: the order of the parameters and the way they are escaped do not matter. Tickets are kept
+in memory, so none outlives a restart of the player; a session keeps 1024 of them, and beyond that a new one takes the
+place of its first.
+
+Errors: `400 invalidBody`, `404 sessionNotFound` for a request without a session.
+
+## Connections
+
+The devices: those asking to be let in and the sessions of those that were. For a request whose permissions have
+`manageConnections`; any other is refused with `403 connectionsDisabled`. The player's options page shows the same
+lists.
+
+### `GET /api/v1/connections`
+
+```json
+{
+  "requests": [
+    { "id": "5f0c3a9e2b7d4c18", "name": "Guest's phone", "kind": "app", "address": "192.168.1.7", "host": null, "created": 1797800100000, "allowed": false }
+  ],
+  "sessions": [
+    {
+      "id": "c41d0e7f5a2b9c36",
+      "name": "Chrome on Windows",
+      "kind": "browser",
+      "permissions": {
+        "downloadTracks": true,
+        "uploadTracks": true,
+        "browseFiles": true,
+        "physicalDeletion": false,
+        "scheduler": true,
+        "manageConnections": true
+      },
+      "created": 1797800000000,
+      "lastUsed": 1797800120000,
+      "address": "192.168.1.5",
+      "current": true
+    }
+  ],
+  "defaultPermissions": {
+    "downloadTracks": true,
+    "uploadTracks": false,
+    "browseFiles": false,
+    "physicalDeletion": false,
+    "scheduler": false,
+    "manageConnections": false
+  }
+}
+```
+
+Both lists are oldest first; the times are milliseconds since 1970. `address` of a session is where its last request
+came from, and `lastUsed` when. `current` marks the session of the request itself. `host` of a request is the
+[other name it came through](#post-apiv1accessrequests), to show beside its address and to ask about before it is
+allowed. An `allowed` request was allowed, and its device has not come for its session yet: the row stays until it does,
+under the name the session will have, and goes with the age of the answer if it never comes. `defaultPermissions` are
+those of the plugin's options page, which a client offers for a new device before they are changed.
+
+### `POST /api/v1/connections/requests/{id}/allow`
+
+Lets the device of a request in, with the permissions of the body: every one of the six named, as in
+`{"permissions": {…}}`. A `name` in the body, made fit for a list as the name of a request is, is the session's in place
+of the one the device asked with. The session opens when the device next asks for the state of its request; until then
+the row of the request is listed as `allowed`. The response is an empty object.
+
+A session gives no permission it lacks itself: such a request is refused, and the request for access waits on.
+
+Errors: `400 invalidBody`, `403 permissionNotHeld`, `404 accessRequestNotFound`.
+
+### `POST /api/v1/connections/requests/{id}/decline`
+
+Declines a request, which only takes its row away: the device is told and may ask again. The response is an empty
+object.
+
+Errors: `404 accessRequestNotFound`.
+
+### `PATCH /api/v1/connections/sessions/{id}`
+
+Changes a session: its permissions, every one of the six named, its name, or both, as in
+`{"permissions": {…}, "name": "Phone"}`. Permissions it had stay even where the session of the request lacks them, and
+any may be taken away; one that the session did not have is given only by a session that has it, and a refusal of that
+changes nothing. The name is made fit for a list as the name of a request is; one of nothing is refused. The stream of
+the device hears a `settings` event at once. The response is an empty object.
+
+Errors: `400 invalidBody`, `403 permissionNotHeld`, `404 sessionNotFound`.
+
+### `DELETE /api/v1/connections/sessions/{id}`
+
+Revokes a session. Its token lets in no more, and its event streams and uploads end. The response is an empty object.
+
+Errors: `404 sessionNotFound`.
+
+### `DELETE /api/v1/connections/sessions`
+
+Ends every session, that of the request too, and drops every request for access: all devices ask again. The response is
+an empty object.
 
 ## Events
 
@@ -1169,21 +1448,26 @@ A [Server-Sent Events](https://html.spec.whatwg.org/multipage/server-sent-events
 server sends `retry: 3000` first, so a browser `EventSource` reconnects three seconds after a drop, then one event per
 change; the payload is a JSON object.
 
-| `event`     | When                                                                                                                                                   | `data`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `hello`     | right after connecting, and again when the player is renamed in the plugin settings or its update check finds another version                          | `{"pluginVersion": "2.0.0.0", "aimpVersion": "v6.00.3090", "name": "DESKTOP-OFFICE", "pluginUpdate": {"version": "2.0.3", "published": "2026-12-03"}, "features": {"groupShuffle": true}}` — `name` is the one set in the plugin settings, else the computer's; `pluginUpdate` is the newer published release of the plugin its update check found, with the day it came out (`YYYY-MM-DD` in UTC, `null` where GitHub did not say), `null` for none (plugins before 3.0 leave it out); `features.groupShuffle` tells whether the player has the group shuffles of the [sort](#post-apiv1playlistsidsort); compare `pluginVersion` with the previous connection's to learn that the plugin was updated while the page was open |
-| `player`    | playback state, track, a seek, volume, mute, repeat, shuffle, radio capture, or a change of the playing playlist that may have moved the track's index | the same object as [`GET /api/v1/player`](#get-apiv1player)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| `playlists` | a playlist was added, removed, renamed or its content changed                                                                                          | `{"playlists": [{"id": "{A1B2C3D4-...}", "revision": 7}, …]}` — every loaded playlist with its current revision                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| `queue`     | an entry was added, removed or moved, the player took the next track out, or the queue was suspended or resumed                                        | `{"revision": 12, "count": 3, "suspended": false}` — enough for a badge; the list itself is [`GET /api/v1/queue`](#get-apiv1queue)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| `timer`     | the sleep timer was set, cancelled or fired, or began to wait for the end of the playing track                                                         | the same object as [`GET /api/v1/timer`](#get-apiv1timer)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| `effects`   | the balance, speed, tempo, pitch, a sound effect or the equalizer changed, in the player's window or through the API                                   | the same object as [`GET /api/v1/effects`](#get-apiv1effects)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| `settings`  | the plugin's settings were saved on its options page                                                                                                   | the same object as [`GET /api/v1/settings`](#get-apiv1settings)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| `ping`      | after 30 s without events                                                                                                                              | `{}` — nothing changed                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| `shutdown`  | the player is closing; the stream ends after it                                                                                                        | `{}` — tells a closed player from a lost connection, which ends the stream without a word                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `event`          | When                                                                                                                                                                                                                                                                                       | `data`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `hello`          | right after connecting, and again when the player is renamed or its access mode changed in the plugin settings, or its update check finds another version                                                                                                                                  | `{"pluginVersion": "3.0.0.0", "aimpVersion": "v6.00.3090", "name": "DESKTOP-OFFICE", "pluginUpdate": {"version": "2.0.3", "published": "2026-12-03"}, "access": "open", "features": {"groupShuffle": true}}` — `name` is the one set in the plugin settings, else the computer's; `pluginUpdate` is the newer published release of the plugin its update check found, with the day it came out (`YYYY-MM-DD` in UTC, `null` where GitHub did not say), `null` for none (plugins before 3.0 leave it out); `access` is the [access mode](#access), `open` or `approval` (plugins before 3.0 leave it out too); `features.groupShuffle` tells whether the player has the group shuffles of the [sort](#post-apiv1playlistsidsort); compare `pluginVersion` with the previous connection's to learn that the plugin was updated while the page was open |
+| `player`         | playback state, track, a seek, volume, mute, repeat, shuffle, radio capture, or a change of the playing playlist that may have moved the track's index                                                                                                                                     | the same object as [`GET /api/v1/player`](#get-apiv1player)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `playlists`      | a playlist was added, removed, renamed or its content changed                                                                                                                                                                                                                              | `{"playlists": [{"id": "{A1B2C3D4-...}", "revision": 7}, …]}` — every loaded playlist with its current revision                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `queue`          | an entry was added, removed or moved, the player took the next track out, or the queue was suspended or resumed                                                                                                                                                                            | `{"revision": 12, "count": 3, "suspended": false}` — enough for a badge; the list itself is [`GET /api/v1/queue`](#get-apiv1queue)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `timer`          | the sleep timer was set, cancelled or fired, or began to wait for the end of the playing track                                                                                                                                                                                             | the same object as [`GET /api/v1/timer`](#get-apiv1timer)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `effects`        | the balance, speed, tempo, pitch, a sound effect or the equalizer changed, in the player's window or through the API                                                                                                                                                                       | the same object as [`GET /api/v1/effects`](#get-apiv1effects)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `settings`       | what the stream's request may do changed: the permissions of its session, or the default ones on the plugin's options page                                                                                                                                                                 | the same object as [`GET /api/v1/settings`](#get-apiv1settings), with the permissions of the stream's own session                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `accessRequests` | right after `hello`, and when the list of the requests that wait for an answer changes: a device asked to be let in, or its request was answered, withdrawn or grew too old. Only on the stream of a session that may manage [connections](#connections)                                   | `{"requests": […]}` — the rows that wait for an answer, as in [`GET /api/v1/connections`](#get-apiv1connections); empty while the plugin's setting to tell of the requests is off, so that a client shows no mark of them, and told empty once to a session that manages connections no more                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `connections`    | the lists of [`GET /api/v1/connections`](#get-apiv1connections) changed: a request was made, answered, withdrawn or grew too old, a device came for its session, or a session was renamed, given other permissions or revoked. Only on the stream of a session that may manage connections | `{}` — the lists are asked for anew; a client that shows them needs to ask again by itself only for the time each device was last heard                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `ping`           | after 30 s in which the stream sent nothing                                                                                                                                                                                                                                                | `{}` — nothing changed                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `shutdown`       | the player is closing; the stream ends after it                                                                                                                                                                                                                                            | `{}` — tells a closed player from a lost connection, which ends the stream without a word                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+
+A stream ends when its session is revoked, and one let in without a session when the access mode turns to approval.
 
 A track switch raises several player changes within a few milliseconds, with a stopped player in between, and a slider
 dragged in the player's window raises an effects change per step, as one queue request raises a queue change per item;
-the stream waits for a 100 ms lull and sends one `player`, `queue` or `effects` event with the state after the burst.
+the stream waits for a 100 ms lull, for a second at most, and sends one `player`, `queue` or `effects` event with the
+state after the burst.
 
 The `ping` keeps intermediaries from closing an idle connection, lets the server notice a client that went away, and
 lets a client notice a connection that died without a word, which a browser's `EventSource` goes on calling open: a

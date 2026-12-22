@@ -33,43 +33,57 @@
     <string name="player_connect">Connect</string>
     <string name="player_connecting">Connecting…</string>
     <string name="player_unreachable">The player does not answer</string>
+    <!-- At an address of https://: what answers has a certificate the system does not trust, or one of another name. -->
+    <string name="player_foreign_name">The player does not take this name: use an address or a network name from its settings</string>
+    <string name="player_untrusted">The certificate at this address did not pass the check</string>
     <string name="player_outdated">Update the plugin in AIMP to version %1$s or later</string>
     <string name="player_more">More: %1$s</string>
     <string name="player_edit">Edit</string>
     <string name="player_delete">Delete</string>
 
-    <!-- The words of the plugin's own settings: "Require authentication", "Username", "Password". -->
-    <string name="auth_required">Authentication required</string>
-    <string name="auth_refused">Wrong username or password</string>
-    <string name="auth_username">Username</string>
-    <string name="auth_password">Password</string>
-    <string name="auth_sign_in">Sign in</string>
-    <string name="auth_show_password">Show the password</string>
-    <string name="auth_hide_password">Hide the password</string>
+    <!-- The words of the web client's own request for access, and of the plugin's settings: "With approval". -->
+    <string name="access_needed">Access needed</string>
+    <!-- What the lock beside a player's name stands for. -->
+    <string name="access_by_approval">Access with approval</string>
+    <string name="access_title">Access to the player</string>
+    <string name="access_sending">Sending the request…</string>
+    <string name="access_allow_at_player">Allow the connection on the computer with AIMP.</string>
+    <string name="access_allow_at_player_or_device">Allow the connection on the computer with AIMP or on another connected device.</string>
+    <string name="access_device_name">Device name</string>
+    <string name="access_device_address">Address</string>
+    <!-- The device's address, and the name the request came through where that is not the computer's own. -->
+    <string name="access_address_via">%1$s through %2$s</string>
+    <string name="access_cancel_request">Cancel request</string>
+    <string name="access_declined">The request was declined.</string>
+    <string name="access_expired">Nobody answered the request.</string>
+    <string name="access_channel">Requests for access</string>
+    <string name="access_channel_description">Devices that wait to be allowed to connect to the player</string>
+    <!-- As the plugin's own notification has them. -->
+    <string name="access_request_title">Request for access</string>
+    <string name="access_request_text">%1$s (%2$s) asks for access to the player</string>
+    <string name="access_request_via">%1$s (%2$s, through %3$s) asks for access to the player</string>
 
     <string name="edit_new_player">New player</string>
     <string name="edit_name">Name</string>
     <string name="edit_name_placeholder">The name from the plugin\'s settings</string>
-    <string name="edit_password_unchanged">(unchanged)</string>
     <string name="edit_address_placeholder">For example, 192.168.0.100</string>
     <string name="edit_icon">Icon</string>
     <string name="edit_address">Address</string>
     <string name="edit_address_required">Enter the address</string>
-    <string name="edit_address_invalid">A computer name or an IP address, without http:// or a port</string>
+    <string name="edit_address_invalid">A computer name or an IP address without a port; https:// before it for an encrypted connection</string>
     <!-- The other form of the kept address, offered under the field: its IP address or its name in the router's DNS. -->
     <string name="edit_address_ip" translatable="false">IP: %1$s</string>
     <string name="edit_address_dns" translatable="false">DNS: %1$s</string>
     <string name="edit_address_use">Put in the address</string>
     <string name="edit_port">Port</string>
     <string name="edit_port_invalid" translatable="false">1–65535</string>
-    <string name="edit_section_auth">Authentication</string>
     <string name="edit_section_launch">When the app starts</string>
     <string name="edit_auto_connect">Connect automatically</string>
     <string name="edit_auto_connect_hint">One player only: the others lose this setting</string>
     <string name="edit_delete">Delete the player</string>
 
     <string name="delete_title">Delete the player?</string>
-    <string name="delete_text">It will be removed from the list with its settings and sign-in details.</string>
+    <string name="delete_text">It will be removed from the list with its settings.</string>
 
     <string name="call_title">During a call</string>
     <string name="call_nothing">Nothing</string>
@@ -117,7 +131,7 @@
     <string name="upload_no_length">The size of %1$s is unknown: it cannot be sent</string>
     <string name="upload_unknown">The files were sent, but the player\'s answer did not come: check the playlist</string>
     <string name="upload_broken">The player keeps breaking the upload off</string>
-    <string name="upload_disabled">Uploading files is turned off in the plugin settings</string>
+    <string name="upload_disabled">Uploading files is not allowed for this device</string>
     <string name="upload_too_large">The files are larger than the player takes at once (%1$s)</string>
     <string name="upload_too_many">Too many files: %1$d, the player takes up to %2$d at once</string>
     <plurals name="shared_waiting">

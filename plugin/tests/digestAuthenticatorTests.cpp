@@ -1,6 +1,6 @@
 // DigestAuthenticator: who gets in, who gets a challenge, and when a nonce is
 // stale. The clock is the test's, so a nonce ages without waiting for it.
-#include "digestAuthenticator.h"
+#include "oldApp/digestAuthenticator.h"
 
 #include <httplib.h>
 

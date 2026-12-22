@@ -1,5 +1,6 @@
 package com.tarasovlabs.aimpremotecontrol.bridge
 
+import com.tarasovlabs.aimpremotecontrol.network.HttpStatusException
 import com.tarasovlabs.aimpremotecontrol.network.PlayerHttp
 import com.tarasovlabs.aimpremotecontrol.network.StreamSignal
 import com.tarasovlabs.aimpremotecontrol.network.read
@@ -79,6 +80,8 @@ private fun greeting(player: GreetedPlayer) = buildJsonObject {
         add("share")
         add("settings")
         add("favorites")
+        add("leave")
+        add("requestAccess")
     }
     putJsonObject("player") {
         put("icon", player.icon.bridgeName)
@@ -144,6 +147,7 @@ private const val AnswerTimeout = 60_000L
 
 // Every version of the API, so that a client of a newer player needs no newer app.
 private const val ApiRoot = "/api/"
+private const val OwnAccessRoot = "/api/v1/access/"
 private val Methods = setOf("GET", "POST", "PUT", "PATCH", "DELETE")
 
 /**
@@ -244,31 +248,41 @@ sealed interface Uploaded {
     data object Failed : Uploaded
 }
 
-/** Whether the address is of the API the page may ask for. The stream of events is the app's to open. */
-private fun isApi(url: HttpUrl): Boolean =
-    url.encodedPath.startsWith(ApiRoot) && url.encodedPath != PlayerConnection.EventsPath
+/**
+ * Whether the address is of the API the page may ask for. The stream of events is the app's to open, and what a
+ * device does about its own access is the app's to do: a ticket stands in for the token, and a request for access
+ * is answered with one. The path is read as the player reads it, with what is escaped in it.
+ */
+private fun isApi(url: HttpUrl): Boolean {
+    val path = url.pathSegments.joinToString("/", prefix = "/")
+    return path.startsWith(ApiRoot) && path != PlayerConnection.EventsPath && !path.startsWith(OwnAccessRoot)
+}
 
 /**
  * The app's end of the bridge for one web view, whatever page it shows; `docs/android-bridge.md` is the
- * contract. The page reaches the player's API through it: the app makes the page's requests under the
- * player's login, which the page never sees, and tells it of the events of the one stream the app keeps.
+ * contract. The page reaches the player's API through it: the app makes the page's requests as the device the
+ * player let in, by a token the page never sees, and tells it of the events of the one stream the app keeps.
  *
  * The page comes over plain HTTP, so whatever it sends is taken for what anybody in the network may have
  * written: it is read with care, and asks only for what the contract says a page may ask.
  *
- * @param scope where the page's requests run; [onGreeting] and [onDisconnect] are called where [receive] is.
+ * @param scope where the page's requests run, [onLeave] too; [onGreeting] and [onDisconnect] are called where [receive] is.
  * @param connection the connection to the player the web view shows; the requests wait for it to be there.
  * @param player what a page that greets is to be told of the player.
  * @param onGreeting the page that is loaded knows of the app.
  * @param onDisconnect the user leaves the player for the list of players.
+ * @param onLeave has the player end the device's session, at the user's word on the page, and leaves the player for
+ *   good; throws an [IOException] where the player did not end it, an [HttpStatusException] where it refused.
+ * @param onRequestAccess asks the player to let the device in, at the user's word on the page: a player that answers
+ *   anyone gives a session more than everyone has. Called where [receive] is.
  * @param onSave saves a file of the player the page asked for, called where [receive] is.
  * @param uploads the uploads to the player, which the page is told of.
  * @param onUpload has the user pick files and sends them, or sends those shared, called where [receive] is.
  * @param onCancelUpload cancels an upload of [uploads], or puts a failed one away.
  * @param shared the files another app shared, which the page is told of, to ask the user where they go.
  * @param onDropShared the user sends none of the files [shared].
- * @param shownPlaylist the playlist the page is to show, which it is told of once.
- * @param onPlaylistShown the page has been told of [shownPlaylist].
+ * @param shown what the page is to show, which it is told of once.
+ * @param onShown the page has been told of [shown].
  * @param playerData the settings and the favorites the app keeps of the player for the page, which keeps none itself.
  * @param log takes what is wrong with a message.
  */
@@ -278,14 +292,16 @@ class BridgeSession(
     private val player: () -> GreetedPlayer,
     private val onGreeting: () -> Unit,
     private val onDisconnect: () -> Unit,
+    private val onLeave: suspend () -> Unit,
+    private val onRequestAccess: () -> Unit,
     private val onSave: suspend (Saving) -> Saved,
     private val uploads: Flow<List<UploadView>>,
     private val onUpload: suspend (UploadAsk) -> Uploaded,
     private val onCancelUpload: (Int) -> Unit,
     private val shared: Flow<SharedView?>,
     private val onDropShared: () -> Unit,
-    private val shownPlaylist: Flow<String?>,
-    private val onPlaylistShown: () -> Unit,
+    private val shown: Flow<Shown?>,
+    private val onShown: () -> Unit,
     private val playerData: PlayerData,
     private val log: (String) -> Unit
 ) {
@@ -301,6 +317,9 @@ class BridgeSession(
 
     // The user picks the files of one upload at a time.
     private val picking = AtomicBoolean()
+
+    // The player is asked to end the session once at a time, however often the page asks.
+    private val leaving = AtomicBoolean()
 
     @Volatile
     private var listening: Job? = null
@@ -342,9 +361,9 @@ class BridgeSession(
                 scope.launch(page) { uploads.collect { reply(uploadsMessage(it)) } }
                 scope.launch(page) { shared.collect { reply(sharedMessage(it)) } }
                 scope.launch(page) {
-                    shownPlaylist.filterNotNull().collect {
-                        reply(showPlaylistMessage(it))
-                        onPlaylistShown()
+                    shown.filterNotNull().collect {
+                        reply(showMessage(it))
+                        onShown()
                     }
                 }
             }
@@ -354,6 +373,8 @@ class BridgeSession(
             "events" -> listen(message.primitive("listen")?.booleanOrNull == true, reply)
             "retry" -> connection.value?.retry()
             "disconnect" -> onDisconnect()
+            "leave" -> leave(message, reply)
+            "requestAccess" -> onRequestAccess()
             "download" -> download(message, reply)
             "upload" -> upload(message, reply)
             "cancel" -> message.primitive("id")?.intOrNull?.let(onCancelUpload)
@@ -451,7 +472,7 @@ class BridgeSession(
         return try {
             atOnce.withPermit {
                 client(http).newCall(asked).read { response ->
-                    if (response.code == HttpURLConnection.HTTP_UNAUTHORIZED) connection.loginRefused()
+                    if (response.code == HttpURLConnection.HTTP_UNAUTHORIZED) connection.accessRefused()
                     answer(id, response, file = request.file)
                 }
             }
@@ -463,6 +484,36 @@ class BridgeSession(
             connection.failed()
             failure(id, "network")
         }
+    }
+
+    /**
+     * The device leaves the player for good. The page is told what came of it, which it sees where the player did not
+     * end the session: where it did, the app leaves the player, and the page goes with it.
+     */
+    private fun leave(message: JsonObject, reply: (String) -> Unit) {
+        val id = message.primitive("id")?.longOrNull ?: return log("a leave without an id")
+        if (!leaving.compareAndSet(false, true)) return reply(failure(id, "busy", LeaveType))
+        scope.launch(page) {
+            val left = try {
+                onLeave()
+                buildJsonObject {
+                    put("type", LeaveType)
+                    put("id", id)
+                }.toString()
+            } catch (e: HttpStatusException) {
+                buildJsonObject {
+                    put("type", LeaveType)
+                    put("id", id)
+                    put("status", e.code)
+                }.toString()
+            } catch (_: IOException) {
+                failure(id, "network", LeaveType)
+            } catch (_: SecurityException) {
+                // The local network is behind a permission the user has taken back.
+                failure(id, "network", LeaveType)
+            }
+            reply(left)
+        }.invokeOnCompletion { leaving.set(false) }
     }
 
     private fun download(message: JsonObject, reply: (String) -> Unit) {
@@ -495,7 +546,7 @@ class BridgeSession(
         val saving = try {
             atOnce.withPermit {
                 client(http).newCall(asked).read { response ->
-                    if (response.code == HttpURLConnection.HTTP_UNAUTHORIZED) connection.loginRefused()
+                    if (response.code == HttpURLConnection.HTTP_UNAUTHORIZED) connection.accessRefused()
                     if (!response.isSuccessful) refusal = answer(id, response, DownloadType)
                     // Only what the player offers as a file to save.
                     val name = attachmentName(response.header("Content-Disposition"))
@@ -594,6 +645,7 @@ class BridgeSession(
 private const val ResponseType = "response"
 private const val DownloadType = "download"
 private const val UploadType = "upload"
+private const val LeaveType = "leave"
 
 private fun settingsMessage(settings: Map<String, String>): String = buildJsonObject {
     put("type", "settings")
@@ -607,9 +659,15 @@ private fun favoritesMessage(list: FavoritesList, refusal: FavoritesRefusal? = n
     refusal?.let { put("error", it.word) }
 }.toString()
 
-private fun showPlaylistMessage(playlistId: String): String = buildJsonObject {
-    put("type", "showPlaylist")
-    put("playlistId", playlistId)
+private fun showMessage(shown: Shown): String = buildJsonObject {
+    when (shown) {
+        is Shown.Playlist -> {
+            put("type", "showPlaylist")
+            put("playlistId", shown.id)
+        }
+
+        Shown.Connections -> put("type", "showConnections")
+    }
 }.toString()
 
 /** The files another app shared, or that there are none. */

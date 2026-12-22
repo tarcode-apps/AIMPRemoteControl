@@ -1,16 +1,27 @@
 package com.tarasovlabs.aimpremotecontrol.players
 
-/** What an address stands for; [port] is null where the text names none. */
-data class ParsedAddress(val host: String, val port: Int?)
+/**
+ * What an address stands for; [port] is null where the text names none, and [https] says that it is a link of
+ * that scheme.
+ */
+data class ParsedAddress(val host: String, val port: Int?, val https: Boolean = false)
 
 private val Scheme = Regex("^[A-Za-z][A-Za-z0-9+.-]*://")
+private const val Https = "https://"
+private const val Http = "http://"
+
+/** The port of HTTPS, which a link of that scheme without a port is at. */
+const val HttpsPort = 443
 
 /**
  * Reads a host, or a link to a player as it is copied from a browser or from the plugin's settings:
- * `192.168.0.5:3333`, `http://pc.local:3333/`, `[fe80::1]:3333`. Null when the text is neither.
+ * `192.168.0.5:3333`, `http://pc.local:3333/`, `[fe80::1]:3333`, `https://music.example.com/`. Null when the
+ * text is neither.
  */
 fun parseAddress(text: String): ParsedAddress? {
-    val authority = text.trim().replace(Scheme, "").substringBefore('/').substringBefore('?').substringBefore('#')
+    val trimmed = text.trim()
+    val https = trimmed.startsWith(Https, ignoreCase = true)
+    val authority = trimmed.replace(Scheme, "").substringBefore('/').substringBefore('?').substringBefore('#')
     val host: String
     val port: String?
     if (authority.startsWith('[')) {
@@ -28,10 +39,30 @@ fun parseAddress(text: String): ParsedAddress? {
         port = null
     }
     if (!isHost(host)) return null
-    if (port == null) return ParsedAddress(host, null)
+    if (port == null) return ParsedAddress(host, null, https)
     val number = port.takeIf { it.all(Char::isDigit) }?.toIntOrNull()?.takeIf { it in Player.Ports } ?: return null
-    return ParsedAddress(host, number)
+    return ParsedAddress(host, number, https)
 }
+
+/** A host as the field of an address has it: [https] where `https://` stands before it. */
+data class TypedHost(val host: String, val https: Boolean)
+
+/**
+ * Reads the field of an address: a host, with `https://` before it for a player that is reached through a proxy
+ * that encrypts, or `http://`, which changes nothing. Null when the text is not that.
+ */
+fun readTypedHost(text: String): TypedHost? {
+    val https = text.startsWith(Https, ignoreCase = true)
+    val host = when {
+        https -> text.substring(Https.length)
+        text.startsWith(Http, ignoreCase = true) -> text.substring(Http.length)
+        else -> text
+    }
+    return if (isHost(host)) TypedHost(host, https) else null
+}
+
+/** The text of the field of an address that [readTypedHost] reads as [host] and [https]. */
+fun typedHost(host: String, https: Boolean): String = if (https) "$Https$host" else host
 
 /** Whether the text is a host as [Player.host] keeps it: a name or an address, and nothing around it. */
 fun isHost(text: String): Boolean = when {
@@ -43,6 +74,16 @@ fun isHost(text: String): Boolean = when {
 
 /** The host with the port after it, an IPv6 address in brackets. */
 fun hostAndPort(host: String, port: Int): String = if (':' in host) "[$host]:$port" else "$host:$port"
+
+/**
+ * A player's address as the user reads it: the host and the port, and for HTTPS the scheme before them and no port
+ * where it is that of the scheme.
+ */
+fun shownAddress(host: String, port: Int, https: Boolean): String = when {
+    !https -> hostAndPort(host, port)
+    port == HttpsPort -> Https + if (':' in host) "[$host]" else host
+    else -> Https + hostAndPort(host, port)
+}
 
 /** Whether the host is an IP address, which needs no name server, and not a name. */
 fun isIpAddress(host: String): Boolean = if (':' in host) isHost(host) else ipv4Bytes(host) != null

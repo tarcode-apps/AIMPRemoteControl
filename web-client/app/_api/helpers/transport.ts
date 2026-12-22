@@ -1,7 +1,7 @@
 import { appFeatures } from '@/app/_utils/androidApp';
 import { useSyncExternalStore } from 'react';
 import type { UploadFile } from '../types';
-import { appPicker, appTransport, saveThroughApp } from './appTransport';
+import { appPicker, appTransport, leaveThroughApp, requestAccessThroughApp, saveThroughApp } from './appTransport';
 import { browserTransport } from './browserTransport';
 
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
@@ -61,6 +61,22 @@ export type FilePicker = {
     onShowPlaylist(listener: (playlistId: string) => void): () => void;
 };
 
+// Whether the page has a session of the player, and whether the player has refused
+// it for want of one.
+export type AccessState = { session: boolean; refused: boolean };
+
+// The page's own access to the player.
+export type Access = {
+    // The same object until it changes.
+    state(): AccessState;
+    // Tells of its changes; returns what ends it.
+    subscribe(listener: () => void): () => void;
+    // The player let the device in, and this is the token of its session.
+    enter(token: string): void;
+    // Forgets the session, which the player has ended.
+    leave(): void;
+};
+
 export type EventListener = {
     // The stream is open: at first, and again after each loss.
     opened(): void;
@@ -96,8 +112,22 @@ export type Transport = {
     // Missing where the transport sends only what the page holds: a browser, and an
     // older app.
     picker?: FilePicker;
+    // Missing where the page has no access of its own to ask for: the Android app,
+    // which holds the player's login.
+    access?: Access;
+    // Has the player end the session of the login the transport holds, and leaves
+    // the player: the app does it all itself. Rejects where the player did not end
+    // it. Missing where the page ends its own session (a browser), and in an older
+    // app.
+    leave?(): Promise<void>;
+    // Has the app ask the player to let the device in, at the user's word: a player
+    // that answers anyone gives a session more than everyone has. The app shows the
+    // request and connects anew once it is allowed. Missing in a browser, which asks
+    // itself (`access`), and in an older app.
+    requestAccess?(): void;
     // Whether an address of the API works where the browser goes by itself, as an
-    // image's source or a link; not where the login is the app's.
+    // image's source or a link; not where the login is the app's, nor while the page
+    // has a session, whose token such a request does not carry.
     direct: boolean;
 };
 
@@ -107,20 +137,41 @@ export const transport: Promise<Transport> = appFeatures.then(features => {
     return {
         ...appTransport,
         ...(features.includes('download') && { save: saveThroughApp }),
+        ...(features.includes('leave') && { leave: leaveThroughApp }),
+        ...(features.includes('requestAccess') && { requestAccess: requestAccessThroughApp }),
         ...(features.includes('upload') && { picker: { ...appPicker, folders: features.includes('uploadFolder') } }),
     };
 });
 
 let known: Transport | undefined;
 const listeners = new Set<() => void>();
+const tell = () => {
+    for (const listener of listeners) listener();
+};
 void transport.then(found => {
     known = found;
-    for (const listener of listeners) listener();
+    tell();
+    // What a transport can do changes with its session: a new object, with
+    // `direct` as it is now, has React look again.
+    found.access?.subscribe(() => {
+        known = { ...found };
+        tell();
+    });
 });
 
 function subscribe(listener: () => void) {
     listeners.add(listener);
     return () => listeners.delete(listener);
+}
+
+// The page's access to the player; none where it has none of its own, and until
+// the transport is known.
+export function useAccessState(): AccessState | undefined {
+    return useSyncExternalStore(
+        subscribe,
+        () => known?.access?.state(),
+        () => undefined,
+    );
 }
 
 // The transport for what the screen offers; none until it is known.

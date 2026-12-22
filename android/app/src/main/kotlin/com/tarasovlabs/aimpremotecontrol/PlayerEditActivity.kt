@@ -39,7 +39,8 @@ class PlayerEditActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        val store = (application as App).players
+        val app = application as App
+        val store = app.players
         val playerId = intent.getStringExtra(EditedPlayer)
         setContent {
             AimpRemoteControlTheme {
@@ -56,13 +57,14 @@ class PlayerEditActivity : ComponentActivity() {
                     LaunchedEffect(Unit) { finish() }
                     return@AimpRemoteControlTheme
                 }
-                val host = player?.host
+                // A certificate is for a name: an address of HTTPS has no other form to offer.
+                val host = player?.takeIf { !it.https }?.host
                 val forms by produceState<HostForms?>(null, host) { value = host?.let { hostForms(it) } }
                 PlayerEditScreen(
                     player = player,
                     hostForms = forms,
                     onSave = { leaveAfter { store.save(it) } },
-                    onDelete = { leaveAfter { playerId?.let { store.remove(it) } } },
+                    onDelete = { leaveAfter { playerId?.let { app.forgetPlayer(it) } } },
                     onClose = ::finish
                 )
             }

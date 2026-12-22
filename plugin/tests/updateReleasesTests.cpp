@@ -1,5 +1,5 @@
 // What the update check reads of GitHub's answers: release versions, the plugin's tags and a published release.
-#include "updateReleases.h"
+#include "updates/updateReleases.h"
 
 #include <string>
 

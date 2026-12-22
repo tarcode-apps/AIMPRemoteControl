@@ -1,6 +1,5 @@
 package com.tarasovlabs.aimpremotecontrol.player
 
-import com.tarasovlabs.aimpremotecontrol.network.PlayerHttp
 import com.tarasovlabs.aimpremotecontrol.players.Player
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -26,13 +25,13 @@ class ConnectedPlayer {
     val connection: StateFlow<PlayerConnection?> = connections.asStateFlow()
 
     /**
-     * Connects to the player as it is given: its address, and the login that has just been checked. The
+     * Connects to the player as it is given: its address, and the token that has just been checked. The
      * kept copy of the player may be older for a moment, and is not looked at.
      */
     @Synchronized
     fun connect(player: Player) {
         connections.value?.close()
-        connections.value = PlayerConnection(PlayerHttp(player.host, player.port, player.login, player.passwordDigest))
+        connections.value = PlayerConnection(player.http())
         names.value = player.title
         ids.value = player.id
     }

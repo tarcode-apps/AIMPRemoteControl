@@ -84,6 +84,38 @@ class AddressTest {
     }
 
     @Test
+    fun keepsTheSchemeOfHttps() {
+        assertEquals(ParsedAddress("music.example", null, https = true), parseAddress("https://music.example/"))
+        assertEquals(ParsedAddress("music.example", 8443, https = true), parseAddress("HTTPS://music.example:8443/x"))
+        assertEquals(ParsedAddress("pc.local", 3333, https = false), parseAddress("http://pc.local:3333/"))
+    }
+
+    @Test
+    fun readsTheFieldOfAnAddress() {
+        assertEquals(TypedHost("music.example", https = true), readTypedHost("https://music.example"))
+        assertEquals(TypedHost("music.example", https = true), readTypedHost("HTTPS://music.example"))
+        assertEquals(TypedHost("pc.local", https = false), readTypedHost("http://pc.local"))
+        assertEquals(TypedHost("192.168.0.5", https = false), readTypedHost("192.168.0.5"))
+        // A name may well be "https" itself.
+        assertEquals(TypedHost("https", https = false), readTypedHost("https"))
+        for (text in listOf("", "https://", "https:", "https://music.example/", "https://music.example:443", "ftp://pc")) {
+            assertNull(text, readTypedHost(text))
+        }
+        for (https in listOf(true, false)) {
+            assertEquals(TypedHost("music.example", https), readTypedHost(typedHost("music.example", https)))
+        }
+    }
+
+    @Test
+    fun showsAnAddressOfHttpsWithItsScheme() {
+        assertEquals("pc.local:3333", shownAddress("pc.local", 3333, https = false))
+        assertEquals("pc.local:443", shownAddress("pc.local", 443, https = false))
+        assertEquals("https://music.example", shownAddress("music.example", 443, https = true))
+        assertEquals("https://music.example:8443", shownAddress("music.example", 8443, https = true))
+        assertEquals("https://[fe80::1]", shownAddress("fe80::1", 443, https = true))
+    }
+
+    @Test
     fun writesAPortAfterAHostThatReadsBack() {
         assertEquals("pc.admin.lan:3333", hostAndPort("pc.admin.lan", 3333))
         assertEquals("[fe80::1]:3333", hostAndPort("fe80::1", 3333))

@@ -1,0 +1,10 @@
+.question {
+    margin: 8px 0;
+    // A sentence a line, as the texts break them.
+    white-space: pre-line;
+}
+
+.error {
+    margin: 8px 0 0;
+    color: var(--color-accent);
+}

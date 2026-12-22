@@ -5,13 +5,25 @@ export class EventStream {
     private readonly events: ServerEvent[] = [];
     private readonly listeners = new Set<() => void>();
     private readonly controller = new AbortController();
+    private finish = () => {};
+    // Settles when the player ends the stream, or the test closes it.
+    readonly ended = new Promise<void>(resolve => {
+        this.finish = resolve;
+    });
 
     private constructor() {}
 
-    // Open and past its `hello`, so that every event the test causes is seen.
-    static async open(playerUrl: string): Promise<EventStream> {
+    // Open and past its `hello`, so that every event the test causes is seen. As a device with a session: by its
+    // token, or by a ticket, as a browser's EventSource, which sends no header.
+    static async open(
+        playerUrl: string,
+        { token, ticket }: { token?: string; ticket?: string } = {},
+    ): Promise<EventStream> {
         const stream = new EventStream();
-        const response = await fetch(`${playerUrl}/api/v1/events`, { signal: stream.controller.signal });
+        const response = await fetch(`${playerUrl}/api/v1/events${ticket ? `?ticket=${ticket}` : ''}`, {
+            signal: stream.controller.signal,
+            headers: token ? { Authorization: `Bearer ${token}` } : {},
+        });
         if (!response.ok || !response.body) throw new Error(`the event stream answered ${response.status}`);
         void stream.read(response.body);
         await stream.next('hello');
@@ -69,7 +81,7 @@ export class EventStream {
         try {
             for (;;) {
                 const { value, done } = await reader.read();
-                if (done) return;
+                if (done) return this.finish();
                 buffer += decoder.decode(value, { stream: true });
                 let end;
                 while ((end = buffer.indexOf('\n\n')) >= 0) {
@@ -83,6 +95,7 @@ export class EventStream {
                 }
             }
         } catch (error) {
+            this.finish();
             if (!(error instanceof DOMException && error.name === 'AbortError')) throw error;
         }
     }

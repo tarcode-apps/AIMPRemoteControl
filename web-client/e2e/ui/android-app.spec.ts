@@ -1,8 +1,11 @@
 import type { Page } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
-import { expect, test } from './fixtures';
+import { allPermissions, noPermissions, type SeededSession } from '../lib/aimp';
+import { expect, test, withPluginSettings } from './fixtures';
+import type { App } from './pages/app';
 import type { ListScreen } from './pages/list-screen';
+import type { PlayerPanel } from './pages/player-panel';
 import { PlaylistScreen } from './pages/playlist-screen';
 import { TrackInfoScreen } from './pages/track-info-screen';
 import { t } from './strings';
@@ -15,7 +18,8 @@ import { t } from './strings';
 // the file, or that the user did not let it where the test sets `appDenies`. Of
 // events and of the connection it says what a test has it say; what the app tells
 // right after the greeting, a test sets with `appTellsAtHello`, and where it sets
-// `appGreetsWhenAsked` the greeting is answered only as it calls `appGreets`.
+// `appGreetsWhenAsked` the greeting is answered only as it calls `appGreets`. With
+// `appToken` it asks as the device of that session, as the app does once let in.
 // `player` is what the app's list of players shows the player by, which an older
 // app does not tell.
 async function standInForApp(page: Page, features: string[], player?: { icon: string }) {
@@ -26,11 +30,14 @@ async function standInForApp(page: Page, features: string[], player?: { icon: st
         // As the app does, not within the client's own call.
         const answer = (message: object) => setTimeout(() => tell(message));
 
+        const token = (window as unknown as { appToken?: string }).appToken;
+        const byApp = { 'X-By-App': '1', ...(token && { Authorization: `Bearer ${token}` }) };
+
         async function ask(request: { id: number; method: string; path: string; body?: string; file?: boolean }) {
             const response = await fetch(request.path, {
                 method: request.method,
                 body: request.body,
-                headers: { 'X-By-App': '1', ...(request.body !== undefined && { 'Content-Type': 'application/json' }) },
+                headers: { ...byApp, ...(request.body !== undefined && { 'Content-Type': 'application/json' }) },
             });
             const { pathname, search } = new URL(response.url);
             const answered = {
@@ -51,7 +58,7 @@ async function standInForApp(page: Page, features: string[], player?: { icon: st
             if ((window as unknown as { appDenies?: boolean }).appDenies)
                 return { type: 'download', id: message.id, error: 'denied' };
             const controller = new AbortController();
-            const response = await fetch(message.path, { headers: { 'X-By-App': '1' }, signal: controller.signal });
+            const response = await fetch(message.path, { headers: byApp, signal: controller.signal });
             if (response.ok) {
                 controller.abort();
                 return { type: 'download', id: message.id, status: 200 };
@@ -82,6 +89,18 @@ async function standInForApp(page: Page, features: string[], player?: { icon: st
                     download(message).then(answer, () =>
                         answer({ type: 'download', id: message.id, error: 'network' }),
                     );
+                // The app ends the session itself, unless the test has it find no player.
+                if (message.type === 'leave') {
+                    const left = { type: 'leave', id: message.id };
+                    if ((window as unknown as { appLeaveFails?: boolean }).appLeaveFails)
+                        answer({ ...left, error: 'network' });
+                    else
+                        fetch('/api/v1/access/session', { method: 'DELETE', headers: byApp }).then(
+                            ({ ok, status }) =>
+                                answer(ok || status === 401 || status === 404 ? left : { ...left, status }),
+                            () => answer({ ...left, error: 'network' }),
+                        );
+                }
                 // The user picks two files, unless the test has the app answer otherwise.
                 if (message.type === 'upload') {
                     const answered = (window as unknown as { appUploads?: object }).appUploads ?? { files: 2 };
@@ -688,5 +707,129 @@ test.describe('in the Android app', () => {
 
         expect(await toldToKeep(page)).toMatchObject([{ type: 'favorites', revision: 0, change: 'add' }]);
         expect(await keptInWebView(page)).toEqual(['favorites.grouping']);
+    });
+});
+
+// What is known of the player, as the app tells it from its stream of events.
+const toldAbout = { name: 'Told by the app', aimpVersion: 'v1', pluginVersion: '1', features: {} };
+
+// Opens what is known of the player, once the app has told of it.
+async function openAbout(app: App, page: Page, player: PlayerPanel) {
+    await app.goto('/');
+    await expect.poll(() => toldToApp(page)).toContain('{"type":"events","listen":true}');
+    await appTells(page, { type: 'connection', online: true, checking: false, closed: false, retryAt: null });
+    await appTells(page, { type: 'open' });
+    await appTells(page, { type: 'event', name: 'hello', data: JSON.stringify(toldAbout) });
+    await player.collapse();
+    await app.openDrawer();
+    await app.navigation.getByRole('button').filter({ hasText: toldAbout.name }).click();
+}
+
+test.describe('in the Android app of a device that manages connections', () => {
+    // Let in before the player starts, as the app holds the token of its session.
+    const manager: SeededSession = {
+        id: 'b000000000000011',
+        token: 'e2e-ui-app-manager-token',
+        name: 'rc-e2e app manager',
+        kind: 'app',
+        permissions: allPermissions,
+    };
+    // A device that leaves the player for good.
+    const leaver: SeededSession = {
+        id: 'b000000000000012',
+        token: 'e2e-ui-app-leaver-token',
+        name: 'rc-e2e app leaver',
+        kind: 'app',
+        permissions: noPermissions,
+    };
+    withPluginSettings({ sessions: [manager, leaver], notifyRequests: false });
+
+    test('show the connections the app asks for', async ({ app, page }) => {
+        await page.addInitScript(token => Object.assign(window, { appToken: token }), manager.token);
+        await standInForApp(page, ['api']);
+        // As the app opens the player from the notification of a device that waits: told once the page greets it.
+        await appTellsAtHello(page, [{ type: 'showConnections' }]);
+        await app.goto('/');
+        const connections = page.getByRole('dialog', { name: t('connections.title') });
+        await expect(connections).toBeVisible();
+        await expect(connections.getByText(manager.name)).toBeVisible();
+
+        // And while the page is there.
+        await app.dialogButton(t('actions.close')).click();
+        await expect(connections).toBeHidden();
+        await appTells(page, { type: 'showConnections' });
+        await expect(connections).toBeVisible();
+    });
+
+    test('show no connections to a session that may not manage them', async ({ app, page }) => {
+        // Without the token the page asks as anybody, whose permissions are the default ones.
+        await standInForApp(page, ['api']);
+        await app.goto('/');
+        await expect.poll(() => toldToApp(page)).toContain('{"type":"hello"}');
+        await appTells(page, { type: 'showConnections' });
+        await expect(page.getByRole('dialog', { name: t('connections.title') })).toBeHidden();
+    });
+
+    // The app, which holds the token, has the player end the session itself; the page only asks it to.
+    test('leave the player through the app', async ({ app, page, player, playerUrl, playwright }) => {
+        await page.addInitScript(
+            token => Object.assign(window, { appToken: token, appLeaveFails: true }),
+            leaver.token,
+        );
+        await standInForApp(page, ['api', 'leave']);
+        await openAbout(app, page, player);
+        const about = page.getByRole('dialog', { name: toldAbout.name });
+        await app.chooseFromMenu(about.getByRole('button', { name: t('about.more') }), t('about.leave'));
+        const confirm = page.getByRole('dialog', { name: t('about.leave') });
+        const asLeaver = await playwright.request.newContext({
+            baseURL: playerUrl,
+            extraHTTPHeaders: { Authorization: `Bearer ${leaver.token}` },
+        });
+        const session = async () =>
+            ((await (await asLeaver.get('/api/v1/access')).json()) as { session: unknown }).session;
+
+        // Where the app does not reach the player, the page says so and stays.
+        await confirm.getByRole('button', { name: t('about.leave') }).click();
+        await expect(confirm.getByText(t('errors.network'))).toBeVisible();
+        expect(await session()).toMatchObject({ name: leaver.name });
+
+        await page.evaluate(() => Object.assign(window, { appLeaveFails: false }));
+        await confirm.getByRole('button', { name: t('about.leave') }).click();
+        await expect.poll(session).toBeNull();
+        const told = (await toldToApp(page)).map(text => JSON.parse(text) as { type: string; path?: string });
+        expect(told.filter(message => message.type === 'leave')).toHaveLength(2);
+        expect(told.filter(message => message.path === '/api/v1/access/session')).toEqual([]);
+        await asLeaver.dispose();
+    });
+
+    test('ask the app for access where the player answers the device as anyone', async ({ app, page, player }) => {
+        // Without a token the stand-in asks as anybody, whom the open player answers with the default permissions.
+        await standInForApp(page, ['api', 'requestAccess']);
+        await openAbout(app, page, player);
+        const about = page.getByRole('dialog', { name: toldAbout.name });
+        await app.chooseFromMenu(about.getByRole('button', { name: t('about.more') }), t('about.askForAccess'));
+        await expect.poll(() => toldToApp(page)).toContain('{"type":"requestAccess"}');
+        // The app shows the request itself: the page asks the player nothing.
+        const told = (await toldToApp(page)).map(text => JSON.parse(text) as { path?: string });
+        expect(told.filter(message => message.path?.startsWith('/api/v1/access/requests'))).toEqual([]);
+    });
+
+    test('offer no request for access to a device with a session', async ({ app, page, player }) => {
+        await page.addInitScript(token => Object.assign(window, { appToken: token }), manager.token);
+        await standInForApp(page, ['api', 'requestAccess']);
+        await openAbout(app, page, player);
+        const about = page.getByRole('dialog', { name: toldAbout.name });
+        // Asked once the page knows the device's session, which the app's own requests show.
+        await expect.poll(() => toldToApp(page)).toContainEqual(expect.stringContaining('"path":"/api/v1/access"'));
+        await expect(about.getByRole('button', { name: t('about.more') })).toHaveCount(0);
+    });
+
+    test('offer no leaving where the app does not name it', async ({ app, page, player }) => {
+        await page.addInitScript(token => Object.assign(window, { appToken: token }), manager.token);
+        await standInForApp(page, ['api']);
+        await openAbout(app, page, player);
+        const about = page.getByRole('dialog', { name: toldAbout.name });
+        await expect(about.getByRole('heading')).toHaveText(toldAbout.name);
+        await expect(about.getByRole('button', { name: t('about.more') })).toHaveCount(0);
     });
 });

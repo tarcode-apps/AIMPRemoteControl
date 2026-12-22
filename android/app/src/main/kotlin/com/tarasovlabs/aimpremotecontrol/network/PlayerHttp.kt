@@ -1,11 +1,14 @@
 package com.tarasovlabs.aimpremotecontrol.network
 
 import java.io.File
+import java.net.HttpURLConnection
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asExecutor
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.serialization.Serializable
 import okhttp3.Cache
 import okhttp3.Call
 import okhttp3.HttpUrl
@@ -40,34 +43,73 @@ private val BaseClient by lazy {
 }
 
 /**
- * The root of a player's addresses, which is where its web client is.
+ * The root of a player's addresses, which is where its web client is: the plugin's own HTTP, or with [https] a
+ * proxy before it that encrypts.
  *
  * @throws IllegalArgumentException when [host] cannot be a host.
  */
-fun playerRoot(host: String, port: Int): HttpUrl = HttpUrl.Builder().scheme("http").host(host).port(port).build()
+fun playerRoot(host: String, port: Int, https: Boolean = false): HttpUrl =
+    HttpUrl.Builder().scheme(if (https) "https" else "http").host(host).port(port).build()
 
-/** Whether [other] is at this address's scheme, host and port: the player's login is for those alone. */
+/** Whether [other] is at this address's scheme, host and port: the device's token is for those alone. */
 fun HttpUrl.sameOrigin(other: HttpUrl): Boolean = scheme == other.scheme && host == other.host && port == other.port
 
 /**
- * The requests to one player under one login. They share the login's Digest session, so a player asks each
- * of them for it once and no more.
+ * Whether [text] may be the token of a session: of the plain characters a header takes, and no longer than any
+ * player gives. A request with another in its header cannot be made.
+ */
+fun isToken(text: String): Boolean = text.length in 1..MaxTokenLength && text.all { it in '!'..'~' }
+
+private const val MaxTokenLength = 512
+
+// Where a player proves that it has the session of a token.
+private const val ProofPath = "/api/v1/access/proof"
+
+// More than a proof takes; the rest of what another server answers is not read.
+private const val MaxProofAnswer = 1024L
+
+@Serializable
+private data class ProofAnswer(val proof: String)
+
+private val ProofFormat = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+
+// Whether the player at an address of plain HTTP proved to have the session of a token ([SessionProof.tokenId]), and
+// the networks it was asked in ([LocalNetworks.state]): the answer holds while they stay, and in others another
+// player may have the address.
+private val Proved = ConcurrentHashMap<Pair<HttpUrl, String>, Pair<Long, Boolean>>()
+
+/**
+ * The requests to the player at [root] ([playerRoot]), as the device the player gave [token] to
+ * (`docs/web-api.md`, Access); without one they go as anybody's, which a player open to everyone answers. A
+ * refusal, the player's 401, is left to the caller. Over HTTPS the certificate is checked as the system checks it
+ * for any app, and one it does not trust fails the request.
  *
  * @param base the client whose settings, connections and threads the requests use.
- * @throws IllegalArgumentException when [host] cannot be a host.
+ * @throws IllegalArgumentException when [token] is none ([isToken]).
  */
-class PlayerHttp(host: String, port: Int, login: String, passwordDigest: String, base: OkHttpClient = BaseClient) {
-    private val root = playerRoot(host, port)
+class PlayerHttp(private val root: HttpUrl, token: String = "", base: OkHttpClient = BaseClient) {
+    private val proof by lazy { SessionProof(token) }
+
+    // Asks whoever is at the address alone: an answer from where it sends to says nothing of it.
+    private val asking by lazy { base.newBuilder().followRedirects(false).build() }
 
     /**
-     * Signs its requests where the player asks for a login; without a [login] and the digest of its password
-     * ([DigestAuth.passwordDigest]) it leaves the 401 to the caller.
+     * Sends the token with whatever goes on the wire to the player, and with nothing that goes elsewhere,
+     * wherever a redirect leads: not to the same host over another scheme either. Over plain HTTP, where another
+     * player may have the address, as in another network, the token goes only to a player that has proved that it
+     * has the session of the token ([SessionProof]), and is asked to again after anything happened to the networks
+     * of the device; to one that has not proved it the request goes as anybody's. Over HTTPS the certificate tells
+     * the player.
      */
-    val client: OkHttpClient = if (login.isEmpty() || passwordDigest.isEmpty()) {
+    val client: OkHttpClient = if (token.isEmpty()) {
         base
     } else {
-        val session = DigestSession(root, login, passwordDigest)
-        base.newBuilder().addInterceptor(session.answering).addNetworkInterceptor(session.signing).build()
+        require(isToken(token)) { "not a token" }
+        base.newBuilder().addNetworkInterceptor { chain ->
+            val request = chain.request()
+            val told = root.sameOrigin(request.url) && (root.isHttps || hasSession())
+            chain.proceed(if (told) request.newBuilder().header("Authorization", "Bearer $token").build() else request)
+        }.build()
     }
 
     /**
@@ -90,6 +132,29 @@ class PlayerHttp(host: String, port: Int, login: String, passwordDigest: String,
         // OkHttp sends none of these without a body, and the API has commands that carry nothing.
         val content = body?.toRequestBody(Json) ?: if (method in BodyRequired) ByteArray(0).toRequestBody() else null
         return Request.Builder().url(url(path)).method(method, content).build()
+    }
+
+    // The networks are read before the player is asked: an answer that came as they changed holds no more.
+    private fun hasSession(): Boolean {
+        val key = root to proof.tokenId
+        val networks = LocalNetworks.state
+        fun known() = Proved[key]?.takeIf { (asked, _) -> asked == networks }?.second
+        // One question for the requests of one moment.
+        return known() ?: synchronized(asking) { known() ?: proved().also { Proved[key] = networks to it } }
+    }
+
+    // An answer that is no proof, as of a server that is no player, is none: only a failure to ask fails the request.
+    private fun proved(): Boolean {
+        val nonce = proof.nonce()
+        val question = request("POST", ProofPath, """{"tokenId":"${proof.tokenId}","nonce":"$nonce"}""")
+        return asking.newCall(question).execute().use { answer ->
+            if (answer.code != HttpURLConnection.HTTP_OK) return false
+            try {
+                proof.holds(nonce, ProofFormat.decodeFromString<ProofAnswer>(answer.peekBody(MaxProofAnswer).string()).proof)
+            } catch (_: IllegalArgumentException) {
+                false
+            }
+        }
     }
 
     /** Asks for [path] and reads the answer as [Call.read] does. */

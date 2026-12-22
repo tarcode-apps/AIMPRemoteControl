@@ -4,14 +4,15 @@
     "ok": "OK",
     "cancel": "Cancel",
     "delete": "Delete",
-    "close": "Close"
+    "close": "Close",
+    "save": "Save"
   },
   "errors": {
     "network": "The player is unreachable",
     "http": "The player answered {{status}}",
     "status": {
       "400": "The player received a malformed request",
-      "401": "The player asks for a login",
+      "401": "The player does not let this device in",
       "403": "The player refused the request",
       "404": "The player has no such thing",
       "413": "The file is too large for the player to take",
@@ -45,10 +46,95 @@
     "source": "Source code",
     "licenses": "Licenses",
     "updateTitle": "Version {{version}} is available",
-    "updatePublished": "Released {{date}}",
+    "updateLabel": "Plugin update",
+    "updatePublished": "Plugin update · {{date}}",
     "whatsNew": "What's new",
     "skipUpdate": "Skip",
-    "updateAvailable": "A plugin update is available"
+    "updateAvailable": "A plugin update is available",
+    "access": "Access",
+    "accessMode": {
+      "open": "Open to everyone in the network",
+      "approval": "With approval"
+    },
+    "waitingRequests": "Devices waiting to be allowed: {{count}}",
+    "connections": "Devices",
+    "connected": "Connected: {{count}}",
+    "waitingBadge": "Requests: {{count}}",
+    "askForAccess": "Request access",
+    "leave": "Sign out",
+    "leaveConfirm": {
+      "approval": "Sign out?\nThis device will not control the player until access is allowed again.",
+      "open": "Sign out?\nThis device will keep only the permissions the player gives everyone."
+    },
+    "more": "More"
+  },
+  "access": {
+    "title": "Access to the player",
+    "needed": "This player is controlled only from the devices that were allowed to connect.",
+    "more": "A device that was allowed to connect can be given more permissions than the rest.",
+    "deviceName": "Device name",
+    "deviceNameHint": "The device will be listed under this name at the player.",
+    "defaultName": "{{browser}} on {{system}}",
+    "browser": "Browser",
+    "ask": "Request access",
+    "waiting": "Waiting for approval",
+    "whereToAllow": "The connection can be allowed on the computer with AIMP or on a connected device that may manage connections.",
+    "remembered": "This browser keeps the permission until it is revoked.",
+    "inList": "In the list of requests this device looks like this:",
+    "willBeInList": "In the list of requests at the player this device will look like this.\nThe name can be changed.",
+    "browserAt": "Browser · {{address}}",
+    "allowAtPlayer": "Allow the connection on the computer with AIMP.",
+    "allowAtPlayerOrDevice": "Allow the connection on the computer with AIMP or on another connected device.",
+    "addressVia": "{{address}} through {{host}}",
+    "cancelRequest": "Cancel request",
+    "declined": "The request was declined.",
+    "expired": "Nobody answered the request.",
+    "allowed": "The connection was allowed"
+  },
+  "connections": {
+    "title": "Devices",
+    "requests": "Waiting for approval",
+    "noRequests": "No requests to connect.",
+    "waits": "Waiting for approval",
+    "connecting": "Allowed, waiting for the device",
+    "sessions": "Connected devices",
+    "kind": {
+      "browser": "Browser",
+      "app": "App"
+    },
+    "thisDevice": "This device",
+    "thisDeviceHint": {
+      "approval": "Once you sign out, the player cannot be controlled from here until access is allowed again.",
+      "open": "Once you sign out, only the permissions the player gives everyone remain."
+    },
+    "lastUsed": "Last request: {{time}}",
+    "justNow": "just now",
+    "permissions": "Permissions of {{name}}",
+    "permissionsTitle": "Permissions",
+    "permission": {
+      "downloadTracks": "Download tracks",
+      "uploadTracks": "Upload tracks",
+      "browseFiles": "Browse files",
+      "physicalDeletion": "Remove from disk",
+      "scheduler": "Timer",
+      "manageConnections": "Manage connections"
+    },
+    "allow": "Allow",
+    "decline": "Decline",
+    "revoke": "Revoke access",
+    "revokeConfirm": {
+      "approval": "Revoke the access of the device “{{name}}”?\nTo connect again, it will have to ask for access anew.",
+      "open": "Revoke the access of the device “{{name}}”?\nIt will keep only the permissions the player gives everyone."
+    },
+    "endAll": "End all sessions",
+    "end": "End",
+    "endAllConfirm": {
+      "approval": "End all sessions?\nEvery device, this one too, will have to be allowed again.",
+      "open": "End all sessions?\nEvery device, this one too, will keep only the permissions the player gives everyone."
+    },
+    "more": "More",
+    "viaHost": "The request came through the site {{host}}, not by the address of the player.",
+    "viaHostHint": "Allow it only if this is your own address."
   },
   "nav": {
     "main": "Main navigation",
@@ -165,7 +251,7 @@
     "remove": "Remove from queue"
   },
   "timer": {
-    "disabled": "Timer functions are disabled in the plugin settings",
+    "disabled": "Timer functions are not allowed for this device",
     "when": "When",
     "triggers": {
       "after": "After a set time",

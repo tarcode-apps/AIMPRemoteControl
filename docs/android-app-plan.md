@@ -9,7 +9,8 @@ next.
 
 - A list of players, added by hand or found on the local network.
 - Scanning the local network for players.
-- A login per player, which moves to a new device with the rest. Of the password the app keeps only its digest.
+- Access per player: a player that lets in only the devices it has allowed is asked to let this one in, and the token it
+  gives is kept with the player and moves to a new device with the rest.
 - A notification with the playing track and controls, also on the lock screen and watches. Not in the car: Android Auto
   shows only apps with a service open to it and a tree to browse, reviewed by Google, for a player rarely within the
   car's reach.
@@ -23,14 +24,14 @@ next.
 
 Three layers in one app:
 
-- **Native shell** — Kotlin and Jetpack Compose: players, scanning, login, settings.
+- **Native shell** — Kotlin and Jetpack Compose: players, scanning, access, settings.
 - **Media session service** — a Media3 `MediaSessionService` over the app's one connection to the chosen player. Its
   player is a `SimpleBasePlayer` facade over HTTP calls with a remote `DeviceInfo` (`PLAYBACK_TYPE_REMOTE`, 0..100): it
   plays no audio and takes no audio focus. The system builds the notification, lock screen and headset controls from it
   and routes the volume rocker to it.
 - **Web client** — a `WebView` that loads the client from the player itself (`http://<ip>:3333/`), so the client always
   matches the plugin. A bridge over `WebViewCompat.addWebMessageListener` connects it to the shell, and the client
-  reaches the player's API through it: the app is the only part that talks to the player under its login.
+  reaches the player's API through it: the app is the only part that talks to the player as the device it let in.
 
 App-wide wiring is a plain container object created in `Application` (players store, the connected player with its
 connection); no DI framework. The HTTP client is one for the process, kept by `network/`.
@@ -73,11 +74,12 @@ player plays and for ten minutes after, no longer: see [Notification and volume]
 
 | Package      | What                                                                                                 | Used by                                  |
 | ------------ | ---------------------------------------------------------------------------------------------------- | ---------------------------------------- |
-| `network/`   | The HTTP client (OkHttp) with a Digest session per player; the reader of an event stream             | everything below                         |
+| `network/`   | The HTTP client (OkHttp) with the token of each player; the request for access; the event stream     | everything below                         |
 | `player/`    | `PlayerConnection` (stream and status), `ConnectedPlayer`, `PlayerApi` (commands), the state's types | the service, the bridge, calls           |
 | `playback/`  | `PlaybackService` with its `SimpleBasePlayer`, the cover loader                                      | the system; the Activity by a controller |
 | `bridge/`    | The web view's bridge: the client's requests, events, connection status, downloads, uploads          | the web client                           |
 | `calls/`     | The call receiver, the actions, the record of what was changed                                       | runs without the rest of the app         |
+| `access/`    | The notifications of the devices that wait to be let in by the connected player                      | the app's container                      |
 | `transfers/` | Background jobs of downloads and uploads                                                             | the bridge                               |
 
 Three rules keep the code where it is first put:
@@ -96,7 +98,17 @@ Three rules keep the code where it is first put:
 
 ### Network
 
-- **Cleartext HTTP** to the local network is allowed by a `network_security_config`; the player serves no HTTPS.
+- **Cleartext HTTP** to the local network is allowed (`usesCleartextTraffic`); the plugin serves no HTTPS.
+- **HTTPS through a proxy:** a player kept with `https://` before its host is reached through a reverse proxy or
+  `tailscale serve` that encrypts; its certificate is checked as the system checks it for any app (the system's
+  authorities, not the user's own), by the app's requests and by the web view alike, and the token goes to that scheme,
+  host and port alone. A certificate the system does not trust, or one of another name, is told on the card ("The
+  certificate at this address did not pass the check") and goes no further; a handshake that breaks off, as with plain
+  HTTP at that address, is a player that does not answer. The address field takes `https://` before the host; typed by
+  hand it turns the port of the plugin into 443 and back where the port is still the other scheme's, and a pasted link
+  of HTTPS without a port gives 443. Such a player is none of the found ones, which the plugin announces at its own
+  address, and its settings offer no other form of the host: a certificate is for a name. Tried on the Android 17
+  emulator against a proxy whose certificate is signed by itself; a trusted one was tried by the unit tests alone.
 - **Wi-Fi without internet:** Android moves traffic to mobile data when Wi-Fi has no internet, which loses the player.
   The app follows its Wi-Fi and Ethernet networks and their subnets (`network/LocalNetworks.kt`). Each socket of the
   app's HTTP client is bound, as it connects, to the network whose subnet holds the player's address, and a name the
@@ -116,10 +128,10 @@ Three rules keep the code where it is first put:
   and slow where the VPN leads back to it; a VPN that leaves the local network alone changes nothing. On the emulator of
   Android 17 the system takes that request and runs the job; a Wi-Fi without internet is not tried on Android 14 or
   later.
-- **Digest:** OkHttp has no Digest of its own, and the app signs requests itself (the probe showed it is enough): one
-  session per player with `nonce`, `cnonce`, an atomic `nc`, a retry on `stale=true`. The server answers a reused `nc`
-  with `stale=true` (see [remote-control-protocol.md](remote-control-protocol.md)), so parallel requests share one
-  counter.
+- **Access:** the requests to a player go with `Authorization: Bearer` and the token of the session it opened for the
+  device ([web-api.md](web-api.md), Access), added by a network interceptor to what goes to the player's address alone,
+  wherever a redirect leads; without a token they go as anybody's, which a player open to everyone answers. The app
+  keeps no password and signs nothing: the plugin's Digest is for the old app.
 - **Local network permission:** targeting Android 17, the app asks for `ACCESS_LOCAL_NETWORK` at run time before it
   reaches a player (see [android-probe.md](android-probe.md)).
 
@@ -131,9 +143,9 @@ In the app the web client reaches the player's API through the bridge and never 
 - `web-client/app/_api/helpers/transport.ts` is the one way to the API, made twice: with `fetch` and `EventSource` in a
   browser, with the bridge in the app. Requests, images and the stream of events all go through it, and it keeps
   `connection.ts` told.
-- The app makes the client's requests with its own HTTP client, under the player's login, and answers with what the
-  player said. It makes no request that leaves `/api/` of the player's address: any version of the API, so that a client
-  of a newer player needs no newer app.
+- The app makes the client's requests with its own HTTP client, as the device the player let in, and answers with what
+  the player said. It makes no request that leaves `/api/` of the player's address: any version of the API, so that a
+  client of a newer player needs no newer app.
 - The app keeps the one stream of events and tells the page of it: each event with its name and data, and `open`
   whenever the stream opens, on which the client reads its state anew. A page that begins to listen while the stream is
   open is told so at once.
@@ -147,17 +159,19 @@ In the app the web client reaches the player's API through the bridge and never 
 There is none. The web view loads the player's pages, which are public, and has no login: `onReceivedHttpAuthRequest`
 cancels whatever asks. The handler is told the host and the realm of a challenge, not its scheme nor the port, so it
 cannot tell the player's `Digest` from a `Basic` challenge of whoever answers for the player's address, and an answer
-would give the password in clear (found on the emulator); the app keeps no password to answer with anyway. A player that
-takes the kept login no more is found by the app's own requests and its stream; the app then disconnects and asks for
-the login.
+would give a password in clear (found on the emulator); the app keeps none to answer with anyway. A player that lets the
+device in no more is found by the app's own requests and its stream (`401`); the app then disconnects, and the card of
+the player says that access is needed. The token is kept until another takes its place: the player answers a token it
+does not know as it answers none, so one open to everyone refuses nobody, and the player that refused may be another one
+that had the address for a while.
 
 The web view shows the player's pages only: a link that leads elsewhere opens in the browser, and the page gets nothing
 it asks another address for.
 
 ### Downloads
 
-- The system `DownloadManager` cannot answer Digest, and a pre-signed header breaks on resume (the server refuses a
-  reused `nc`). Downloads are native: OkHttp with the Digest client, `Range` to resume, written to
+- The system `DownloadManager` sends no header of the app's when it resumes a download, and the app's token is not to be
+  handed to another app. Downloads are native: OkHttp with the app's client, `Range` to resume, written to
   `MediaStore.Downloads` from Android 10 on (no storage permission; hidden from other apps while pending), progress in a
   notification with a button that cancels. Android 8 and 9 have no such collection: the file goes to the public
   downloads folder, which needs `WRITE_EXTERNAL_STORAGE` (asked for with the first download), and the system is told of
@@ -262,9 +276,9 @@ it asks another address for.
   start; one whose player is not there waits for it as a download does, and goes on as the app finds the player. One
   whose body went whole and whose answer was lost is given up with a word of it: sent again, its files could go to the
   playlist twice. For the same reason a job stopped once the body went whole is not run again, and tells what became of
-  the files as it ends. Before the files go the app asks for the player's settings: the Digest challenge comes then and
-  not in the middle of the files, and an upload the player would refuse (uploads turned off, larger than it takes) is
-  refused before it goes, for a player that refuses a request before its body has come closes the connection, and the
+  the files as it ends. Before the files go the app asks for the player's settings: a refusal of the device comes then
+  and not in the middle of the files, and an upload the player would refuse (uploads turned off, larger than it takes)
+  is refused before it goes, for a player that refuses a request before its body has come closes the connection, and the
   answer is lost in the files being sent. A player that keeps breaking an upload off while it answers otherwise refuses
   it. The uploads of a playlist go one after another, in the order they came, as from a browser. Before Android 14 an
   ordinary job is stopped after ten minutes and sent again from the start, so an upload longer than that never ends
@@ -326,7 +340,7 @@ it asks another address for.
   which goes on as it was, the notification goes, and the app's window closes as after Back: the app stays among the
   recent ones. The next start is a cold one, which connects the player marked for it. The command is given to trusted
   controllers alone: the system's and the notification's.
-- Covers come from `GET /api/v1/covers/{hash}?size=512` through a bitmap loader that uses the Digest client and its
+- Covers come from `GET /api/v1/covers/{hash}?size=512` through a bitmap loader that uses the app's client and its
   cache.
 - The position is extrapolated from the last `player` event, as the web client does; a lost player stays where it was
   when it was lost.
@@ -431,7 +445,20 @@ the call the volume or the playback comes back unless the user changed it meanwh
 
 - mDNS: the plugin announces the service `_aimp-remote._tcp`, and the app looks for it with `NsdManager`. The UDP
   discovery on port 3332 stays for the old app alone. A kept player is its address and nothing else: the app connects to
-  the kept address only. `GET /api/v1/settings` tells whether a login is needed (`401`).
+  the kept address only. `GET /api/v1/settings` tells whether the player lets the device in (`401` where it does not),
+  and the record `access` of the announcement whether a found player lets in only the devices it has allowed
+  (`approval`).
+- The token of the device goes only to the player that gave it. Over plain HTTP, before the token goes to an address for
+  the first time, the app asks whoever is there to prove that it has the session of the token
+  (`POST /api/v1/access/proof`, `SessionProof`), and asks again after anything happened to the networks of the device
+  (`LocalNetworks.state`: one came or went, or got other addresses or routes, the mobile one and a VPN among them): in
+  another network another player may have the address, while in the same ones it is taken to lead where it led. The
+  system tells of a change a moment after it; a socket to a player in a local network is bound to a network the app has
+  been told of, so only a request to a player elsewhere, begun in that moment, goes by what was proved before. A player
+  that gives no proof is asked as anybody: one that lets in its own devices alone refuses, and opening its card asks it
+  to let the device in, whose token takes the place of the one there was. Over HTTPS the certificate tells the player,
+  and no proof is asked. A player that does not take the name it is kept by (`403`, the open mode and a name that is
+  none of the computer's) is told apart.
 - Before Android 14 the system resolves one found service at a time for each `NsdManager` and cannot cancel a
   resolution, and one that never ends stops the others for as long as the process lives: seen with a record Windows kept
   without its TXT (`Home PC(1)`, left where a registration was once taken back by the wanted name and not the one the
@@ -445,29 +472,45 @@ the call the volume or the playback comes back unless the user changed it meanwh
   address under it, and is the kept one that has its address or its name, whether that name stands for anything now or
   not. The card of a kept player shows its host alone; its settings offer the other form of the host under the address
   ("DNS: …" or "IP: …"), and the web client's About shows both, told over the bridge.
-- The password is not kept, as the plugin does not keep it: the app keeps Digest's HA1, `MD5(login:realm:password)`,
-  made as the password is typed, in the realm the protocol fixes (`AIMP Remote Control`). It signs in to that player
-  under that login and nowhere else, and the password, which the user may have elsewhere too, cannot be read back from
-  it. The settings of a player show its password field empty, "(unchanged)" while a digest is kept, as in the Wi-Fi
-  settings; another login needs the password again, and an empty login takes the digest away.
-- The digests are kept in DataStore, in a file of their own in the app's private storage, and not sealed with a key of
-  the Android Keystore: such a key stays on its device, and the digests would not survive a move to a new one. A backup
-  takes them only where nobody but the user can read the copy: a transfer from device to device, and a copy in the cloud
-  that is encrypted with the screen lock. From Android 12 on the rules have no condition for a single file
-  (`requireFlags` is not read there, verified on Android 17), so the whole cloud copy is made only when encrypted
-  (`disableIfNoEncryptionCapabilities`); on Android 9 to 11 the list goes to the cloud always and the digests on that
-  condition; Android 8 backs up the list alone.
+- A player that answers `401` is asked to let the device in as soon as the user opens it, which is the user's word for
+  that: `POST /api/v1/access/requests` with the name of the device (the one given in the system's settings, else its
+  maker and model) and the kind `app`. A dialog shows what the player saw, the name and the address, and asks to allow
+  the connection on the computer with AIMP, or on another connected device where one could; the app asks what became of
+  the request every two seconds, for the player holds no connection open for it. Allowed, the token is kept with the
+  player and the connection goes on; declined or gone after its ten minutes, the dialog says so with Retry; Cancel, Back
+  and the app leaving the list take the request back. A touch beside the dialog does not: the phone is in a hand on its
+  way to the computer. A player connected by itself (on a cold start, from a notification) is never asked: its card says
+  that access is needed, until the user opens it.
+- The card of a kept player has a lock while the player lets in only the devices it has allowed, and says "Access
+  needed" while it does not let this device in: the check every 15 s asks with the player's token.
+- The token stays with the player when the user gives it another address, as the address of a computer changes.
+- A device whose session may manage the connections hears of the devices that wait to be let in, in the `accessRequests`
+  event of its stream, which `PlayerConnection` keeps (`waitingRequests`; the player tells nothing while its own setting
+  to tell of them is off). For as long as the app is connected to that player, each request has a notification of its
+  own in the channel "Requests for access", with the words of the plugin's own ("Pixel (192.168.1.7) asks for access to
+  the player") and the player's name; it goes as the request goes (allowed, declined, taken back, too old) and all of
+  them as the player is left. A tap opens the app on that player, connecting it, and its page shows the connections
+  (`showConnections`, see [android-bridge.md](android-bridge.md)). The notifications are asked for (Android 13+) as the
+  app learns that the connected device may manage the connections, and the requests that wait when the user allows them
+  are told of then: the app looks again each time a screen of it comes back. Refused, the web client's mark on the card
+  of the player stays the one sign.
+- The tokens are kept in DataStore, in a file of their own in the app's private storage, and not sealed with a key of
+  the Android Keystore: such a key stays on its device, and the tokens would not survive a move to a new one. A backup
+  takes them only in a transfer from device to device, where the new device takes the place of the old one; a copy in
+  the cloud has the list without them, and a phone restored from it asks to be let in again. From Android 12 on the
+  rules name the two apart; on Android 9 to 11 one list serves both, and the tokens go with `deviceToDeviceTransfer`
+  only; Android 8 cannot tell the two apart and backs up the list alone.
 - No file the app keeps stops it, whatever a backup, another version of the app or a broken write left there
-  (`players/JsonStore.kt`). One that cannot be read (the list of players, the digests, a player's settings or favorites,
+  (`players/JsonStore.kt`). One that cannot be read (the list of players, the tokens, a player's settings or favorites,
   `call.json`) is forgotten with a warning in the log, and the app goes on as without it. A key this version does not
   know is skipped, and a value it does not know gives way to the field's own. Of a file that can be read, what the app
-  could not keep is left out: a player whose id is not the app's or whose address is none, a favorite that is no record
-  the bridge would take.
-- The app works with the plugin 3.0 and later, and tells an older one before it asks for a login or opens the web view:
-  the web client of the plugins 2.0 knows nothing of the bridge and reaches the API by itself, with a login the web view
-  does not give it. The plugin names its version in the header `AIMP-Remote-Control-Version` of every answer, the `401`
-  of the check among them, and in the `version` of its mDNS announcement; a plugin that names none is older than 3.0.
-  Such a player stays in the list, with a card that says to update the plugin.
+  could not keep is left out: a player whose id is not the app's or whose address is none, a token that could go in no
+  header, a favorite that is no record the bridge would take.
+- The app works with the plugin 3.0 and later, and tells an older one before it asks for access or opens the web view:
+  the web client of the plugins 2.0 knows nothing of the bridge and reaches the API by itself, which the web view has
+  nothing to be let in with. The plugin names its version in the header `AIMP-Remote-Control-Version` of every answer,
+  the `401` of the check among them, and in the `version` of its mDNS announcement; a plugin that names none is older
+  than 3.0. Such a player stays in the list, with a card that says to update the plugin.
 
 ## Web client changes
 
@@ -510,7 +553,7 @@ no more security updates.
 
 ### Testing
 
-- JUnit for the Digest client and the SSE parser, Robolectric for the service.
+- JUnit for the HTTP client, the request for access and the SSE parser, Robolectric for the service.
 - The emulator against the throwaway AIMP of the e2e tests, at `10.0.2.2`.
 - A real device for discovery (the emulator's NAT drops broadcasts), the rocker, calls and OEM behaviour.
 - `chrome://inspect` for the web view in debug builds (`setWebContentsDebuggingEnabled`).
@@ -541,8 +584,9 @@ uploaded by hand: the API cannot create the app.
 
 ## Stages
 
-Built: the project, the list of players with their settings, discovery over mDNS, logins kept with the players and
-checked before the web view opens, the web view with back navigation.
+Built: the project, the list of players with their settings, discovery over mDNS, access asked of the players and kept
+with them, checked before the web view opens, the web view with back navigation. The logins of stages 1 to 3 gave way to
+access by approval of the plugin 3.0 (`docs/web-api.md`, Access); the stages tell what was built then.
 
 The stages, in this order; the first eleven are built too. Each stage is one finished change: it is reviewed and tried
 on a device before the next one begins, and builds only on the stages before it.

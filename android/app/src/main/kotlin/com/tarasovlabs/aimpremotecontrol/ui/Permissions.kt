@@ -31,7 +31,10 @@ enum class AppPermission(val permission: String, val since: Int, val until: Int 
     /** The phone's calls, for the players' actions during one. */
     PhoneState("android.permission.READ_PHONE_STATE", Build.VERSION_CODES.BASE),
 
-    /** The notifications of the players a call changed, with the button that undoes the change. */
+    /**
+     * The app's own notifications: of the players a call changed, with the button that undoes the change, of the
+     * transfers, and of the devices that wait to be let in by the connected player.
+     */
     Notifications("android.permission.POST_NOTIFICATIONS", Build.VERSION_CODES.TIRAMISU),
 
     /** The downloads folder, before Android 10 gave each app its own downloads. */

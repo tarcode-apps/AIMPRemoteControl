@@ -3,55 +3,37 @@ package com.tarasovlabs.aimpremotecontrol.ui
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.text.BasicSecureTextField
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.InputTransformation
-import androidx.compose.foundation.text.input.KeyboardActionHandler
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
-import androidx.compose.foundation.text.input.TextObfuscationMode
 import androidx.compose.foundation.text.selection.LocalTextSelectionColors
 import androidx.compose.foundation.text.selection.TextSelectionColors
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.lerp
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextOverflow
@@ -59,7 +41,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.tarasovlabs.aimpremotecontrol.R
 import kotlin.math.roundToInt
 
 // Fields as the player's own dialogs draw them: no box, the text right on a line that thickens and lights up
@@ -75,9 +56,7 @@ fun UnderlinedTextField(
     placeholder: String? = null,
     error: String? = null,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
-    inputTransformation: InputTransformation? = null,
-    onKeyboardAction: KeyboardActionHandler? = null,
-    focusRequester: FocusRequester? = null
+    inputTransformation: InputTransformation? = null
 ) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
@@ -85,11 +64,10 @@ fun UnderlinedTextField(
     FieldFrame(error, focused, modifier) {
         BasicTextField(
             state = state,
-            modifier = Modifier.fieldInput(label, focusRequester, error),
+            modifier = Modifier.fieldInput(label, error),
             textStyle = fieldTextStyle(),
             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
             keyboardOptions = keyboardOptions,
-            onKeyboardAction = onKeyboardAction,
             inputTransformation = inputTransformation,
             lineLimits = TextFieldLineLimits.SingleLine,
             interactionSource = interaction,
@@ -100,78 +78,6 @@ fun UnderlinedTextField(
                     empty = state.text.isEmpty(),
                     placeholder = placeholder,
                     isError = error != null,
-                    field = field
-                )
-            }
-        )
-    }
-}
-
-/**
- * A password, hidden but for a button that shows it. The [placeholder] tells the state of the empty field, so it shows
- * out of focus too; a field that is not [enabled] is drawn faded.
- */
-@Composable
-fun UnderlinedPasswordField(
-    state: TextFieldState,
-    modifier: Modifier = Modifier,
-    placeholder: String? = null,
-    enabled: Boolean = true,
-    imeAction: ImeAction = ImeAction.Unspecified,
-    onKeyboardAction: KeyboardActionHandler? = null,
-    focusRequester: FocusRequester? = null
-) {
-    val interaction = remember { MutableInteractionSource() }
-    val focused by interaction.collectIsFocusedAsState()
-    var shown by remember { mutableStateOf(false) }
-
-    val passwordLabel = stringResource(R.string.auth_password)
-
-    FieldFrame(error = null, focused = focused, modifier = modifier.alpha(if (enabled) 1f else DisabledAlpha)) {
-        BasicSecureTextField(
-            state = state,
-            modifier = Modifier.fieldInput(passwordLabel, focusRequester),
-            enabled = enabled,
-            textStyle = fieldTextStyle(),
-            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-            keyboardOptions = KeyboardOptions(
-                autoCorrectEnabled = false,
-                keyboardType = KeyboardType.Password,
-                imeAction = imeAction
-            ),
-            onKeyboardAction = onKeyboardAction,
-            textObfuscationMode = if (shown) TextObfuscationMode.Visible else TextObfuscationMode.RevealLastTyped,
-            interactionSource = interaction,
-            decorator = { field ->
-                FieldDecoration(
-                    label = passwordLabel,
-                    focused = focused,
-                    empty = state.text.isEmpty(),
-                    placeholder = placeholder,
-                    isError = false,
-                    placeholderAlways = true,
-                    trailing = {
-                        // As tall as the text, so that the field keeps its height; the touch reaches past it.
-                        Box(
-                            modifier = Modifier
-                                .size(24.dp)
-                                .clickable(
-                                    enabled = enabled,
-                                    interactionSource = null,
-                                    indication = ripple(bounded = false, radius = 20.dp),
-                                    role = Role.Button
-                                ) { shown = !shown },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                painterResource(if (shown) R.drawable.ic_visibility_off else R.drawable.ic_visibility),
-                                contentDescription = stringResource(
-                                    if (shown) R.string.auth_hide_password else R.string.auth_show_password
-                                ),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    },
                     field = field
                 )
             }
@@ -190,16 +96,12 @@ private fun fieldTextStyle(): TextStyle =
     )
 
 /** The input itself: the label and the error are drawn for the eye, and read out from here. */
-private fun Modifier.fieldInput(label: String, focusRequester: FocusRequester?, errorText: String? = null) =
+private fun Modifier.fieldInput(label: String, errorText: String?) =
     fillMaxWidth()
-        .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
         .semantics {
             contentDescription = label
             if (errorText != null) error(errorText)
         }
-
-// Material's for what cannot be used now.
-private const val DisabledAlpha = 0.38f
 
 private val RaisedLabelSize = 12.sp
 private val RaisedLabelLine = 16.sp
@@ -240,14 +142,11 @@ private fun FieldDecoration(
     empty: Boolean,
     placeholder: String?,
     isError: Boolean,
-    trailing: (@Composable () -> Unit)? = null,
-    // Shown in an empty field out of focus too, over the raised label: a state of the field, not an example.
-    placeholderAlways: Boolean = false,
     field: @Composable () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
     val textStyle = fieldTextStyle()
-    val hinted = empty && placeholder != null && (focused || placeholderAlways)
+    val hinted = empty && placeholder != null && focused
     val line = when {
         isError -> colors.error
         focused -> colors.primary
@@ -259,23 +158,17 @@ private fun FieldDecoration(
 
     Column {
         Box {
-            Row(
-                modifier = Modifier.padding(top = labelRoom, bottom = 2.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(modifier = Modifier.weight(1f)) {
-                    if (hinted) {
-                        Text(
-                            placeholder.orEmpty(),
-                            style = textStyle,
-                            color = colors.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    field()
+            Box(modifier = Modifier.padding(top = labelRoom, bottom = 2.dp)) {
+                if (hinted) {
+                    Text(
+                        placeholder.orEmpty(),
+                        style = textStyle,
+                        color = colors.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
-                trailing?.invoke()
+                field()
             }
             FieldLabel(label, raised = focused || !empty || hinted, focused = focused, textStyle = textStyle, room = labelRoom)
         }

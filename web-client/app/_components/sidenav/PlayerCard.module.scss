@@ -100,96 +100,133 @@
     color: var(--color-text-secondary);
 }
 
+// What is known of the player: its rows span the width, and the button of its menu stands over their ends. No room is
+// kept for a scrollbar while nothing scrolls, which would leave both off the edge.
+.dialog {
+    --dialog-scrollbar-gutter: auto;
+}
+
+// The logo or the icon the player has in the app, before the title of what is known of it.
+.dialogIcon {
+    --icon-size: 40px;
+
+    display: flex;
+    color: var(--color-accent);
+}
+
 .facts {
+    margin: 0;
+}
+
+// An icon, a term over its value, and what can be done about it at the end. The icons stand in a column as wide as
+// the logo before the title, under its middle, so that all the text starts where the title does, as the rows of the
+// devices do after their circles.
+.fact {
     display: grid;
-    grid-template-columns: auto 1fr;
-    gap: 8px 24px;
-    margin: 8px 0 0;
+    grid-template-columns: 40px minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 16px;
+    padding: 8px 0;
+}
 
-    dt {
+.factIcon {
+    grid-column: 1;
+    grid-row: 1 / span 2;
+    justify-self: center;
+    color: var(--color-text-secondary);
+}
+
+.term {
+    grid-column: 2;
+    margin: 0;
+    font-size: 13px;
+    line-height: 18px;
+    color: var(--color-text-secondary);
+}
+
+.definition {
+    grid-column: 2;
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
+// The text buttons' own padding goes past the edge, so that their text ends where the rest does.
+.factEnd {
+    grid-column: 3;
+    grid-row: 1 / span 2;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-right: -12px;
+}
+
+.factButton {
+    @include mixins.wide-row-button;
+
+    .factEnd {
+        margin-right: 0;
         color: var(--color-text-secondary);
-    }
-
-    dd {
-        margin: 0;
-        overflow-wrap: anywhere;
     }
 }
 
-// The newer plugin: the layout of a dialog's own actions inside a tinted block, a little wider than the text below.
+.waiting {
+    padding: 2px 8px;
+    border-radius: 10px;
+    background: var(--color-accent);
+    color: var(--color-on-fill);
+    font-size: 12px;
+    font-weight: var(--font-weight-medium);
+}
+
+// The newer plugin: a row of the facts in a tinted block, its icon and text where theirs are.
 .update {
     display: flex;
     flex-direction: column;
-    gap: 4px;
-    margin: 0 -8px 8px;
-    padding: 16px 16px 8px;
+    margin: 0 -12px 8px;
+    padding: 4px 12px;
     border-radius: 12px;
     background: var(--color-selection-soft);
 }
 
-.updateHead {
-    display: flex;
-    align-items: center;
-    gap: 14px;
-}
-
 .updateIcon {
-    --icon-size: 20px;
-
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex: none;
-    width: 32px;
-    height: 32px;
-    border-radius: 50%;
-    background: var(--color-accent);
-    color: var(--color-dialog);
-}
-
-.updateText {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    min-width: 0;
+    grid-column: 1;
+    grid-row: 1 / span 2;
+    justify-self: center;
+    color: var(--color-accent);
 }
 
 .updateTitle {
+    grid-column: 2;
     margin: 0;
     font-size: 16px;
     line-height: 22px;
     font-weight: var(--font-weight-medium);
 }
 
-.updateDay {
-    margin: 0;
-    font-size: 14px;
-    line-height: 20px;
-    color: var(--color-text-details);
-}
-
 .updateActions {
     display: flex;
     justify-content: flex-end;
     gap: 4px;
-    margin-right: -8px;
+    margin-right: -4px;
 }
 
+// Beside the button that closes the dialog, where the text of the rows starts; quieter than the buttons.
 .links {
     display: flex;
     flex-wrap: wrap;
-    gap: 8px 24px;
-    margin: 20px 0 0;
-    // The last thing of the body, which clips what passes its edge: room for the links' focus ring, with a spare pixel
-    // for a fractional scale.
-    padding-bottom: 6px;
+    align-self: center;
+    gap: 4px 16px;
+    margin: 0 auto 0 8px;
+    font-size: 14px;
 
-    // Wider than the text, so that the hover shows around it and the body's edge does not clip the focus ring.
+    // Wider than the text, so that the hover shows around it.
     a {
         margin: -2px -4px;
         padding: 2px 4px;
         border-radius: 4px;
-        color: var(--color-accent);
+        color: var(--color-text-secondary);
+        text-decoration: underline;
+        text-underline-offset: 3px;
 
         @include mixins.hover-capable {
             &:hover {

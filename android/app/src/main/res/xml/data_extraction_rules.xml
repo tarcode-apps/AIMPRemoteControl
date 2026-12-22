@@ -7,20 +7,19 @@
 -->
 <data-extraction-rules>
     <!--
-        A copy in the cloud is made only where it is encrypted with the user's screen lock: it has the
-        digests of the passwords in it, which sign in to the players, and this format has no condition for a single file (requireFlags is not read).
+        The tokens of the device's sessions, which let in to the players, stay out of a copy in the cloud:
+        a phone restored from it asks to be let in again.
     -->
-    <cloud-backup disableIfNoEncryptionCapabilities="true">
+    <cloud-backup>
         <include domain="file" path="datastore/players.json" />
-        <include domain="file" path="datastore/digests.json" />
         <include domain="file" path="datastore/player/" />
         <include domain="sharedpref" path="." />
         <exclude domain="sharedpref" path="downloads.xml" />
     </cloud-backup>
-    <!-- From one device straight to another. -->
+    <!-- From one device straight to another, which takes the place of the old one: the tokens go with it. -->
     <device-transfer>
         <include domain="file" path="datastore/players.json" />
-        <include domain="file" path="datastore/digests.json" />
+        <include domain="file" path="datastore/tokens.json" />
         <include domain="file" path="datastore/player/" />
         <include domain="sharedpref" path="." />
         <exclude domain="sharedpref" path="downloads.xml" />

@@ -58,7 +58,7 @@ private const val MaxUploads = 16
 /** The most files of one upload the user picks: each is named in its job, and in the buttons of its notification. */
 internal const val MaxUploadFiles = 100
 
-// Asked for before the files go: the player's login is learnt with them, and they tell what an upload may be.
+// Asked for before the files go: they tell whether the player lets the device in, and what an upload may be.
 private const val SettingsPath = "/api/v1/settings"
 
 // The longest answer to an upload that is read for the id of a new playlist.
@@ -441,8 +441,8 @@ class Uploads internal constructor(private val context: Context, private val tra
     }
 
     /**
-     * Asks the player for its settings before [body] goes. A player that wants a login asks for it then, and the
-     * files go once; and what it would refuse of them is refused before they go: a player that refuses a request
+     * Asks the player for its settings before [body] goes. A player that lets the device in no more says so then,
+     * and what it would refuse of the files is refused before they go: a player that refuses a request
      * before its body has come closes the connection, and the answer is lost in the files being sent.
      *
      * @throws TransferFailed where the upload is not for the player.

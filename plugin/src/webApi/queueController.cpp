@@ -1,6 +1,6 @@
 #include "queueController.h"
 
-#include "apiErrors.h"
+#include "server/apiErrors.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -12,7 +12,7 @@
 #include "helpers/requestHelpers.h"
 #include "mainThreadRunner.h"
 #include "player/queue.h"
-#include "stateUpdateEvents.h"
+#include "player/stateUpdateEvents.h"
 
 namespace
 {

@@ -1,6 +1,6 @@
 #include "timerController.h"
 
-#include "apiErrors.h"
+#include "server/apiErrors.h"
 
 #include <algorithm>
 #include <chrono>
@@ -9,8 +9,8 @@
 #include <vector>
 
 #include "helpers/requestHelpers.h"
-#include "settings.h"
-#include "sleepTimer.h"
+#include "player/sleepTimer.h"
+#include "server/requestScope.h"
 
 namespace
 {
@@ -129,9 +129,9 @@ namespace
 		return request;
 	}
 
-	void RequireScheduler(const SharedSettings &settings)
+	void RequireScheduler()
 	{
-		if (!settings.Get().Features.Scheduler)
+		if (!requestScope::Permissions().Scheduler)
 			throw ApiError(403, "schedulerDisabled");
 	}
 }
@@ -172,20 +172,20 @@ nlohmann::json webapi::TimerController::ToJson(const SleepTimer &timer)
 
 void webapi::TimerController::Register(IEndpointRouteBuilder &endpoints)
 {
-	endpoints.MapApi(HttpMethod::Get, "/api/v1/timer", [&timer = FTimer, &settings = FSettings](const ApiRequest &) -> nlohmann::json
+	endpoints.MapApi(HttpMethod::Get, "/api/v1/timer", [&timer = FTimer](const ApiRequest &) -> nlohmann::json
 			   {
-		RequireScheduler(settings);
+		RequireScheduler();
 		return ToJson(timer); });
 
-	endpoints.MapApi(HttpMethod::Put, "/api/v1/timer", [&timer = FTimer, &settings = FSettings](const ApiRequest &request) -> nlohmann::json
+	endpoints.MapApi(HttpMethod::Put, "/api/v1/timer", [&timer = FTimer](const ApiRequest &request) -> nlohmann::json
 			   {
-		RequireScheduler(settings);
+		RequireScheduler();
 		timer.Set(ParseRequest(request.Body));
 		return ToJson(timer); });
 
-	endpoints.MapApi(HttpMethod::Delete, "/api/v1/timer", [&timer = FTimer, &settings = FSettings](const ApiRequest &) -> nlohmann::json
+	endpoints.MapApi(HttpMethod::Delete, "/api/v1/timer", [&timer = FTimer](const ApiRequest &) -> nlohmann::json
 			   {
-		RequireScheduler(settings);
+		RequireScheduler();
 		timer.Cancel();
 		return nlohmann::json::object(); });
 }

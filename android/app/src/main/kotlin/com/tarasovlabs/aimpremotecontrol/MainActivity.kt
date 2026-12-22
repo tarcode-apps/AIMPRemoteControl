@@ -14,6 +14,7 @@ import androidx.activity.viewModels
 import androidx.core.content.IntentCompat
 import androidx.lifecycle.lifecycleScope
 import com.tarasovlabs.aimpremotecontrol.bridge.MaxPlaylistId
+import com.tarasovlabs.aimpremotecontrol.bridge.Shown
 import com.tarasovlabs.aimpremotecontrol.ui.AppRoot
 import com.tarasovlabs.aimpremotecontrol.ui.PlayersViewModel
 import com.tarasovlabs.aimpremotecontrol.ui.theme.AimpRemoteControlTheme
@@ -22,6 +23,7 @@ import kotlinx.coroutines.launch
 private const val Tag = "MainActivity"
 
 private const val ShowPlaylist = "com.tarasovlabs.aimpremotecontrol.SHOW_PLAYLIST"
+private const val ShowConnections = "com.tarasovlabs.aimpremotecontrol.SHOW_CONNECTIONS"
 private const val PlayerExtra = "player"
 private const val PlaylistExtra = "playlist"
 
@@ -36,6 +38,22 @@ internal fun Context.showingPlaylist(playerId: String, playlistId: String, reque
         .putExtra(PlaylistExtra, playlistId)
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     return PendingIntent.getActivity(this, request, intent, PendingIntent.FLAG_IMMUTABLE)
+}
+
+/** Opens the app on the connections of the player of [playerId], connecting it where another one or none is. */
+internal fun Context.showingConnections(playerId: String): PendingIntent {
+    val intent = Intent(ShowConnections)
+        .setClass(this, MainActivity::class.java)
+        .putExtra(PlayerExtra, playerId)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    // One for each player: the system takes two of one action for the same whatever their extras, unless their
+    // request codes differ.
+    return PendingIntent.getActivity(
+        this,
+        playerId.hashCode(),
+        intent,
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+    )
 }
 
 class MainActivity : ComponentActivity() {
@@ -84,8 +102,10 @@ class MainActivity : ComponentActivity() {
             ShowPlaylist -> {
                 val playerId = intent.getStringExtra(PlayerExtra) ?: return
                 val playlistId = intent.getStringExtra(PlaylistExtra)?.takeIf { it.length in 1..MaxPlaylistId } ?: return
-                players.showPlaylist(playerId, playlistId)
+                players.show(playerId, Shown.Playlist(playlistId))
             }
+
+            ShowConnections -> players.show(intent.getStringExtra(PlayerExtra) ?: return, Shown.Connections)
         }
     }
 

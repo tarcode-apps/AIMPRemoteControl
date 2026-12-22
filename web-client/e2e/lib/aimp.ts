@@ -17,6 +17,43 @@ export const uploadDir = path.join(runtimeDir, 'uploads');
 const startTimeout = 30_000;
 const stopTimeout = 15_000;
 
+// What a device that was let in may do; docs/web-api.md names them.
+export type SessionPermissions = {
+    downloadTracks: boolean;
+    uploadTracks: boolean;
+    browseFiles: boolean;
+    physicalDeletion: boolean;
+    scheduler: boolean;
+    manageConnections: boolean;
+};
+
+export const allPermissions: SessionPermissions = {
+    downloadTracks: true,
+    uploadTracks: true,
+    browseFiles: true,
+    physicalDeletion: true,
+    scheduler: true,
+    manageConnections: true,
+};
+
+export const noPermissions: SessionPermissions = {
+    downloadTracks: false,
+    uploadTracks: false,
+    browseFiles: false,
+    physicalDeletion: false,
+    scheduler: false,
+    manageConnections: false,
+};
+
+// A device let in before the player starts: the tests cannot press Allow in its options.
+export type SeededSession = {
+    id: string;
+    token: string;
+    name: string;
+    kind: 'browser' | 'app';
+    permissions: SessionPermissions;
+};
+
 // As the player's options page sets them.
 export type PluginSettings = {
     // Empty for the computer's name.
@@ -26,13 +63,25 @@ export type PluginSettings = {
     uploadTracks: boolean;
     scheduler: boolean;
     browseFiles: boolean;
-    // Digest credentials the player asks for; none for an open player.
+    // Whether the player answers the old Android app: its protocol and its search of the network.
+    oldApp: boolean;
+    // Digest credentials the old app is asked for; none for no login.
     auth: { username: string; password: string } | null;
+    // Whom the API answers.
+    access: 'open' | 'approval';
+    // A profile that does not say yet what the plugin decides at its first start with one, the two above: one an
+    // earlier version has run with, 2.0 ('earlier', which left its nonce key there) or 1.3 ('first', which left the
+    // switch of the password alone), or one of no version. 'decided' keeps what the plugin decided then.
+    firstStart?: 'earlier' | 'first' | 'new' | 'decided';
+    // Whether the devices that manage connections are told of the requests for access.
+    notifyRequests: boolean;
+    // The devices let in. Left out, those the plugin saved are kept.
+    sessions?: SeededSession[];
     // A newer plugin the last update check found, and the day it came out. The tests never check: that asks GitHub.
     pluginUpdate: { version: string; published: string } | null;
 };
 
-// What the tests count on: every permission on and no authentication.
+// What the tests count on: every permission on, the old app let in and nobody asked who they are.
 export const defaultPluginSettings: PluginSettings = {
     playerName: '',
     physicalDeletion: true,
@@ -40,7 +89,11 @@ export const defaultPluginSettings: PluginSettings = {
     uploadTracks: true,
     scheduler: true,
     browseFiles: true,
+    oldApp: true,
     auth: null,
+    access: 'open',
+    notifyRequests: true,
+    sessions: [],
     pluginUpdate: null,
 };
 
@@ -61,6 +114,7 @@ const defaultPlaylistFlags = 2047;
 export const authRealm = 'AIMP Remote Control';
 
 const md5 = (text: string) => crypto.createHash('md5').update(text).digest('hex');
+const sha256 = (text: string) => crypto.createHash('sha256').update(text).digest('hex');
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
 function isAlive(pid: number): boolean {
@@ -109,7 +163,8 @@ function writeProfile(lines: string[]) {
 
 // Replaces the keys of one section of the profile, adding the section when it
 // is not there; other sections stay as the player wrote them.
-function setProfileSection(section: string, values: Record<string, string>) {
+// A null takes the key out of the section.
+function setProfileSection(section: string, values: Record<string, string | null>) {
     const lines = readProfile();
     let start = lines.indexOf(`[${section}]`);
     if (start < 0) {
@@ -120,7 +175,8 @@ function setProfileSection(section: string, values: Record<string, string>) {
     let end = lines.findIndex((line, i) => i > start && line.startsWith('['));
     if (end < 0) end = lines.length;
     const kept = lines.slice(start + 1, end).filter(line => line !== '' && !(line.split('=')[0] in values));
-    const body = [...kept, ...Object.entries(values).map(([key, value]) => `${key}=${value}`), ''];
+    const set = Object.entries(values).filter(([, value]) => value !== null);
+    const body = [...kept, ...set.map(([key, value]) => `${key}=${value}`), ''];
     lines.splice(start + 1, end - start - 1, ...body);
     writeProfile(lines);
 }
@@ -143,11 +199,47 @@ function writePlayerProfile(profile: PlayerProfile) {
     });
 }
 
+// The sessions as the plugin keeps them: of a token, its hash.
+function storedSessions(sessions: SeededSession[]): string {
+    return JSON.stringify(
+        sessions.map(({ token, ...session }) => ({
+            ...session,
+            token: sha256(token),
+            created: 0,
+            lastUsed: 0,
+            address: '',
+        })),
+    );
+}
+
+// What the plugin leaves in the profile it runs with since 2.0; it makes one where there is none.
+const nonceKey = 'e2e0'.repeat(16);
+
+const flag = (on: boolean) => (on ? '1' : '0');
+
+function decidedKeys(settings: PluginSettings): Record<string, string | null> {
+    const undecided = { 'Access\\Mode': null, 'OldApp\\Enabled': null };
+    switch (settings.firstStart) {
+        case undefined:
+            return { 'Access\\Mode': flag(settings.access === 'approval'), 'OldApp\\Enabled': flag(settings.oldApp) };
+        case 'decided':
+            return {};
+        case 'new':
+            return { ...undecided, 'Auth\\NonceKey': null, 'Auth\\Enabled': null };
+        case 'first':
+            return { ...undecided, 'Auth\\NonceKey': null };
+        case 'earlier':
+            return { ...undecided, 'Auth\\NonceKey': nonceKey };
+    }
+}
+
 function writePluginSettings(settings: PluginSettings) {
-    const flag = (on: boolean) => (on ? '1' : '0');
     setProfileSection('AIMPRemoteControl', {
+        'Access\\NotifyRequests': flag(settings.notifyRequests),
+        ...(settings.sessions ? { 'Access\\Sessions': storedSessions(settings.sessions) } : {}),
         PlayerName: settings.playerName,
         'Auth\\Enabled': flag(settings.auth !== null),
+        ...decidedKeys(settings),
         'Auth\\Username': settings.auth?.username ?? '',
         'Auth\\HA1': settings.auth ? md5(`${settings.auth.username}:${authRealm}:${settings.auth.password}`) : '',
         'Features\\PhysicalDeletion': flag(settings.physicalDeletion),

@@ -1,12 +1,13 @@
 #include "playlistsController.h"
 
-#include "apiErrors.h"
+#include "server/apiErrors.h"
 
 #include <algorithm>
 #include <cctype>
 #include <cstdint>
 #include <filesystem>
 #include <optional>
+#include <regex>
 #include <utility>
 #include <string>
 #include <system_error>
@@ -15,21 +16,22 @@
 #include <nlohmann/json.hpp>
 
 #include "apiPlaylists.h"
+#include "delphiDateTime.h"
+#include "fileAccess.h"
 #include "helpers/contentDisposition.h"
 #include "helpers/itemJson.h"
 #include "helpers/requestHelpers.h"
-#include "delphiDateTime.h"
-#include "fileAccess.h"
 #include "mainThreadRunner.h"
 #include "player/locate.h"
 #include "player/lyrics.h"
 #include "player/playlistItems.h"
 #include "player/playlists.h"
+#include "player/stateUpdateEvents.h"
 #include "player/trackFile.h"
 #include "player/trackInfo.h"
 #include "player/uploads.h"
+#include "server/requestScope.h"
 #include "settings.h"
-#include "stateUpdateEvents.h"
 #include "utf8Path.h"
 
 namespace
@@ -265,6 +267,12 @@ namespace
 	}
 }
 
+bool webapi::PlaylistsController::IsItemFile(const std::string &path)
+{
+	static const std::regex route(ItemFileRoute);
+	return std::regex_match(path, route);
+}
+
 void webapi::PlaylistsController::Register(IEndpointRouteBuilder &endpoints)
 {
 	endpoints.MapApi(HttpMethod::Get, "/api/v1/playlists", [core = FCore, &features = FFeatures, &events = FEvents](const ApiRequest &) -> nlohmann::json
@@ -307,7 +315,7 @@ void webapi::PlaylistsController::Register(IEndpointRouteBuilder &endpoints)
 									  { return player::RemovePlaylist(core, playlistId); }));
 		return nlohmann::json::object(); });
 
-	endpoints.MapApi(HttpMethod::Post, R"(/api/v1/playlists/([^/]+)/items)", [core = FCore, &settings = FSettings](const ApiRequest &request) -> nlohmann::json
+	endpoints.MapApi(HttpMethod::Post, R"(/api/v1/playlists/([^/]+)/items)", [core = FCore](const ApiRequest &request) -> nlohmann::json
 			   {
 		const std::string playlistId = request.PathMatches.at(0);
 		const nlohmann::json &body = request.Body;
@@ -323,7 +331,7 @@ void webapi::PlaylistsController::Register(IEndpointRouteBuilder &endpoints)
 		for (const std::string &url : urls)
 			if (!IsUrl(url))
 				throw ApiError(400, "invalidBody");
-		if (!uris.empty() && !settings.Get().Features.BrowseFiles)
+		if (!uris.empty() && !requestScope::Permissions().BrowseFiles)
 			throw ApiError(403, "browseFilesDisabled");
 		uris.insert(uris.end(), urls.begin(), urls.end());
 		ThrowUnlessOk(RunOnMainThread(core, [&]
@@ -337,9 +345,9 @@ void webapi::PlaylistsController::Register(IEndpointRouteBuilder &endpoints)
 	endpoints.MapApiUpload(R"(/api/v1/playlists/([^/]+)/upload)", [core = FCore, &settings = FSettings](const ApiRequest &request, IUploadBody &body) -> nlohmann::json
 			   {
 		const std::string playlistId = request.PathMatches.at(0);
-		const Settings::FeatureSettings features = settings.Get().Features;
-		if (!features.UploadTracks)
+		if (!requestScope::Permissions().UploadTracks)
 			throw ApiError(403, "uploadDisabled");
+		const Settings::FeatureSettings features = settings.Get().Features;
 		const UploadPlacement placement = PlacementQuery(request);
 		// Nothing is read or written for a playlist that cannot take the files.
 		ThrowUnlessOk(RunOnMainThread(core, [&]
@@ -358,9 +366,9 @@ void webapi::PlaylistsController::Register(IEndpointRouteBuilder &endpoints)
 
 	endpoints.MapApiUpload("/api/v1/playlists/upload", [core = FCore, &settings = FSettings](const ApiRequest &, IUploadBody &body) -> nlohmann::json
 			   {
-		const Settings::FeatureSettings features = settings.Get().Features;
-		if (!features.UploadTracks)
+		if (!requestScope::Permissions().UploadTracks)
 			throw ApiError(403, "uploadDisabled");
+		const Settings::FeatureSettings features = settings.Get().Features;
 		Upload upload(features);
 		const std::vector<std::string> items = upload.Receive(body);
 		// Created only now, so that a failed upload leaves no empty playlist.
@@ -458,9 +466,9 @@ void webapi::PlaylistsController::Register(IEndpointRouteBuilder &endpoints)
 		return ToJson(lyrics); });
 
 	// Only the files of the playlist's items, never a path from the request.
-	endpoints.MapGet(R"(/api/v1/playlists/([^/]+)/items/file)", [core = FCore, &settings = FSettings](const ApiRequest &request) -> std::optional<HttpContent>
+	endpoints.MapGet(ItemFileRoute, [core = FCore](const ApiRequest &request) -> std::optional<HttpContent>
 			   {
-		if (!settings.Get().Features.DownloadTracks)
+		if (!requestScope::Permissions().DownloadTracks)
 			throw ApiError(403, "downloadDisabled");
 		const std::string fileUri = QueryString(request, "uri");
 		if (fileUri.empty())

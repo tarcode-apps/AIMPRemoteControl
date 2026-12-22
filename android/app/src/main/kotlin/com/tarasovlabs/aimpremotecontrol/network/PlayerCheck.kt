@@ -8,23 +8,42 @@ import java.net.HttpURLConnection
 import java.net.Inet4Address
 import java.net.InetAddress
 import java.net.UnknownHostException
+import java.security.cert.CertPathValidatorException
+import java.security.cert.CertificateException
+import javax.net.ssl.SSLHandshakeException
+import javax.net.ssl.SSLPeerUnverifiedException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.withTimeoutOrNull
+import okhttp3.HttpUrl
 import okhttp3.Response
 
-/** How a player answered a request that needs a login where one is set. */
+/** How a player answered a request that only a device it lets in may make. */
 sealed interface PlayerAnswer {
     data object Ok : PlayerAnswer
 
-    /** The player has a login set, and none was given. */
-    data object LoginNeeded : PlayerAnswer
-    data object LoginRefused : PlayerAnswer
+    /**
+     * The player lets in the devices it has allowed, and this is none of them: the request had no token, or one
+     * the player does not know, which it answers as none.
+     */
+    data object AccessNeeded : PlayerAnswer
 
     /** The player's plugin is older than the app works with; whether it would let in is not looked at. */
     data object Outdated : PlayerAnswer
+
+    /**
+     * What answers at an address of HTTPS has a certificate the system does not trust, or one of another name: the
+     * app goes no further, as a browser would not.
+     */
+    data class Untrusted(val reason: String) : PlayerAnswer
+
+    /**
+     * The player answers only by the computer's names and addresses, while it lets anyone in, and the name it was
+     * asked by is none of them: a page of another site could point its name at the player.
+     */
+    data object ForeignName : PlayerAnswer
     data class Unreachable(val reason: String) : PlayerAnswer
 
     /** There is a player at the address, whether it lets in or not. */
@@ -35,44 +54,72 @@ private const val ProbePath = "/api/v1/settings"
 private const val Tag = "PlayerCheck"
 
 /**
- * Asks the player for something its login guards: the answer tells whether a player is there, whether its
- * plugin is one the app works with, and whether it lets in.
+ * Asks the player for something it gives only to whom it lets in, as the device of [token] or, without one, as
+ * anybody: the answer tells whether a player is there, whether its plugin is one the app works with, and whether
+ * it lets in. Another player at the address is not told the token ([PlayerHttp]), and answers as it does anybody.
  */
-suspend fun askPlayer(host: String, port: Int, login: String, passwordDigest: String, timeout: Long): PlayerAnswer {
-    val answer = ask(host, port, login, passwordDigest, timeout)
-    if (answer is PlayerAnswer.Unreachable) Log.i(Tag, "$host:$port: ${answer.reason}")
+suspend fun askPlayer(root: HttpUrl, token: String, timeout: Long): PlayerAnswer {
+    val answer = ask(root, token, timeout)
+    when (answer) {
+        is PlayerAnswer.Unreachable -> Log.i(Tag, "$root: ${answer.reason}")
+        is PlayerAnswer.Untrusted -> Log.i(Tag, "$root: ${answer.reason}")
+        else -> {}
+    }
     return answer
 }
 
-internal suspend fun ask(host: String, port: Int, login: String, passwordDigest: String, timeout: Long): PlayerAnswer {
-    val signed = login.isNotEmpty() && passwordDigest.isNotEmpty()
+internal suspend fun ask(root: HttpUrl, token: String, timeout: Long): PlayerAnswer {
     val http = try {
-        PlayerHttp(host, port, login, passwordDigest)
+        PlayerHttp(root, token)
     } catch (e: IllegalArgumentException) {
-        return PlayerAnswer.Unreachable("not a host: ${e.message}")
+        return PlayerAnswer.Unreachable("cannot be asked: ${e.message}")
     }
     return try {
-        withTimeoutOrNull(timeout) { http.get(ProbePath) { answer(it, signed) } }
+        withTimeoutOrNull(timeout) { http.get(ProbePath, ::answer) }
             ?: PlayerAnswer.Unreachable("no answer in $timeout ms")
     } catch (e: IOException) {
-        PlayerAnswer.Unreachable("${e.javaClass.simpleName}: ${e.message}")
+        val certificate = e.certificateFailure()
+        if (certificate != null) {
+            PlayerAnswer.Untrusted("${certificate.javaClass.simpleName}: ${certificate.message}")
+        } else {
+            PlayerAnswer.Unreachable("${e.javaClass.simpleName}: ${e.message}")
+        }
     } catch (e: SecurityException) {
         // The local network is behind a permission the user has not given.
         PlayerAnswer.Unreachable("${e.javaClass.simpleName}: ${e.message}")
     }
 }
 
-private fun answer(response: Response, signed: Boolean): PlayerAnswer = when {
-    response.code != HttpURLConnection.HTTP_OK && response.code != HttpURLConnection.HTTP_UNAUTHORIZED ->
+/**
+ * The refusal of a certificate that ended a request, where one did: one of a name the certificate is not for, or a
+ * handshake the certificate failed; not a handshake that broke off, as with plain HTTP at an address of HTTPS.
+ * OkHttp tries each address of a name in turn and throws the failure of the first, with those of the others
+ * suppressed in its cause: the certificate may have been refused at the second, after the first did not answer.
+ */
+private fun Throwable.certificateFailure(seen: MutableSet<Throwable> = HashSet()): Throwable? {
+    if (!seen.add(this)) return null
+    if (this is SSLPeerUnverifiedException) return this
+    if (this is SSLHandshakeException && causes().any { it is CertificateException || it is CertPathValidatorException }) {
+        return this
+    }
+    return cause?.certificateFailure(seen) ?: suppressed.firstNotNullOfOrNull { it.certificateFailure(seen) }
+}
+
+private fun Throwable.causes(): Sequence<Throwable> = generateSequence(cause) { it.cause }.take(MaxCauses)
+
+// More than any library nests; a cause that names itself again ends the walk.
+private const val MaxCauses = 16
+
+private val Answered = setOf(HttpURLConnection.HTTP_OK, HttpURLConnection.HTTP_UNAUTHORIZED, HttpURLConnection.HTTP_FORBIDDEN)
+
+private fun answer(response: Response): PlayerAnswer = when {
+    response.code !in Answered ->
         PlayerAnswer.Unreachable("HTTP ${response.code}")
 
     !pluginSupported(response.header(PluginVersionHeader)) -> PlayerAnswer.Outdated
     response.code == HttpURLConnection.HTTP_OK -> PlayerAnswer.Ok
-    !signed -> PlayerAnswer.LoginNeeded
-    response.header("WWW-Authenticate")?.let(DigestAuth::challenge) == null ->
-        PlayerAnswer.Unreachable("not a Digest challenge")
-
-    else -> PlayerAnswer.LoginRefused
+    response.code == HttpURLConnection.HTTP_FORBIDDEN -> PlayerAnswer.ForeignName
+    else -> PlayerAnswer.AccessNeeded
 }
 
 // A lookup blocks its thread and cannot be interrupted: a caller that is cancelled would wait for it all the

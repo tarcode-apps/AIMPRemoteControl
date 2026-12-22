@@ -24,7 +24,6 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.InputTransformation
-import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
@@ -54,14 +53,15 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.tarasovlabs.aimpremotecontrol.R
-import com.tarasovlabs.aimpremotecontrol.network.DigestAuth
 import com.tarasovlabs.aimpremotecontrol.network.HostForms
 import com.tarasovlabs.aimpremotecontrol.players.CallAction
 import com.tarasovlabs.aimpremotecontrol.players.Player
 import com.tarasovlabs.aimpremotecontrol.players.PlayerIcon
-import com.tarasovlabs.aimpremotecontrol.players.isHost
+import com.tarasovlabs.aimpremotecontrol.players.HttpsPort
 import com.tarasovlabs.aimpremotecontrol.players.isPasted
 import com.tarasovlabs.aimpremotecontrol.players.parseAddress
+import com.tarasovlabs.aimpremotecontrol.players.readTypedHost
+import com.tarasovlabs.aimpremotecontrol.players.typedHost
 import java.util.UUID
 
 /**
@@ -78,11 +78,9 @@ fun PlayerEditScreen(
 ) {
     val layout = rememberWindowLayout()
     val name = rememberTextFieldState(player?.name.orEmpty())
-    val host = rememberTextFieldState(player?.host.orEmpty())
+    // The host, with https:// before it for a player behind a proxy that encrypts.
+    val host = rememberTextFieldState(player?.let { typedHost(it.host, it.https) }.orEmpty())
     val port = rememberTextFieldState((player?.port ?: Player.DefaultPort).toString())
-    val login = rememberTextFieldState(player?.login.orEmpty())
-    // Never filled in: the password is not kept, only its digest, which stays as long as no other is typed.
-    val password = rememberTextFieldState()
     var icon by rememberSaveable { mutableStateOf(player?.icon ?: PlayerIcon.Desktop) }
     var autoConnect by rememberSaveable { mutableStateOf(player?.autoConnect ?: false) }
     var callAction by rememberSaveable { mutableStateOf(player?.callAction ?: CallAction.None) }
@@ -92,34 +90,34 @@ fun PlayerEditScreen(
     var deleting by rememberSaveable { mutableStateOf(false) }
 
     val hostValue = host.text.toString().trim()
+    val typed = readTypedHost(hostValue)
+    // The scheme the port was last set for. Typed by hand, https:// takes the port of HTTPS in place of the plugin's
+    // own, and http:// back again, where the port is still the other scheme's: a port set otherwise stays.
+    var portScheme by rememberSaveable { mutableStateOf(player?.https ?: false) }
+    val typedHttps = typed?.https
+    LaunchedEffect(typedHttps) {
+        if (typedHttps == null || typedHttps == portScheme) return@LaunchedEffect
+        val (from, to) = if (typedHttps) Player.DefaultPort to HttpsPort else HttpsPort to Player.DefaultPort
+        if (port.text.toString() == from.toString()) port.setTextAndPlaceCursorAtEnd(to.toString())
+        portScheme = typedHttps
+    }
     val portValue = port.text.toString().toIntOrNull()?.takeIf { it in Player.Ports }
     val hostError = when {
-        !checked || isHost(hostValue) -> null
+        !checked || typed != null -> null
         hostValue.isEmpty() -> stringResource(R.string.edit_address_required)
         else -> stringResource(R.string.edit_address_invalid)
     }
 
-    val loginValue = login.text.toString()
-    // A digest is made for one login: another needs the password again. Without a login there is none.
-    val keptDigest = player?.passwordDigest?.takeIf { it.isNotEmpty() && loginValue == player.login }
-    LaunchedEffect(loginValue.isEmpty()) { if (loginValue.isEmpty()) password.clearText() }
-
     fun save() {
         checked = true
-        val typed = password.text.toString()
-        if (!isHost(hostValue) || portValue == null) return
+        if (typed == null || portValue == null) return
         onSave(
-            (player ?: Player(id = UUID.randomUUID().toString(), host = hostValue)).copy(
-                host = hostValue,
+            (player ?: Player(id = UUID.randomUUID().toString(), host = typed.host)).copy(
+                host = typed.host,
                 port = portValue,
+                https = typed.https,
                 name = name.text.toString().trim(),
                 icon = icon,
-                login = loginValue,
-                passwordDigest = when {
-                    loginValue.isEmpty() -> ""
-                    typed.isNotEmpty() -> DigestAuth.passwordDigest(loginValue, typed)
-                    else -> keptDigest.orEmpty()
-                },
                 autoConnect = autoConnect,
                 callAction = callAction,
                 callVolume = callVolume
@@ -144,12 +142,16 @@ fun PlayerEditScreen(
                     modifier = Modifier.weight(1f),
                     placeholder = stringResource(R.string.edit_address_placeholder),
                     error = hostError,
-                    // A link to the player, pasted, gives the address and the port at once.
+                    // A link to the player, pasted, gives the address and the port at once; one of HTTPS keeps its
+                    // scheme, and is at the port of HTTPS where it names none.
                     inputTransformation = InputTransformation {
                         if (isPasted(originalText, asCharSequence())) {
                             parseAddress(asCharSequence().toString())?.let { parsed ->
-                                replace(0, length, parsed.host)
-                                parsed.port?.let { port.setTextAndPlaceCursorAtEnd(it.toString()) }
+                                replace(0, length, typedHost(parsed.host, parsed.https))
+                                val linkPort = parsed.port ?: if (parsed.https) HttpsPort else null
+                                linkPort?.let { port.setTextAndPlaceCursorAtEnd(it.toString()) }
+                                // The link's port is the one it is at, whatever its scheme.
+                                portScheme = parsed.https
                             }
                         }
                     },
@@ -168,33 +170,19 @@ fun PlayerEditScreen(
             }
             val ip = hostForms?.ip
             val dns = hostForms?.dns
-            if (ip != null && dns != null) {
+            // A certificate is for a name: an address of HTTPS is not offered another form.
+            if (ip != null && dns != null && typed?.https != true) {
                 // The row keeps its room while the field holds another address: what is below stays as one types.
                 Box(modifier = Modifier.heightIn(min = 48.dp), contentAlignment = Alignment.CenterStart) {
                     val offer = when {
-                        hostValue.equals(dns, ignoreCase = true) -> stringResource(R.string.edit_address_ip, ip) to ip
-                        hostValue == ip -> stringResource(R.string.edit_address_dns, dns) to dns
+                        typed?.host.equals(dns, ignoreCase = true) -> stringResource(R.string.edit_address_ip, ip) to ip
+                        typed?.host == ip -> stringResource(R.string.edit_address_dns, dns) to dns
                         else -> null
                     }
                     if (offer != null) AddressOffer(offer.first) { host.setTextAndPlaceCursorAtEnd(offer.second) }
                 }
             }
         }
-    }
-    val auth = @Composable {
-        SectionTitle(stringResource(R.string.edit_section_auth))
-        UnderlinedTextField(
-            state = login,
-            label = stringResource(R.string.auth_username),
-            modifier = Modifier.fillMaxWidth(),
-            keyboardOptions = KeyboardOptions(autoCorrectEnabled = false)
-        )
-        UnderlinedPasswordField(
-            password,
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = if (keptDigest != null) stringResource(R.string.edit_password_unchanged) else null,
-            enabled = loginValue.isNotEmpty()
-        )
     }
     val behaviour = @Composable { first: Boolean ->
         SectionTitle(stringResource(R.string.edit_section_launch), first = first)
@@ -281,7 +269,6 @@ fun PlayerEditScreen(
                     verticalArrangement = fields
                 ) {
                     identity()
-                    auth()
                 }
                 Column(
                     modifier = Modifier
@@ -301,7 +288,6 @@ fun PlayerEditScreen(
                 verticalArrangement = fields
             ) {
                 identity()
-                auth()
                 behaviour(false)
             }
         }

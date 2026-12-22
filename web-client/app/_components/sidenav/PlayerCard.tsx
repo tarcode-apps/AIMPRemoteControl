@@ -1,28 +1,47 @@
 'use client';
 
 import { useAbout, type About, type PluginUpdate } from '@/app/_api/about';
+import { useOwnAccess, useOwnSession } from '@/app/_api/access';
+import { accessRequest } from '@/app/_api/accessRequest';
+import { useConnections, useWaitingRequests } from '@/app/_api/connections';
+import { useAccessState, useTransport } from '@/app/_api/helpers/transport';
+import { useSettings } from '@/app/_api/settings';
 import { usePersistedState } from '@/app/_hooks/usePersistedState';
 import { disconnect, useAppFeature, useAppPlayerForms, useAppPlayerIcon } from '@/app/_utils/androidApp';
-import { useId, useState } from 'react';
+import clsx from 'clsx';
+import { useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import ArrowUpwardIcon from '~icons/material-symbols/arrow-upward';
 import BedOutlineIcon from '~icons/material-symbols/bed-outline';
+import ChevronRightIcon from '~icons/material-symbols/chevron-right';
 import CloseIcon from '~icons/material-symbols/close';
 import ComputerOutlineIcon from '~icons/material-symbols/computer-outline';
 import CookingOutlineIcon from '~icons/material-symbols/cooking-outline';
 import DeskIcon from '~icons/material-symbols/desk';
 import DesktopWindowsOutlineIcon from '~icons/material-symbols/desktop-windows-outline';
+import DevicesOutlineIcon from '~icons/material-symbols/devices-outline';
+import DnsOutlineIcon from '~icons/material-symbols/dns-outline';
+import ExtensionOutlineIcon from '~icons/material-symbols/extension-outline';
 import GarageHomeOutlineIcon from '~icons/material-symbols/garage-home-outline';
 import HeadphonesOutlineIcon from '~icons/material-symbols/headphones-outline';
 import HomeOutlineIcon from '~icons/material-symbols/home-outline';
+import LanOutlineIcon from '~icons/material-symbols/lan-outline';
 import LiveTvOutlineIcon from '~icons/material-symbols/live-tv-outline';
+import LockOutlineIcon from '~icons/material-symbols/lock-outline';
+import LoginIcon from '~icons/material-symbols/login';
+import LogoutIcon from '~icons/material-symbols/logout';
+import MoreVertIcon from '~icons/material-symbols/more-vert';
 import MusicNoteIcon from '~icons/material-symbols/music-note';
+import PlayCircleOutlineIcon from '~icons/material-symbols/play-circle-outline';
 import SpeakerOutlineIcon from '~icons/material-symbols/speaker-outline';
 import WeekendOutlineIcon from '~icons/material-symbols/weekend-outline';
+import { connectionsDialog } from '../access/connectionsDialogState';
+import { LeaveDialog } from '../access/LeaveDialog';
 import { IconButton, TextButton } from '../buttons';
 import textButtonStyles from '../buttons/TextButton.module.scss';
 import { Dialog } from '../dialogs';
 import { appSymbolPlay, appSymbolWaves, Icon, type IconSvg } from '../icons';
+import { Menu, type MenuItem } from '../menus';
 import styles from './PlayerCard.module.scss';
 
 const sourceUrl = 'https://github.com/tarcode-apps/AIMPRemoteControl';
@@ -54,7 +73,8 @@ const playerIcons = new Map<string, IconSvg>([
 // In the Android app, which keeps several players and is connected to one of them,
 // the card has the button that leaves this one, and the icon the player has in
 // the app's list in place of the logo. A dot on the icon and a notice in what it
-// opens tell of a newer plugin, until the version is skipped.
+// opens tell of a newer plugin, until the version is skipped, and of devices that
+// wait to be let in, where this one manages connections.
 export function PlayerCard() {
     const { t } = useTranslation();
     const about = useAbout();
@@ -64,6 +84,10 @@ export function PlayerCard() {
     const [skippedUpdate, setSkippedUpdate] = usePersistedState('about.skippedUpdate', '', parseSkippedUpdate);
     const pluginUpdate = about?.pluginUpdate;
     const update = pluginUpdate && pluginUpdate.version !== skippedUpdate ? pluginUpdate : undefined;
+    const managesConnections = useSettings().data?.permissions.manageConnections === true;
+    const waitingRequests = useWaitingRequests();
+    // What the stream told a session that has since lost the permission is not shown.
+    const waiting = managesConnections ? waitingRequests.length : 0;
 
     return (
         <div className={styles.header} data-row>
@@ -77,7 +101,15 @@ export function PlayerCard() {
                 >
                     <span className={styles.icon}>
                         {playerIcon ? <Icon icon={playerIcon} /> : <LogoIcon />}
-                        {update && <span className={styles.badge} role="img" title={t('about.updateAvailable')} />}
+                        {waiting > 0 ? (
+                            <span
+                                className={styles.badge}
+                                role="img"
+                                title={t('about.waitingRequests', { count: waiting })}
+                            />
+                        ) : (
+                            update && <span className={styles.badge} role="img" title={t('about.updateAvailable')} />
+                        )}
                     </span>
                     <span className={styles.text}>
                         <span className={styles.name}>{about?.name || t('app.name')}</span>
@@ -93,7 +125,10 @@ export function PlayerCard() {
             {open && about && (
                 <AboutDialog
                     about={about}
+                    icon={playerIcon}
                     update={update}
+                    managesConnections={managesConnections}
+                    waiting={waiting}
                     onSkipUpdate={() => update && setSkippedUpdate(update.version)}
                     onClose={() => setOpen(false)}
                 />
@@ -134,24 +169,23 @@ function formatDay(day: string, language: string) {
     }).format(Date.UTC(year, month - 1, date));
 }
 
-// The newer plugin, at the top of what is known of the player.
+// The newer plugin, at the top of what is known of the player, in the layout of
+// the rows below it.
 function UpdateBanner({ update, onSkip }: { update: PluginUpdate; onSkip(): void }) {
     const { t, i18n } = useTranslation();
     const titleId = useId();
     return (
         <section className={styles.update} aria-labelledby={titleId}>
-            <div className={styles.updateHead}>
+            <div className={styles.fact}>
                 <Icon icon={ArrowUpwardIcon} className={styles.updateIcon} />
-                <div className={styles.updateText}>
-                    <h3 id={titleId} className={styles.updateTitle}>
-                        {t('about.updateTitle', { version: update.version })}
-                    </h3>
-                    {update.published && (
-                        <p className={styles.updateDay}>
-                            {t('about.updatePublished', { date: formatDay(update.published, i18n.language) })}
-                        </p>
-                    )}
-                </div>
+                <p className={styles.term}>
+                    {update.published
+                        ? t('about.updatePublished', { date: formatDay(update.published, i18n.language) })
+                        : t('about.updateLabel')}
+                </p>
+                <h3 id={titleId} className={styles.updateTitle}>
+                    {t('about.updateTitle', { version: update.version })}
+                </h3>
             </div>
             <div className={styles.updateActions}>
                 <TextButton onClick={onSkip}>{t('about.skipUpdate')}</TextButton>
@@ -168,59 +202,137 @@ function UpdateBanner({ update, onSkip }: { update: PluginUpdate; onSkip(): void
     );
 }
 
+// A row of what is known of the player: an icon, a term and its value, and what
+// can be done about it at the end.
+function Fact({ icon, term, end, children }: { icon: IconSvg; term: string; end?: ReactNode; children: ReactNode }) {
+    return (
+        <div className={styles.fact}>
+            <Icon icon={icon} className={styles.factIcon} />
+            <dt className={styles.term}>{term}</dt>
+            <dd className={styles.definition}>{children}</dd>
+            {end && <div className={styles.factEnd}>{end}</div>}
+        </div>
+    );
+}
+
+// The devices, in a row of the facts that opens them, with the requests that wait.
+function DevicesFact({ waiting, onOpen }: { waiting: number; onOpen(): void }) {
+    const { t } = useTranslation();
+    const sessions = useConnections().data?.sessions.length;
+    return (
+        <button type="button" className={clsx(styles.fact, styles.factButton)} data-pressable onClick={onOpen}>
+            <Icon icon={DevicesOutlineIcon} className={styles.factIcon} />
+            <span className={styles.term}>{t('about.connections')}</span>
+            <span className={styles.definition}>
+                {sessions === undefined ? '\u00a0' : t('about.connected', { count: sessions })}
+            </span>
+            <span className={styles.factEnd}>
+                {waiting > 0 && <span className={styles.waiting}>{t('about.waitingBadge', { count: waiting })}</span>}
+                <Icon icon={ChevronRightIcon} />
+            </span>
+        </button>
+    );
+}
+
 function AboutDialog({
     about,
+    icon,
     update,
+    managesConnections,
+    waiting,
     onSkipUpdate,
     onClose,
 }: {
     about: About;
+    icon?: IconSvg;
     update?: PluginUpdate;
+    managesConnections: boolean;
+    waiting: number;
     onSkipUpdate(): void;
     onClose(): void;
 }) {
     const { t } = useTranslation();
+    // The page's own access; none in the Android app, which holds the player's and
+    // asks for it itself.
+    const access = useAccessState();
+    const appAsks = useTransport()?.requestAccess;
+    const appSession = useOwnAccess(appAsks !== undefined).data?.session;
+    const ownSession = useOwnSession();
+    const [leaving, setLeaving] = useState(false);
+    const showConnections = connectionsDialog.open;
     // The other form of the address, where the app tells it.
     const forms = useAppPlayerForms();
     const ip = forms?.ip && !isPageHost(forms.ip) ? forms.ip : undefined;
     const dns = forms?.dns && !isPageHost(forms.dns) ? forms.dns : undefined;
+    // What the device does with its own access: one with a session ends it, and one
+    // the open player answers as anyone may ask for a session of its own.
+    // The request is the page's, whatever is on the screen: it shows in a dialog of
+    // its own, over this one.
+    const accessItems: MenuItem[] = [
+        ...(ownSession ? [{ label: t('about.leave'), icon: LogoutIcon, onSelect: () => setLeaving(true) }] : []),
+        ...(access && !access.session
+            ? [{ label: t('about.askForAccess'), icon: LoginIcon, onSelect: accessRequest.open }]
+            : []),
+        ...(appAsks && appSession === null
+            ? [{ label: t('about.askForAccess'), icon: LoginIcon, onSelect: appAsks }]
+            : []),
+    ];
     return (
-        <Dialog
-            open
-            compact
-            title={about.name || t('app.name')}
-            onClose={onClose}
-            header={update && <UpdateBanner update={update} onSkip={onSkipUpdate} />}
-            actions={<TextButton onClick={onClose}>{t('actions.close')}</TextButton>}
-        >
-            <dl className={styles.facts}>
-                <dt>{t('about.address')}</dt>
-                <dd>{location.host}</dd>
-                {ip && (
+        <>
+            <Dialog
+                open
+                compact
+                className={styles.dialog}
+                icon={<span className={styles.dialogIcon}>{icon ? <Icon icon={icon} /> : <LogoIcon />}</span>}
+                title={about.name || t('app.name')}
+                subtitle={location.host}
+                titleAction={
+                    accessItems.length > 0 && (
+                        <Menu title={t('about.more')} icon={MoreVertIcon} items={accessItems} placement="below" />
+                    )
+                }
+                onClose={onClose}
+                header={update && <UpdateBanner update={update} onSkip={onSkipUpdate} />}
+                actions={
                     <>
-                        <dt>IP</dt>
-                        <dd>{ip}</dd>
+                        <p className={styles.links}>
+                            <a href={sourceUrl} target="_blank" rel="noreferrer">
+                                {t('about.source')}
+                            </a>
+                            <a href={licensesUrl} target="_blank">
+                                {t('about.licenses')}
+                            </a>
+                        </p>
+                        <TextButton onClick={onClose}>{t('actions.close')}</TextButton>
                     </>
-                )}
-                {dns && (
-                    <>
-                        <dt>DNS</dt>
-                        <dd>{dns}</dd>
-                    </>
-                )}
-                <dt>AIMP</dt>
-                <dd>{about.aimpVersion}</dd>
-                <dt>{t('about.plugin')}</dt>
-                <dd>{about.pluginVersion}</dd>
-            </dl>
-            <p className={styles.links}>
-                <a href={sourceUrl} target="_blank" rel="noreferrer">
-                    {t('about.source')}
-                </a>
-                <a href={licensesUrl} target="_blank">
-                    {t('about.licenses')}
-                </a>
-            </p>
-        </Dialog>
+                }
+            >
+                <dl className={styles.facts}>
+                    {ip && (
+                        <Fact icon={LanOutlineIcon} term="IP">
+                            {ip}
+                        </Fact>
+                    )}
+                    {dns && (
+                        <Fact icon={DnsOutlineIcon} term="DNS">
+                            {dns}
+                        </Fact>
+                    )}
+                    <Fact icon={PlayCircleOutlineIcon} term="AIMP">
+                        {about.aimpVersion}
+                    </Fact>
+                    <Fact icon={ExtensionOutlineIcon} term={t('about.plugin')}>
+                        {about.pluginVersion}
+                    </Fact>
+                    {about.access && (
+                        <Fact icon={LockOutlineIcon} term={t('about.access')}>
+                            {t(`about.accessMode.${about.access}`)}
+                        </Fact>
+                    )}
+                </dl>
+                {managesConnections && <DevicesFact waiting={waiting} onOpen={showConnections} />}
+            </Dialog>
+            {leaving && <LeaveDialog onClose={() => setLeaving(false)} onLeft={onClose} />}
+        </>
     );
 }

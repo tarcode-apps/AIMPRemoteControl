@@ -8,8 +8,8 @@
 #define PLUGIN_GITHUB_OWNER "tarcode-apps"
 #define PLUGIN_GITHUB_REPO "AIMPRemoteControl"
 #define PLUGIN_URL_GITHUB "https://github.com/" PLUGIN_GITHUB_OWNER "/" PLUGIN_GITHUB_REPO
-#define PLUGIN_URL_APP "https://aimpremote.blogspot.com"
-#define PLUGIN_URL_FORUM "https://4pda.to/forum/index.php?showtopic=499539"
+// The plugin's topic on the forum of AIMP.
+#define PLUGIN_URL_FORUM "https://aimp.ru/forum/index.php?topic=78138"
 
 #define PLUGIN_VERSION_MAJOR 3
 #define PLUGIN_VERSION_MINOR 0

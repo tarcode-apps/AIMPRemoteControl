@@ -7,13 +7,16 @@ export const timerKeys = {
     all: ['timer'] as const,
 };
 
-// Read with the permission only: without it the player refuses.
+// Read with the permission only: without it the player refuses. What was read
+// while the device had it is not shown once it is taken away: a query that is
+// turned off keeps its data.
 export function useTimer(enabled: boolean) {
-    return useQuery({
+    const { data, error } = useQuery({
         queryKey: timerKeys.all,
         queryFn: ({ signal }) => request<TimerState>('GET', '/timer', { signal }),
         enabled,
     });
+    return enabled ? { data, error } : { data: undefined, error: null };
 }
 
 // The answer is the new state; the `timer` event brings the same a moment later.

@@ -1,7 +1,9 @@
 package com.tarasovlabs.aimpremotecontrol.bridge
 
-import com.tarasovlabs.aimpremotecontrol.network.DigestAuth
+import com.tarasovlabs.aimpremotecontrol.network.HttpStatusException
+import com.tarasovlabs.aimpremotecontrol.network.LocalNetworks
 import com.tarasovlabs.aimpremotecontrol.network.PlayerHttp
+import com.tarasovlabs.aimpremotecontrol.network.playerRoot
 import com.tarasovlabs.aimpremotecontrol.network.PlayerStub
 import com.tarasovlabs.aimpremotecontrol.network.StreamStub
 import com.tarasovlabs.aimpremotecontrol.player.ConnectionTimes
@@ -15,6 +17,7 @@ import com.tarasovlabs.aimpremotecontrol.playerdata.changed
 import com.tarasovlabs.aimpremotecontrol.playerdata.fileUri
 import com.tarasovlabs.aimpremotecontrol.playerdata.withSetting
 import com.tarasovlabs.aimpremotecontrol.players.PlayerIcon
+import java.io.IOException
 import java.util.Base64
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
@@ -51,6 +54,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import mockwebserver3.MockWebServer
 import okhttp3.OkHttpClient
 import org.junit.After
+import org.junit.Before
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -68,6 +72,11 @@ class BridgeSessionTest {
     private val faults = LinkedBlockingQueue<String>()
     private var greetings = 0
     private var disconnects = 0
+    private var accessRequests = 0
+
+    // What the player says as the device leaves: nothing where it ends the session.
+    @Volatile
+    private var leaving: suspend () -> Unit = {}
     private val saved = LinkedBlockingQueue<Saving>()
 
     @Volatile
@@ -84,7 +93,7 @@ class BridgeSessionTest {
     private var sharedDrops = 0
 
     // As the app has it: the playlist is asked for until the page is told of it.
-    private val shownPlaylist = MutableStateFlow<String?>(null)
+    private val shown = MutableStateFlow<Shown?>(null)
     @Volatile
     private var player = GreetedPlayer(PlayerIcon.Desktop)
     private val playerData = MemoryPlayerData()
@@ -95,17 +104,23 @@ class BridgeSessionTest {
         { player },
         { greetings++ },
         { disconnects++ },
+        { leaving() },
+        { accessRequests++ },
         { saved.add(it); saving },
         uploads,
         { uploadsAsked.add(it); uploading() },
         cancelled::add,
         shared,
         { sharedDrops++ },
-        shownPlaylist,
-        { shownPlaylist.value = null },
+        shown,
+        { shown.value = null },
         playerData,
         faults::add
     )
+
+    // What a player proved holds while the networks of the device stay: each test has its own.
+    @Before
+    fun newNetworks() = LocalNetworks.changed()
 
     @After
     fun close() {
@@ -128,10 +143,10 @@ class BridgeSessionTest {
     }
 
     /** A player that answers requests; its stream of events is busy. */
-    private fun player(stub: PlayerStub = PlayerStub("user", "secret"), password: String = "secret"): PlayerStub {
+    private fun player(stub: PlayerStub = PlayerStub("token"), token: String = "token"): PlayerStub {
         server.dispatcher = stub
         server.start()
-        connect(PlayerHttp(server.hostName, server.port, "user", DigestAuth.passwordDigest("user", password), patient))
+        connect(PlayerHttp(server.url("/"), token, patient))
         return stub
     }
 
@@ -149,8 +164,12 @@ class BridgeSessionTest {
     private fun JsonObject.text(name: String) = getValue(name).jsonPrimitive.content
     private fun JsonObject.icon() = getValue("player").jsonObject.text("icon")
 
-    /** The paths the player was asked for, in the order they came; the first of a login comes twice. */
-    private fun asked(): List<String> = List(server.requestCount) { server.takeRequest().target }
+    /**
+     * The paths the player was asked for, in the order they came, but the requests for a proof of the session, which
+     * go before the token.
+     */
+    private fun asked(): List<String> =
+        List(server.requestCount) { server.takeRequest().target }.filter { it != "/api/v1/access/proof" }
 
     @Test
     fun readsAMessage() {
@@ -202,7 +221,8 @@ class BridgeSessionTest {
     fun greetsWithWhatTheAppCanDo() {
         tell("""{"type":"hello"}""")
 
-        val features = """["disconnect","api","download","upload","uploadFolder","share","settings","favorites"]"""
+        val features =
+            """["disconnect","api","download","upload","uploadFolder","share","settings","favorites","leave","requestAccess"]"""
         assertEquals("""{"type":"hello","features":$features,"player":{"icon":"desktop"}}""", told.poll())
         assertEquals(1, greetings)
         // And then the settings and the favorites kept, the uploads there are, and the files shared, of which there
@@ -220,6 +240,23 @@ class BridgeSessionTest {
     }
 
     @Test
+    fun leavesThePlayerAndTellsThePageWhatCameOfIt() {
+        tell("""{"type":"leave","id":1}""")
+        assertEquals("""{"type":"leave","id":1}""", told.poll(Patience, TimeUnit.MILLISECONDS))
+
+        leaving = { throw HttpStatusException(500) }
+        tell("""{"type":"leave","id":2}""")
+        assertEquals("""{"type":"leave","id":2,"status":500}""", told.poll(Patience, TimeUnit.MILLISECONDS))
+
+        leaving = { throw IOException("no answer") }
+        tell("""{"type":"leave","id":3}""")
+        assertEquals("""{"type":"leave","id":3,"error":"network"}""", told.poll(Patience, TimeUnit.MILLISECONDS))
+
+        tell("""{"type":"leave"}""")
+        assertEquals(1, faults.size)
+    }
+
+    @Test
     fun leavesWhatItDoesNotKnowAlone() {
         tell("""{"type":"dance"}""")
         tell("not a message")
@@ -231,7 +268,7 @@ class BridgeSessionTest {
     }
 
     @Test
-    fun asksThePlayerUnderItsLogin() {
+    fun asksThePlayerAsTheDeviceItLetIn() {
         player()
 
         tell("""{"type":"request","id":7,"method":"GET","path":"/api/v1/player?a=1"}""")
@@ -239,7 +276,7 @@ class BridgeSessionTest {
         val answer = answer()!!
         assertEquals("response", answer.text("type"))
         assertEquals(7, answer.getValue("id").jsonPrimitive.int)
-        // The stub lets in a signed request alone. What it saw last may be the connection's own request instead.
+        // The stub lets in a request with the token alone.
         assertEquals(200, answer.getValue("status").jsonPrimitive.int)
         assertEquals("{}", answer.text("body"))
         assertEquals("/api/v1/player?a=1", answer.text("url"))
@@ -247,7 +284,7 @@ class BridgeSessionTest {
 
     @Test
     fun asksForAVersionOfTheApiItDoesNotKnow() {
-        player(PlayerStub())
+        player(PlayerStub(), token = "")
 
         tell("""{"type":"request","id":1,"method":"GET","path":"/api/v2/player"}""")
 
@@ -284,7 +321,7 @@ class BridgeSessionTest {
 
     @Test
     fun passesOnAnAnswerThatIsAnError() {
-        player(PlayerStub())
+        player(PlayerStub(), token = "")
 
         // A path is taken for where it leads.
         tell("""{"type":"request","id":1,"method":"GET","path":"/api/v1/player/../none"}""")
@@ -307,8 +344,15 @@ class BridgeSessionTest {
             """"method":"GET","path":"/api/v1/../../RPC_JSON"""",
             """"method":"GET","path":"//example.com/api/v1/player"""",
             """"method":"GET","path":"http://example.com/api/v1/player"""",
-            // The stream of events is the app's own.
+            // The stream of events is the app's own, however its path is written.
             """"method":"GET","path":"/api/v1/events"""",
+            """"method":"GET","path":"/api/v1/%65vents"""",
+            // So is what the device does about its own access: a ticket and a request for access give the page
+            // what stands in for the token.
+            """"method":"POST","path":"/api/v1/access/tickets","body":"{}"""",
+            """"method":"POST","path":"/api/v1/access/requests","body":"{}"""",
+            """"method":"POST","path":"/api/v1/access%2Frequests/state","body":"{}"""",
+            """"method":"DELETE","path":"/api/v1/access/session"""",
             """"method":"TRACE","path":"/api/v1/player"""",
             """"method":"GET","path":"/api/v1/player","body":"{}"""",
             """"method":"POST","path":"/api/v1/player","body":{"volume":1}""",
@@ -342,8 +386,8 @@ class BridgeSessionTest {
     }
 
     @Test
-    fun tellsTheConnectionOfALoginThePlayerRefuses() {
-        player(password = "wrong")
+    fun tellsTheConnectionOfADeviceThePlayerRefuses() {
+        player(token = "other")
 
         tell("""{"type":"request","id":1,"method":"GET","path":"/api/v1/player"}""")
 
@@ -405,7 +449,7 @@ class BridgeSessionTest {
 
         tell("""{"type":"request","id":1,"method":"GET","path":"/api/v1/player"}""")
         assertNull(answer(500))
-        connect(PlayerHttp(server.hostName, server.port, "", "", patient))
+        connect(PlayerHttp(server.url("/"), base = patient))
 
         assertEquals(200, answer()!!.getValue("status").jsonPrimitive.int)
     }
@@ -426,7 +470,7 @@ class BridgeSessionTest {
 
     @Test
     fun passesOnThePlayersRefusalOfADownload() {
-        player(PlayerStub())
+        player(PlayerStub(), token = "")
 
         tell("""{"type":"download","id":1,"path":"/api/v1/none"}""")
 
@@ -503,8 +547,9 @@ class BridgeSessionTest {
         tell("""{"type":"upload","id":5,"path":"/api/v1/playlists/upload","playlistId":null}""")
         assertEquals(5, answer()!!.getValue("id").jsonPrimitive.int)
         assertEquals(UploadAsk("/api/v1/playlists/upload", null, emptyList()), uploadsAsked.poll())
-        // The player is asked nothing yet: the app does that once the user has picked the files.
-        assertEquals(0, server.requestCount)
+        // The player is asked nothing yet: the app does that once the user has picked the files. The stream of events
+        // is the connection's own, and may be opening.
+        assertEquals(emptyList<String>(), asked().filter { it != "/api/v1/events" })
 
         // A folder, and the files another app shared.
         for ((id, source) in listOf(6 to "folder", 7 to "shared", 8 to "files")) {
@@ -654,20 +699,39 @@ class BridgeSessionTest {
     @Test
     fun tellsThePageOnceOfThePlaylistToShow() {
         // Asked for before the page greets: it is told as it does.
-        shownPlaylist.value = "{2}"
+        shown.value = Shown.Playlist("{2}")
         tell("""{"type":"hello"}""")
         val greeted = List(AfterGreeting.size + 2) { answer()!! }
         val show = greeted.single { it.text("type") == "showPlaylist" }
         assertEquals("{2}", show.text("playlistId"))
         // Taken back once the message is on its way, on the session's own thread.
-        assertNull(runBlocking { withTimeout(Patience) { shownPlaylist.first { it == null } } })
+        assertNull(runBlocking { withTimeout(Patience) { shown.first { it == null } } })
 
         // Asked for while it is there; and not again to a page that greets anew.
-        shownPlaylist.value = "{3}"
+        shown.value = Shown.Playlist("{3}")
         assertEquals("""{"type":"showPlaylist","playlistId":"{3}"}""", told.poll(Patience, TimeUnit.MILLISECONDS))
         tell("""{"type":"hello"}""")
         assertEquals(AfterGreeting + "hello", List(AfterGreeting.size + 1) { answer()!!.text("type") }.toSet())
         assertNull(answer(500))
+    }
+
+    @Test
+    fun asksForAccessWhenThePageSays() {
+        tell("""{"type":"requestAccess"}""")
+
+        assertEquals(1, accessRequests)
+        assertTrue(faults.isEmpty())
+    }
+
+    @Test
+    fun tellsThePageToShowTheConnections() {
+        tell("""{"type":"hello"}""")
+        repeat(AfterGreeting.size + 1) { answer() }
+
+        shown.value = Shown.Connections
+
+        assertEquals("""{"type":"showConnections"}""", told.poll(Patience, TimeUnit.MILLISECONDS))
+        assertNull(runBlocking { withTimeout(Patience) { shown.first { it == null } } })
     }
 
     @Test
@@ -682,7 +746,7 @@ class BridgeSessionTest {
 
     @Test
     fun tellsThePageOfTheStreamAndTheConnection() {
-        connect(PlayerHttp(streams.host, streams.port, "", "", patient))
+        connect(PlayerHttp(playerRoot(streams.host, streams.port), base = patient))
         val stream = streams.stream()
         stream.send("hello", """{"name":"PC"}""")
 
@@ -706,7 +770,7 @@ class BridgeSessionTest {
 
     @Test
     fun tellsThePageOfALossAndOfTheRetryItAsksFor() {
-        connect(PlayerHttp(streams.host, streams.port, "", "", patient))
+        connect(PlayerHttp(playerRoot(streams.host, streams.port), base = patient))
         val stream = streams.stream()
         tell("""{"type":"events","listen":true}""")
         repeat(2) { answer() }
@@ -726,7 +790,7 @@ class BridgeSessionTest {
 
     @Test
     fun tellsNothingToAPageThatStoppedListening() {
-        connect(PlayerHttp(streams.host, streams.port, "", "", patient))
+        connect(PlayerHttp(playerRoot(streams.host, streams.port), base = patient))
         val stream = streams.stream()
         tell("""{"type":"events","listen":true}""")
         repeat(2) { answer() }

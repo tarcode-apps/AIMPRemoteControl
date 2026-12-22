@@ -8,6 +8,7 @@ const versions = {
     pluginVersion: expect.stringMatching(/^\d+\.\d+\.\d+\.\d+$/),
     aimpVersion: expect.stringMatching(/\d/),
     pluginUpdate: null,
+    access: 'open',
     features: { groupShuffle: true },
 };
 

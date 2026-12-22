@@ -9,6 +9,8 @@
     --color-accent: #fb8d00;
     --color-accent-muted: #c87300;
     --color-on-accent: #ffffff;
+    // Text on a button filled with the accent, in both themes: white on it is about 2.3:1.
+    --color-on-fill: #202124;
     --color-selection: #ffb74d; // estimated
     --color-selection-soft: #eed4b3;
     --color-text: #3c4043;
@@ -31,6 +33,8 @@
     --color-menu: #ffffff;
     --color-menu-divider: #c4c4c6;
     --color-menu-disabled: #9e9fa1;
+    // What cannot be undone, in the colour of errors of the player's Android app.
+    --color-danger: #b3261e;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -59,5 +63,6 @@
         --color-menu: var(--color-dialog);
         --color-menu-divider: var(--color-divider);
         --color-menu-disabled: var(--color-text-secondary);
+        --color-danger: #ffb4ab;
     }
 }

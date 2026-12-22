@@ -23,7 +23,7 @@ internal class SourceFailed(val source: UploadSource, cause: Exception? = null) 
  * told how many bytes of the files are sent.
  *
  * The body is read as it is sent, never kept, and goes once: OkHttp sends it no more on its own, not even to a
- * player that asks for its login, for a body that broke off may have reached the player whole. A file that is not
+ * player that asks who sends it, for a body that broke off may have reached the player whole. A file that is not
  * as it was told of fails the body with [SourceFailed]: the player takes it for broken off, and keeps nothing of
  * the upload.
  */

@@ -1,6 +1,6 @@
 #include "effectsController.h"
 
-#include "apiErrors.h"
+#include "server/apiErrors.h"
 
 #include <algorithm>
 #include <cctype>
@@ -11,7 +11,7 @@
 #include "helpers/requestHelpers.h"
 #include "mainThreadRunner.h"
 #include "player/effects.h"
-#include "stateUpdateEvents.h"
+#include "player/stateUpdateEvents.h"
 
 namespace
 {

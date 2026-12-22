@@ -2,6 +2,7 @@
 
 import { useBackGesture } from '@/app/_hooks/useBackGesture';
 import { anchorName } from '@/app/_utils/anchorName';
+import clsx from 'clsx';
 import {
     useEffect,
     useId,
@@ -35,6 +36,9 @@ export type MenuPopoverProps = {
     items: MenuEntry[];
     // A line above the items, telling what they act on.
     heading?: string;
+    // Where the menu opens first: above its button, as at the bottom of a screen, or
+    // below it, as in the title of a dialog.
+    placement?: 'above' | 'below';
     onClose?(): void;
 };
 
@@ -57,7 +61,7 @@ function dropNextClick() {
 }
 
 // The popover of a menu, shown by any button with `popoverTarget={id}`.
-export function MenuPopover({ id, anchor, items, heading, onClose }: MenuPopoverProps) {
+export function MenuPopover({ id, anchor, items, heading, placement = 'above', onClose }: MenuPopoverProps) {
     const ref = useRef<HTMLDivElement>(null);
     const [open, setOpen] = useState(false);
     const back = useBackGesture(open, () => ref.current?.hidePopover());
@@ -155,7 +159,7 @@ export function MenuPopover({ id, anchor, items, heading, onClose }: MenuPopover
             id={id}
             popover="auto"
             role="menu"
-            className={styles.menu}
+            className={clsx(styles.menu, placement === 'below' && styles.below)}
             style={{ positionAnchor: anchor } as CSSProperties}
             onKeyDown={onKeyDown}
             onToggle={onToggle}
@@ -194,9 +198,19 @@ export type MenuProps = {
     className?: string;
     buttonClassName?: string;
     Button?: ComponentType<IconButtonProps>;
+    placement?: MenuPopoverProps['placement'];
 };
 
-export function Menu({ title, icon, items, disabled, className, buttonClassName, Button = IconButton }: MenuProps) {
+export function Menu({
+    title,
+    icon,
+    items,
+    disabled,
+    className,
+    buttonClassName,
+    Button = IconButton,
+    placement,
+}: MenuProps) {
     const id = useId();
     const anchor = anchorName('menu', id);
 
@@ -212,7 +226,7 @@ export function Menu({ title, icon, items, disabled, className, buttonClassName,
             >
                 <Icon icon={icon} />
             </Button>
-            <MenuPopover id={id} anchor={anchor} items={items} />
+            <MenuPopover id={id} anchor={anchor} items={items} placement={placement} />
         </div>
     );
 }

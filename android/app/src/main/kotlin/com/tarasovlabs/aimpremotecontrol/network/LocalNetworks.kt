@@ -18,6 +18,7 @@ import java.net.Socket
 import java.net.SocketAddress
 import java.net.UnknownHostException
 import java.security.SecureRandom
+import java.util.concurrent.atomic.AtomicLong
 import javax.net.SocketFactory
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -93,6 +94,19 @@ object LocalNetworks {
     // The numbers of the queries to the name servers, which nobody is to guess an answer's by.
     private val queryIds = SecureRandom()
 
+    private val changes = AtomicLong()
+
+    /**
+     * Another number after anything happened to the networks of the device, the mobile one and a VPN among them:
+     * one came or went, or got other addresses or routes. While it stays, an address leads where it led.
+     */
+    val state: Long get() = changes.get()
+
+    /** Something happened to a network. */
+    internal fun changed() {
+        changes.incrementAndGet()
+    }
+
     /** Begins to follow the networks; called once, as the app starts. */
     fun watch(context: Context) {
         connectivity = context.getSystemService(ConnectivityManager::class.java)
@@ -103,15 +117,30 @@ object LocalNetworks {
             .removeCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
             .build()
         connectivity.registerNetworkCallback(request, object : ConnectivityManager.NetworkCallback() {
+            // Counted before a socket can be bound to the network: [state] is never behind what [bind] knows.
             override fun onLinkPropertiesChanged(network: Network, linkProperties: LinkProperties) {
+                changed()
                 networks.update { it + (network to subnets(linkProperties)) }
                 nameServers.update { it + (network to linkProperties.dnsServers) }
             }
 
             override fun onLost(network: Network) {
+                changed()
                 networks.update { it - network }
                 nameServers.update { it - network }
             }
+        })
+        // The other networks are followed for [state] alone: a player in no local one is reached through them.
+        val any = NetworkRequest.Builder()
+            .removeCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+            .removeCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            .build()
+        connectivity.registerNetworkCallback(any, object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) = changed()
+
+            override fun onLinkPropertiesChanged(network: Network, linkProperties: LinkProperties) = changed()
+
+            override fun onLost(network: Network) = changed()
         })
         // The callback tells of the networks there are only after the app has begun: the first requests, and the
         // web view of the player the app opens with, would go without them.

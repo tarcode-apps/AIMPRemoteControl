@@ -15,8 +15,8 @@ stage adds what to this contract.
 - In a browser there is no such object, and the client runs as it does there, with nothing of the app's. The app opens
   no player in a system web view older than 111, or one without the listener: it asks for the web view to be updated.
 - The app opens the client of the plugin 3.0 and later only. The client of the plugins 2.0 knows nothing of the app and
-  asks the player by itself, which in the web view has no login; the app tells such a player by the plugin's version
-  before it opens the page, and says to update the plugin.
+  asks the player by itself, which in the web view has nothing to be let in with; the app tells such a player by the
+  plugin's version before it opens the page, and says to update the plugin.
 - A message is a JSON object as text, with a `type`. A side that gets a `type` it does not know leaves the message
   alone.
 
@@ -33,7 +33,7 @@ The app answers with what it can be asked for, and with what the user's list of 
 ```json
 {
   "type": "hello",
-  "features": ["disconnect", "api", "download", "upload", "uploadFolder", "share", "settings", "favorites"],
+  "features": ["disconnect", "api", "download", "upload", "uploadFolder", "share", "settings", "favorites", "leave", "requestAccess"],
   "player": { "icon": "livingRoom", "ip": "192.168.88.10", "dns": "pc.admin.lan" }
 }
 ```
@@ -60,32 +60,36 @@ The app answers with what it can be asked for, and with what the user's list of 
 
 ## Messages
 
-| From   | `type`         | Feature      | Fields                                                   | What it does                                              |
-| ------ | -------------- | ------------ | -------------------------------------------------------- | --------------------------------------------------------- |
-| client | `hello`        |              |                                                          | Asks who is there; sent once for each page                |
-| app    | `hello`        |              | `features`: `string[]`, `player`?: `{ icon, ip?, dns? }` | What the app can be asked for, and the player's icon      |
-| client | `disconnect`   | `disconnect` |                                                          | The app leaves the player for its list of players         |
-| client | `request`      | `api`        | `id`, `method`, `path`, `body`?, `file`?                 | Asks the player's API through the app                     |
-| app    | `response`     | `api`        | `id`, and the answer or `error`                          | Answers a `request`                                       |
-| client | `abort`        | `api`        | `id`                                                     | The answer to that `request` is wanted no more            |
-| client | `events`       | `api`        | `listen`: `boolean`                                      | Begins, or ends, the telling of events and the connection |
-| app    | `open`         | `api`        |                                                          | The player's stream of events is open                     |
-| app    | `event`        | `api`        | `name`, `data`                                           | An event of the stream                                    |
-| app    | `connection`   | `api`        | `online`, `checking`, `closed`, `retryAt`                | Whether the player is there                               |
-| client | `retry`        | `api`        |                                                          | The user asks for the player now                          |
-| client | `download`     | `download`   | `id`, `path`                                             | The app saves a file of the player to the device          |
-| app    | `download`     | `download`   | `id`, and the player's refusal or `error`                | Tells whether the app began to save it                    |
-| client | `upload`       | `upload`     | `id`, `path`, `playlistId`, `formats`?, `source`?        | The user picks files, which the app sends to the player   |
-| app    | `upload`       | `upload`     | `id`, and `files`, or `error`                            | Tells how many files the app sends                        |
-| app    | `uploads`      |              | `uploads`                                                | The app's uploads to the player, whenever they change     |
-| client | `cancel`       | `upload`     | `id`                                                     | Cancels one of the app's uploads, or puts it away         |
-| app    | `shared`       |              | `files`, `name`?                                         | The files another app shared, whenever they change        |
-| client | `dropShared`   | `share`      |                                                          | The user sends none of the files shared                   |
-| app    | `showPlaylist` |              | `playlistId`                                             | The user asks to see a playlist, from outside the page    |
-| app    | `settings`     | `settings`   | `values`                                                 | The client's settings, which the app keeps                |
-| client | `setting`      | `settings`   | `key`, `value`                                           | The client changes a setting                              |
-| app    | `favorites`    | `favorites`  | `revision`, `records`, `error`?                          | The player's favorites, which the app keeps               |
-| client | `favorites`    | `favorites`  | `revision`, `change`, and what it changes                | The client changes the favorites                          |
+| From   | `type`            | Feature         | Fields                                                   | What it does                                                |
+| ------ | ----------------- | --------------- | -------------------------------------------------------- | ----------------------------------------------------------- |
+| client | `hello`           |                 |                                                          | Asks who is there; sent once for each page                  |
+| app    | `hello`           |                 | `features`: `string[]`, `player`?: `{ icon, ip?, dns? }` | What the app can be asked for, and the player's icon        |
+| client | `disconnect`      | `disconnect`    |                                                          | The app leaves the player for its list of players           |
+| client | `leave`           | `leave`         | `id`                                                     | The app ends the device's session and leaves the player     |
+| app    | `leave`           | `leave`         | `id`, and the player's `status` or `error`               | Tells why the session was not ended                         |
+| client | `requestAccess`   | `requestAccess` |                                                          | The app asks the player to let the device in                |
+| client | `request`         | `api`           | `id`, `method`, `path`, `body`?, `file`?                 | Asks the player's API through the app                       |
+| app    | `response`        | `api`           | `id`, and the answer or `error`                          | Answers a `request`                                         |
+| client | `abort`           | `api`           | `id`                                                     | The answer to that `request` is wanted no more              |
+| client | `events`          | `api`           | `listen`: `boolean`                                      | Begins, or ends, the telling of events and the connection   |
+| app    | `open`            | `api`           |                                                          | The player's stream of events is open                       |
+| app    | `event`           | `api`           | `name`, `data`                                           | An event of the stream                                      |
+| app    | `connection`      | `api`           | `online`, `checking`, `closed`, `retryAt`                | Whether the player is there                                 |
+| client | `retry`           | `api`           |                                                          | The user asks for the player now                            |
+| client | `download`        | `download`      | `id`, `path`                                             | The app saves a file of the player to the device            |
+| app    | `download`        | `download`      | `id`, and the player's refusal or `error`                | Tells whether the app began to save it                      |
+| client | `upload`          | `upload`        | `id`, `path`, `playlistId`, `formats`?, `source`?        | The user picks files, which the app sends to the player     |
+| app    | `upload`          | `upload`        | `id`, and `files`, or `error`                            | Tells how many files the app sends                          |
+| app    | `uploads`         |                 | `uploads`                                                | The app's uploads to the player, whenever they change       |
+| client | `cancel`          | `upload`        | `id`                                                     | Cancels one of the app's uploads, or puts it away           |
+| app    | `shared`          |                 | `files`, `name`?                                         | The files another app shared, whenever they change          |
+| client | `dropShared`      | `share`         |                                                          | The user sends none of the files shared                     |
+| app    | `showPlaylist`    |                 | `playlistId`                                             | The user asks to see a playlist, from outside the page      |
+| app    | `showConnections` |                 |                                                          | The user asks to see the connections, from outside the page |
+| app    | `settings`        | `settings`      | `values`                                                 | The client's settings, which the app keeps                  |
+| client | `setting`         | `settings`      | `key`, `value`                                           | The client changes a setting                                |
+| app    | `favorites`       | `favorites`     | `revision`, `records`, `error`?                          | The player's favorites, which the app keeps                 |
+| client | `favorites`       | `favorites`     | `revision`, `change`, and what it changes                | The client changes the favorites                            |
 
 ### `disconnect`
 
@@ -94,11 +98,35 @@ it shows. The client's card of the player, at the top of the drawer, has a butto
 app named `disconnect`. On the message the app drops the page and shows its list of players, where the user connects to
 this player again or to another.
 
+### `leave`
+
+The device leaves the player for good. The client offers it only where the app named `leave` and the player knows the
+session of the app's token (`GET /api/v1/access` through the app names one), and asks first. Then it sends
+`{"type":"leave","id":1}`, and the app does the rest itself: it has the player end the session with
+`DELETE /api/v1/access/session` under its token, forgets the token and does as on `disconnect`. The player stays in the
+app's list, and the next connection to a player that lets in only the devices it allowed asks to be let in again. A
+session the player has no more is ended already.
+
+The app answers with the same `id`: `{"type":"leave","id":1}` once the session is ended, which the page may not see as
+the app leaves it; `status` where the player refused, and `"error":"network"` where it did not answer. Then the token is
+kept, the player stays connected, and the client says why. While the player is asked, another `leave` is answered
+`"error":"busy"`.
+
+### `requestAccess`
+
+The device asks the player for a session of its own, where the player answers it as anyone: in the open mode, a session
+gets more than the default permissions. The client offers it only where the app named `requestAccess` and the player
+knows no session of the app's token (`GET /api/v1/access` through the app names none), and sends
+`{"type":"requestAccess"}`. The app does the rest as it does for a player that lets in only the devices it allowed: it
+shows its own dialog of the request over the page, and once the request is allowed it keeps the token and connects to
+the player anew, with the page as it was. Nothing is answered: the page learns of the session as the stream of events
+opens again.
+
 ### `api`
 
 Where the app names `api`, the page reaches the player's API ([web-api.md](web-api.md)) through the app and never by
-itself. The app holds the player's login and makes the requests under it; the web view has no login, and answers no
-request for one. The pages themselves the web view loads from the player as before: they are public.
+itself. The app holds the token the player gave the device and makes the requests with it; the web view has no login,
+and answers no request for one. The pages themselves the web view loads from the player as before: they are public.
 
 In the client the choice is made in one place, `app/_api/helpers/transport.ts`: `fetch`, `EventSource` and the browser's
 own downloads in a browser, the bridge in the app. Whatever reaches the API goes through it, saving and sending files
@@ -127,9 +155,9 @@ is JSON as text. `file: true` asks for the bytes of the answer and not its text:
 
 **Events.** After `{"type":"events","listen":true}` the app tells the page of the one stream of events it keeps open to
 the player: `open` whenever the stream opens, and each event with its `name` and its `data` as the player sent it, but
-the pings. A page that begins to listen while the stream is open is told `open` at once, and the player's `hello` event
-again. The app tells nothing else of what came before, so the client reads the state it shows as it begins to listen,
-and again on every later `open`.
+the pings. A page that begins to listen while the stream is open is told `open` at once, and again the player's `hello`
+event and its last `accessRequests` one, which the player tells as the stream opens. The app tells nothing else of what
+came before, so the client reads the state it shows as it begins to listen, and again on every later `open`.
 
 **The connection.** With the events comes `connection`, at once and whenever it changes: the fields of the client's
 `connection.ts`, which the client takes as they are. `retryAt` is when the next attempt to open the stream starts, in
@@ -139,16 +167,17 @@ change to either is a change to both. In one thing the app is stricter: it takes
 open and the player has told its state, which the app asks for as the stream opens; `open` is told as before. A request
 that found no player, the app has seen itself; `retry` is the button of the client's banner.
 
-**Files.** The page sends no file: that needs the login. The client hides the upload of files where the app names `api`
+**Files.** The page sends no file: that needs the token. The client hides the upload of files where the app names `api`
 and not `upload`, and where it names `upload` the app sends the files ([`upload`](#upload)); files dropped on the page
 it refuses in the app. A folder the client offers where the app names `uploadFolder` as well, and it asks where the
 files another app shared go where the app names `share` ([`shared`](#shared)).
 
 ### `download`
 
-The page has no login to save a file with, so the app saves it, under the player's login, among the device's downloads,
-and shows its progress in a notification of its own; the client offers the download of a track only where the app names
-`download`. `id` is a whole number the client chooses, as for a request, and `path` is the file's address in the API:
+The page has no token to save a file with, so the app saves it, as the device the player let in, among the device's
+downloads, and shows its progress in a notification of its own; the client offers the download of a track only where the
+app names `download`. `id` is a whole number the client chooses, as for a request, and `path` is the file's address in
+the API:
 
 ```json
 { "type": "download", "id": 9, "path": "/api/v1/playlists/%7B...%7D/items/file?uri=C%3A%5CMusic%5COne.flac" }
@@ -173,7 +202,7 @@ notification's.
 
 ### `upload`
 
-The page has no login to send files with, and files of gigabytes do not go through the bridge, so the app has the user
+The page has no token to send files with, and files of gigabytes do not go through the bridge, so the app has the user
 pick them and sends them itself, in the background, with a notification of its own; the page's queue of uploads shows
 them as well. The client offers the upload only where the app names `upload`. `path` is where the files go, a path of
 the API that takes an upload; `playlistId` is the playlist they go to, `null` for a new one, which the app keeps only to
@@ -260,6 +289,19 @@ the app or at once where it has:
 
 The client selects the playlist and shows its screen; one that is gone meanwhile leaves the first one shown, as a
 playlist that is gone does. A client that knows no such message leaves it unread.
+
+### `showConnections`
+
+The user asks to see the connections of the player from outside the page: the notification of a device that waits to be
+let in, which the app shows to a device that may manage the connections. The app connects that player first, leaving
+another one, and tells its page once, as it greets the app or at once where it has:
+
+```json
+{ "type": "showConnections" }
+```
+
+The client opens its dialog of the connections, where the session of the page may manage them, as the player tells it in
+the settings; otherwise it opens nothing. A client that knows no such message leaves it unread.
 
 ### `settings`
 
@@ -390,8 +432,10 @@ write it. The app takes it for that:
   apps only, to a path under `/api/` of the player's address, and only one pick is open at a time. It keeps of the page
   the `path` and the `playlistId`, each of a bounded length, and gives the picker at most 256 `formats` of up to 16
   characters, with no slash and no control character. At most 16 uploads wait or run, each of at most 100 files.
-- Nothing the app keeps goes to the page: not the login, not the other players. A page that asks the API through the app
-  can do with the player what the user can, and no more.
+- Nothing the app keeps goes to the page: not the token, not the other players. A page that asks the API through the app
+  can do with the player what the user can, and no more. What a device does about its own access, the paths under
+  `/api/v1/access/`, the app does not pass on: a ticket stands in for the token, and a request for access is answered
+  with one. `GET /api/v1/access` itself is passed on.
 - The settings and the favorites of a player go to the pages of that player and to no others, and those pages change
   them: whoever can write the page can read and spoil them, as with what a browser keeps for an address. The app reads
   nothing of them but the `fileUri` of the records, to tell whether the track the player is on is among them, and asks
@@ -401,9 +445,8 @@ write it. The app takes it for that:
 - The web view shows the player's pages only. A link to another address opens in the browser, and only when the user
   followed it; whatever else the page asks another address for is not loaded.
 - The web view answers no request for a login. It is told who asks and no more, not how and not at which port, so an
-  answer would give the password in clear to whoever asks in the player's name; and the app keeps no password, only its
-  digest.
-- The app's own requests are signed for the player's address alone, wherever a redirect leads.
+  answer would give a password in clear to whoever asks in the player's name; and the app keeps no password.
+- The app's own requests carry the token to the player's address alone, wherever a redirect leads.
 
 ## Where it is
 

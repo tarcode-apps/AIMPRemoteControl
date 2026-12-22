@@ -1,4 +1,5 @@
 // An underlined field, as in the player's dialogs: no box, the line lights up on focus.
+// --text-field-font-size: the size of its text; that of the text around it by default.
 .textField {
     height: 40px;
     padding: 0;
@@ -7,6 +8,7 @@
     background: none;
     color: inherit;
     font: inherit;
+    font-size: var(--text-field-font-size, inherit);
     outline: none;
 
     &::placeholder {

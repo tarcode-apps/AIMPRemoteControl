@@ -1,9 +1,9 @@
-// MdnsAnnouncer against the responder of the system: what the network is told as the player's name, its
-// login, the interfaces it is allowed and the ports it holds change, and that nothing is left when it stops.
+// MdnsAnnouncer against the responder of the system: what the network is told as the player's name, its access
+// mode, the interfaces it is allowed and the ports it holds change, and that nothing is left when it stops.
 // The test asks the network itself, by mDNS queries on every interface. It needs a responder that answers
 // here - the DNS-SD of Windows, a running Avahi daemon - and tells the machine cannot run it where there is
 // none.
-#include "mdnsAnnouncer.h"
+#include "server/mdnsAnnouncer.h"
 
 #include <algorithm>
 #include <chrono>
@@ -21,10 +21,10 @@
 
 #include "check.h"
 #include "dnsSdResponder.h"
-#include "listenerStatus.h"
 #include "networkInterfaces.h"
 #include "networkWatcher.h"
 #include "pluginInfo.h"
+#include "server/listenerStatus.h"
 #include "settings.h"
 
 using namespace std::chrono_literals;
@@ -302,14 +302,14 @@ namespace
 		std::printf("\n");
 	}
 
-	bool Appears(const std::string &interfaceAddress, const std::string &playerName, bool auth, std::size_t count = 1)
+	bool Appears(const std::string &interfaceAddress, const std::string &playerName, bool approval, std::size_t count = 1)
 	{
 		const bool appeared = Eventually([&]
 						  {
 							  const std::vector<Instance> announced = Announced(interfaceAddress, playerName);
 							  return announced.size() == count &&
 									 std::all_of(announced.begin(), announced.end(), [&](const Instance &i)
-												 { return i.Port == Port && i.Texts.contains(auth ? "auth=1" : "auth=0") &&
+												 { return i.Port == Port && i.Texts.contains(approval ? "access=approval" : "access=open") &&
 														  i.Texts.contains("version=" PLUGIN_VERSION_STRING); }); });
 		if (!appeared)
 			Show(interfaceAddress);
@@ -431,6 +431,8 @@ int main()
 	ListenerStatus listeners;
 	Settings s;
 	s.PlayerName = plain;
+	// A new player is closed to the others; this one starts open, to be seen closing.
+	s.Access.Mode = AccessMode::Open;
 	settings.Set(s);
 	{
 		NetworkWatcher watcher;
@@ -443,17 +445,15 @@ int main()
 		announcer.Start(watcher, listeners, settings, Port);
 		exclude({});
 		watcher.Start();
-		Check("a started player is announced on every interface, with its port, version and no login",
+		Check("a started player is announced on every interface, with its port, version and open to all",
 			  everywhere([&](const std::string &address)
 						 { return Appears(address, plain, false); }));
 
 		s.PlayerName = renamed;
-		s.Auth.Enabled = true;
-		s.Auth.Username = "user";
-		s.Auth.Ha1 = "ha1";
+		s.Access.Mode = AccessMode::Approval;
 		settings.Set(s);
 		announcer.Refresh();
-		Check("renamed and given a login, it is announced so", everywhere([&](const std::string &address)
+		Check("renamed and closed to the others, it is announced so", everywhere([&](const std::string &address)
 																			{ return Appears(address, renamed, true); }));
 		Check("and no longer under the former name", everywhere([&](const std::string &address)
 																  { return Disappears(address, plain); }));

@@ -12,7 +12,6 @@ import androidx.core.app.NotificationCompat
 import androidx.datastore.dataStoreFile
 import com.tarasovlabs.aimpremotecontrol.R
 import com.tarasovlabs.aimpremotecontrol.launcherIntent
-import com.tarasovlabs.aimpremotecontrol.network.PlayerHttp
 import com.tarasovlabs.aimpremotecontrol.player.Playback
 import com.tarasovlabs.aimpremotecontrol.player.PlayerApi
 import com.tarasovlabs.aimpremotecontrol.player.PlayerState
@@ -223,7 +222,7 @@ class Calls(private val context: Context, private val players: PlayersStore) {
     /** Asks [player] what it is doing, and takes the step [plan] makes of it, with what [plan] gave. */
     private suspend fun <T> act(player: Player, plan: (PlayerState) -> Pair<CallStep, T>?): Outcome<T> {
         try {
-            val api = PlayerApi(PlayerHttp(player.host, player.port, player.login, player.passwordDigest))
+            val api = PlayerApi(player.http())
             val (step, result) = plan(api.current()) ?: return Outcome.Left
             when (step) {
                 is CallStep.SetVolume -> api.setVolume(step.volume, mute = null)

@@ -308,7 +308,7 @@ test.describe('a player that answers the devices it let in', () => {
             await menuButton.click();
             await expect(download).toBeVisible({ timeout: 1000 });
         }).toPass();
-        await app.page.keyboard.press('Escape');
+        await app.closeMenu();
 
         // Taken away while its screen is open: what was read with it goes too.
         const scheduler = { ...permissions, scheduler: true };

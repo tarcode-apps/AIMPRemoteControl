@@ -141,6 +141,9 @@ void webapi::EventsController::Register(IEndpointRouteBuilder &endpoints)
 			written = Steady::now();
 			return stream.Ping();
 		};
+		// Before anything is sent: whatever changes once the client hears the stream open, while it asks for the
+		// state, is told by it.
+		StateUpdateEvents::Versions seen = events.Current();
 		std::string hello = HelloData(aimpVersion, features, settings, updates);
 		if (!send("hello", hello))
 			return;
@@ -150,7 +153,6 @@ void webapi::EventsController::Register(IEndpointRouteBuilder &endpoints)
 		// What the stream's request may do, as its client knows it: every change of any session wakes every stream.
 		std::string permissions = webapi::SettingsController::ToJson(requestScope::Permissions()).dump();
 
-		StateUpdateEvents::Versions seen = events.Current();
 		while (!events.IsStopped())
 		{
 			std::bitset<StateUpdateEvents::KindCount> changed = events.WaitAny(seen, KeepAliveInterval, requestScope::Cancelled);

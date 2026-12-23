@@ -208,16 +208,17 @@ Things that bite:
   failure where it is made: a form or dialog shows `mutation.error`; an action without one passes
   `{ onError: showError }` from `useErrorToast()` (`.catch(showError)` for an async helper), which shows it in the one
   toast; a call that may fail unnoticed says why in a comment. There is no global error handler on purpose. A failure
-  for want of the player is the one exception: queries wait for the player instead of failing, and `useErrorToast`
-  leaves such a failure to the connection banner at the top (`app/_api/helpers/connection.ts`). Whatever reaches the API
-  goes through `app/_api/helpers/transport.ts`, never a `fetch`, an `EventSource` or an `<img src>` of its own: in the
-  Android app the page has no login, and the API is reached through the app
-  ([docs/android-bridge.md](docs/android-bridge.md)). The screens ask the transport what it can do — its optional
-  members (`save`, `sendFiles`, `picker`, `access`, `leave`, `requestAccess`) and `direct` — and never whether they run
-  in the app; what the app cannot do yet is missing there. A browser's session is the transport's as well
-  (`app/_api/helpers/browserSession.ts`): the token the player gave the device goes as a header on what the page asks,
-  and what the browser asks by itself, the stream of events and a link to a file, takes a ticket first; the stream is
-  opened after a request the page can read, since an `EventSource` does not tell a refusal from a loss. The player
+  for want of the player is the one exception: queries wait for the player instead of failing, and for the first opening
+  of the event stream, so that what changes while they are answered is told by it (the server takes the point it tells
+  changes from before it sends anything), and `useErrorToast` leaves such a failure to the connection banner at the top
+  (`app/_api/helpers/connection.ts`). Whatever reaches the API goes through `app/_api/helpers/transport.ts`, never a
+  `fetch`, an `EventSource` or an `<img src>` of its own: in the Android app the page has no login, and the API is
+  reached through the app ([docs/android-bridge.md](docs/android-bridge.md)). The screens ask the transport what it can
+  do — its optional members (`save`, `sendFiles`, `picker`, `access`, `leave`, `requestAccess`) and `direct` — and never
+  whether they run in the app; what the app cannot do yet is missing there. A browser's session is the transport's as
+  well (`app/_api/helpers/browserSession.ts`): the token the player gave the device goes as a header on what the page
+  asks, and what the browser asks by itself, the stream of events and a link to a file, takes a ticket first; the stream
+  is opened after a request the page can read, since an `EventSource` does not tell a refusal from a loss. The player
   answers a token it does not know as it answers none, so the page never forgets its token by itself: the token goes
   with every request until another takes its place or the user leaves, and the answer of `GET /api/v1/access`, asked
   before the stream is opened, tells whether the page is a session; another player may have the address for a while, as

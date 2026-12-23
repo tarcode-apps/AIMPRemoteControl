@@ -7,7 +7,7 @@ import {
     subscribeBrowserSession,
     type BrowserSession,
 } from './browserSession';
-import { connectionState, setConnectionHandlers, updateConnection } from './connection';
+import { connectionState, setConnectionHandlers, startQueries, updateConnection } from './connection';
 import { ApiError, HttpError, NetworkError } from './errors';
 import { responseError } from './request';
 import type { AccessState, Answer, EventListener, HttpMethod, Transport } from './transport';
@@ -184,6 +184,7 @@ function listen(names: string[], listener: EventListener): () => void {
         lossTimer = undefined;
         failures = 0;
         updateConnection({ online: true, checking: false, closed: false, retryAt: null, lostAt: null });
+        startQueries();
     };
 
     const connect = () => {

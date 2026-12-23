@@ -83,6 +83,8 @@ async function standInForApp(page: Page, features: string[], player?: { icon: st
                         Object.assign(window, { appGreets: greet });
                     else greet();
                 }
+                // The app's stream is open: a page that listens is told so at once, as PlayerConnection.signals does.
+                if (message.type === 'events' && message.listen) answer({ type: 'open' });
                 if (message.type === 'request')
                     ask(message).then(answer, () => answer({ type: 'response', id: message.id, error: 'network' }));
                 if (message.type === 'download')
@@ -448,7 +450,6 @@ test.describe('in the Android app', () => {
         await expect.poll(() => toldToApp(page)).toContain('{"type":"events","listen":true}');
         const connection = { type: 'connection', online: true, checking: false, closed: false, retryAt: null };
         await appTells(page, connection);
-        await appTells(page, { type: 'open' });
 
         // The loss, and the wait for the next attempt, are the app's to tell.
         const banner = page.getByTestId('connection-banner');
@@ -718,7 +719,6 @@ async function openAbout(app: App, page: Page, player: PlayerPanel) {
     await app.goto('/');
     await expect.poll(() => toldToApp(page)).toContain('{"type":"events","listen":true}');
     await appTells(page, { type: 'connection', online: true, checking: false, closed: false, retryAt: null });
-    await appTells(page, { type: 'open' });
     await appTells(page, { type: 'event', name: 'hello', data: JSON.stringify(toldAbout) });
     await player.collapse();
     await app.openDrawer();

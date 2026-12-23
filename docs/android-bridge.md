@@ -157,7 +157,8 @@ is JSON as text. `file: true` asks for the bytes of the answer and not its text:
 the player: `open` whenever the stream opens, and each event with its `name` and its `data` as the player sent it, but
 the pings. A page that begins to listen while the stream is open is told `open` at once, and again the player's `hello`
 event and its last `accessRequests` one, which the player tells as the stream opens. The app tells nothing else of what
-came before, so the client reads the state it shows as it begins to listen, and again on every later `open`.
+came before, so the client reads the state it shows once it is told the first `open`, and again on every later one: what
+changes while it reads is told by the stream.
 
 **The connection.** With the events comes `connection`, at once and whenever it changes: the fields of the client's
 `connection.ts`, which the client takes as they are. `retryAt` is when the next attempt to open the stream starts, in

@@ -12,6 +12,7 @@ import type { EffectsState, PlayerState, Playlist, Queue, TimerState } from '@/a
 import { favoriteRecords } from '@/app/_state/Favorites';
 import type { QueryClient, QueryKey } from '@tanstack/react-query';
 import { useEffect } from 'react';
+import { startQueries } from './connection';
 import { transport } from './transport';
 
 type PlaylistsChanged = { playlists: { id: string; revision: number }[] };
@@ -76,6 +77,7 @@ export function useEventStream(client: QueryClient) {
                     // Whatever changed while the stream was down went unheard.
                     if (opened) void client.invalidateQueries();
                     opened = true;
+                    startQueries();
                     // Whether devices wait to be let in, the stream says again if this
                     // session is still to know.
                     receiveAccessRequests([]);

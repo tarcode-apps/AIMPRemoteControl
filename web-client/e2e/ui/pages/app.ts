@@ -122,6 +122,19 @@ export class App {
         await this.menuItem(item).click();
     }
 
+    // Closes the open menu by Escape, and waits until its history entry is taken
+    // back: a navigation started before that is aborted by it.
+    async closeMenu() {
+        const marks = () =>
+            this.page.evaluate(
+                () => Object.entries(history.state ?? {}).filter(([key, on]) => key.startsWith('back-') && on).length,
+            );
+        const before = await marks();
+        await this.page.keyboard.press('Escape');
+        await expect(this.page.getByRole('menu')).toBeHidden();
+        await expect.poll(marks).toBeLessThan(before);
+    }
+
     dialogButton(name: string): Locator {
         return this.dialog.getByRole('button', { name, exact: true });
     }

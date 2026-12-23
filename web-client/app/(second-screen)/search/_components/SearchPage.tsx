@@ -38,13 +38,13 @@ import { useNavigation } from '@/app/_state/Navigation';
 import { useFavoriteActions } from '@/app/_state/useFavoriteActions';
 import { useTrackActions } from '@/app/_state/useTrackActions';
 import { media } from '@/app/_styles/media';
+import HeartPlusIcon from '@iconify-icons/material-symbols/heart-plus';
+import PlaylistAddIcon from '@iconify-icons/material-symbols/playlist-add';
+import PlaylistPlayIcon from '@iconify-icons/material-symbols/playlist-play';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import clsx from 'clsx';
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import HeartPlusIcon from '~icons/material-symbols/heart-plus';
-import PlaylistAddIcon from '~icons/material-symbols/playlist-add';
-import PlaylistPlayIcon from '~icons/material-symbols/playlist-play';
 import { useSearchMode } from './SearchMode';
 
 const pendingRows = 12;

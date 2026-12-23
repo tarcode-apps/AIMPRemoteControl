@@ -1,14 +1,14 @@
 'use client';
 
 import { retryConnection, useConnection } from '@/app/_api/helpers/connection';
+import CheckCircleIcon from '@iconify-icons/material-symbols/check-circle';
+import CloudOffIcon from '@iconify-icons/material-symbols/cloud-off';
+import PowerSettingsNewIcon from '@iconify-icons/material-symbols/power-settings-new';
+import RefreshIcon from '@iconify-icons/material-symbols/refresh';
+import WifiOffIcon from '@iconify-icons/material-symbols/wifi-off';
 import clsx from 'clsx';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
-import CheckCircleIcon from '~icons/material-symbols/check-circle';
-import CloudOffIcon from '~icons/material-symbols/cloud-off';
-import PowerSettingsNewIcon from '~icons/material-symbols/power-settings-new';
-import RefreshIcon from '~icons/material-symbols/refresh';
-import WifiOffIcon from '~icons/material-symbols/wifi-off';
 import { IconButton } from '../buttons';
 import { Icon } from '../icons';
 import styles from './ConnectionBanner.module.scss';

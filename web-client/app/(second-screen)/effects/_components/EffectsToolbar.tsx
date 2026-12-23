@@ -5,13 +5,13 @@ import { ToolbarButton } from '@/app/_components/buttons';
 import { Icon } from '@/app/_components/icons';
 import { Switch } from '@/app/_components/inputs';
 import { Menu, menuSeparator, type MenuEntry } from '@/app/_components/menus';
+import GraphicEqIcon from '@iconify-icons/material-symbols/graphic-eq';
+import ListIcon from '@iconify-icons/material-symbols/list';
+import MoreHorizIcon from '@iconify-icons/material-symbols/more-horiz';
+import RestartAltIcon from '@iconify-icons/material-symbols/restart-alt';
+import SaveIcon from '@iconify-icons/material-symbols/save';
 import clsx from 'clsx';
 import { useTranslation } from 'react-i18next';
-import GraphicEqIcon from '~icons/material-symbols/graphic-eq';
-import ListIcon from '~icons/material-symbols/list';
-import MoreHorizIcon from '~icons/material-symbols/more-horiz';
-import RestartAltIcon from '~icons/material-symbols/restart-alt';
-import SaveIcon from '~icons/material-symbols/save';
 import styles from './Effects.module.scss';
 
 export type EffectsViewKind = 'equalizer' | 'effects';

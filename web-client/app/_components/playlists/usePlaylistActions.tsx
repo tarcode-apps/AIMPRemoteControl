@@ -3,11 +3,11 @@
 import type { Playlist } from '@/app/_api/types';
 import { useNavigation } from '@/app/_state/Navigation';
 import { usePlaylistSelection } from '@/app/_state/PlaylistSelection';
+import DeleteIcon from '@iconify-icons/material-symbols/delete';
+import EditIcon from '@iconify-icons/material-symbols/edit';
+import PlaylistAddIcon from '@iconify-icons/material-symbols/playlist-add';
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import DeleteIcon from '~icons/material-symbols/delete';
-import EditIcon from '~icons/material-symbols/edit';
-import PlaylistAddIcon from '~icons/material-symbols/playlist-add';
 import type { MenuItem } from '../menus';
 import { useDrawer } from '../sidenav/Drawer';
 import { PlaylistNameDialog } from './PlaylistNameDialog';

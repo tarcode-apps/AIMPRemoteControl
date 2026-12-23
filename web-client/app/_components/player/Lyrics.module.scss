@@ -50,11 +50,7 @@
     align-items: center;
     height: 22px;
     transform: translateX(calc(-100% - 4px));
-
-    > svg {
-        width: 24px;
-        height: 24px;
-    }
+    --icon-size: 24px;
 }
 
 // The lines past the highlighted ones, sung later.

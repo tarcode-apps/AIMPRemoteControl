@@ -2,10 +2,10 @@
 
 import { useConnection } from '@/app/_api/helpers/connection';
 import { usePlayerCommand, useSeekBy } from '@/app/_api/player';
+import SkipNextIcon from '@iconify-icons/material-symbols/skip-next';
+import SkipPreviousIcon from '@iconify-icons/material-symbols/skip-previous';
 import clsx from 'clsx';
 import { useTranslation } from 'react-i18next';
-import SkipNextIcon from '~icons/material-symbols/skip-next';
-import SkipPreviousIcon from '~icons/material-symbols/skip-previous';
 import { IconButton } from '../buttons';
 import { Icon } from '../icons';
 import { useErrorToast } from '../toast';

@@ -523,13 +523,13 @@ extended by the later ones):
 
 Done in stage 12, the icons as SVG in place of the icon font. Over a slow link (seen through a VPN that leads back to
 the player) the font of 1.1 MB came later than the three seconds a browser hides its text for, and the buttons showed
-the names of their icons. Each icon is an import: `unplugin-icons` for webpack with `@iconify-json/material-symbols`,
-the same Material Symbols (Apache 2.0, weight 400) under the names of fonts.google.com with hyphens for underscores,
-`-outline` for the unfilled one. Only the imported icons reach the bundle, a wrong name fails the build, and nothing
-waits for a font; the icons are in the exported HTML. Subsetting the font instead would need a list of names kept by
-hand, for they come from properties and data, and a ligature font keeps every ligature of the letters left in it. The
-drawings match the font's at 18 to 40 px; no fill was animated. The set ships no licence file, so its text comes from
-`web-client/licenses/`.
+the names of their icons. Each icon is an import, now of `@iconify-icons/material-symbols`, one module per icon (first
+`unplugin-icons` with `@iconify-json/material-symbols`), the same Material Symbols (Apache 2.0, weight 400) under the
+names of fonts.google.com with hyphens for underscores, `-outline` for the unfilled one. Only the imported icons reach
+the bundle, a wrong name fails the build, and nothing waits for a font; the icons are in the exported HTML. Subsetting
+the font instead would need a list of names kept by hand, for they come from properties and data, and a ligature font
+keeps every ligature of the letters left in it. The drawings match the font's at 18 to 40 px; no fill was animated. The
+licence goes to the notices as the package ships it.
 
 ## Repository and builds
 

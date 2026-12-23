@@ -2,10 +2,10 @@
 
 import { useConnection } from '@/app/_api/helpers/connection';
 import { usePlayer, usePlayerCommand } from '@/app/_api/player';
+import PauseIcon from '@iconify-icons/material-symbols/pause';
+import PlayArrowIcon from '@iconify-icons/material-symbols/play-arrow';
 import clsx from 'clsx';
 import { useTranslation } from 'react-i18next';
-import PauseIcon from '~icons/material-symbols/pause';
-import PlayArrowIcon from '~icons/material-symbols/play-arrow';
 import { IconButton } from '../buttons';
 import { Icon } from '../icons';
 import { useErrorToast } from '../toast';

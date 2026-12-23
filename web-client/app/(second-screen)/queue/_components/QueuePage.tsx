@@ -28,11 +28,11 @@ import { useOnChange } from '@/app/_hooks/useOnChange';
 import { useFavoriteActions } from '@/app/_state/useFavoriteActions';
 import { useTrackActions } from '@/app/_state/useTrackActions';
 import { media } from '@/app/_styles/media';
+import DeleteIcon from '@iconify-icons/material-symbols/delete';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import clsx from 'clsx';
 import { useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import DeleteIcon from '~icons/material-symbols/delete';
 import { useQueueMode } from './QueueMode';
 
 const pendingRows = 6;

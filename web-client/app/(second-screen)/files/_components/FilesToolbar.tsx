@@ -4,13 +4,13 @@ import { ToolbarButton } from '@/app/_components/buttons';
 import { Icon } from '@/app/_components/icons';
 import toolbarStyles from '@/app/_components/lists/ListToolbar.module.scss';
 import { Menu } from '@/app/_components/menus';
+import CheckIcon from '@iconify-icons/material-symbols/check';
+import DeselectIcon from '@iconify-icons/material-symbols/deselect';
+import MoreHorizIcon from '@iconify-icons/material-symbols/more-horiz';
+import SelectAllIcon from '@iconify-icons/material-symbols/select-all';
+import SortIcon from '@iconify-icons/material-symbols/sort';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import CheckIcon from '~icons/material-symbols/check';
-import DeselectIcon from '~icons/material-symbols/deselect';
-import MoreHorizIcon from '~icons/material-symbols/more-horiz';
-import SelectAllIcon from '~icons/material-symbols/select-all';
-import SortIcon from '~icons/material-symbols/sort';
 import { useFilesMode } from './FilesMode';
 import { FilesSortDialog } from './FilesSortDialog';
 

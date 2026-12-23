@@ -8,8 +8,8 @@ import { Icon } from '@/app/_components/icons';
 import { Screen } from '@/app/_components/pages';
 import { useRemaining } from '@/app/_hooks/useRemaining';
 import { formatDuration } from '@/app/_utils/format';
+import SelectCheckBoxIcon from '@iconify-icons/material-symbols/select-check-box';
 import { useTranslation } from 'react-i18next';
-import SelectCheckBoxIcon from '~icons/material-symbols/select-check-box';
 import styles from './Timer.module.scss';
 
 export type TimerStatusScreenProps = {

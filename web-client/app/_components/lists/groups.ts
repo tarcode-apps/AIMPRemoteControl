@@ -1,10 +1,10 @@
 import type { PlaylistGroup } from '@/app/_api/types';
+import ExpandLessIcon from '@iconify-icons/material-symbols/expand-less';
+import ExpandMoreIcon from '@iconify-icons/material-symbols/expand-more';
+import UnfoldLessIcon from '@iconify-icons/material-symbols/unfold-less';
+import UnfoldMoreIcon from '@iconify-icons/material-symbols/unfold-more';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import ExpandLessIcon from '~icons/material-symbols/expand-less';
-import ExpandMoreIcon from '~icons/material-symbols/expand-more';
-import UnfoldLessIcon from '~icons/material-symbols/unfold-less';
-import UnfoldMoreIcon from '~icons/material-symbols/unfold-more';
 import type { MenuItem } from '../menus';
 
 // An inclusive span of positions.

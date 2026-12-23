@@ -17,14 +17,14 @@ import dialogStyles from '@/app/_components/dialogs/Dialog.module.scss';
 import { Icon } from '@/app/_components/icons';
 import { Radio } from '@/app/_components/inputs';
 import { useErrorToast } from '@/app/_components/toast';
+import DeleteIcon from '@iconify-icons/material-symbols/delete';
+import EditIcon from '@iconify-icons/material-symbols/edit';
+import EditNoteIcon from '@iconify-icons/material-symbols/edit-note';
+import SaveIcon from '@iconify-icons/material-symbols/save';
 import { useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import DeleteIcon from '~icons/material-symbols/delete';
-import EditIcon from '~icons/material-symbols/edit';
-import EditNoteIcon from '~icons/material-symbols/edit-note';
-import SaveIcon from '~icons/material-symbols/save';
 import styles from './Effects.module.scss';
 import { PresetNameDialog } from './PresetNameDialog';
 

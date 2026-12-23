@@ -5,11 +5,11 @@ import { usePlayTrack } from '@/app/_api/player';
 import { useEnqueue } from '@/app/_api/queue';
 import type { MenuItem } from '@/app/_components/menus';
 import { useErrorToast } from '@/app/_components/toast';
+import InfoIcon from '@iconify-icons/material-symbols/info';
+import MyLocationIcon from '@iconify-icons/material-symbols/my-location';
+import PlaylistAddIcon from '@iconify-icons/material-symbols/playlist-add';
+import PlaylistPlayIcon from '@iconify-icons/material-symbols/playlist-play';
 import { useTranslation } from 'react-i18next';
-import InfoIcon from '~icons/material-symbols/info';
-import MyLocationIcon from '~icons/material-symbols/my-location';
-import PlaylistAddIcon from '~icons/material-symbols/playlist-add';
-import PlaylistPlayIcon from '~icons/material-symbols/playlist-play';
 import { useNavigation } from './Navigation';
 import { usePlaylistSelection } from './PlaylistSelection';
 

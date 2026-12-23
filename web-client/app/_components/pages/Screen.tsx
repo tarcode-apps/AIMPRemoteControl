@@ -3,12 +3,12 @@
 import { useMediaQuery } from '@/app/_hooks/useMediaQuery';
 import { useNavigation } from '@/app/_state/Navigation';
 import { media } from '@/app/_styles/media';
+import ArrowBackIcon from '@iconify-icons/material-symbols/arrow-back';
+import MenuIcon from '@iconify-icons/material-symbols/menu';
 import clsx from 'clsx';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
-import ArrowBackIcon from '~icons/material-symbols/arrow-back';
-import MenuIcon from '~icons/material-symbols/menu';
 import { IconButton } from '../buttons';
 import { Icon, type IconSvg } from '../icons';
 import { usePlayerPanel } from '../player';

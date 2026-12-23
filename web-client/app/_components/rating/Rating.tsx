@@ -1,10 +1,10 @@
 'use client';
 
+import StarIcon from '@iconify-icons/material-symbols/star';
+import StarOutlineIcon from '@iconify-icons/material-symbols/star-outline';
 import clsx from 'clsx';
 import { useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import StarIcon from '~icons/material-symbols/star';
-import StarOutlineIcon from '~icons/material-symbols/star-outline';
 import { Icon } from '../icons';
 import styles from './Rating.module.scss';
 

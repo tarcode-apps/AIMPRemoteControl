@@ -200,14 +200,12 @@ Things that bite:
   `<route>/index.html`, which is what the static lookup in `server/remoteControlServer.cpp` resolves. Its API lives
   under `/api` and is new — `/RPC_JSON` stays frozen for the old Android app. Licenses of the npm packages it bundles
   land in `out/_next/static/third-party-licenses.txt`; CI appends them to the `.aimppack`'s `THIRD-PARTY-NOTICES.txt`
-  (the one in `plugin/dist/` covers `plugin/third_party/` only); a package that ships no text of its licence gets
-  `web-client/licenses/<SPDX id>.txt`, and the build fails where there is none. Icons are Material Symbols as SVG
-  components, `import PlayArrowIcon from '~icons/material-symbols/play-arrow'` (`unplugin-icons`; the name of
-  fonts.google.com with hyphens, `-outline` for the unfilled one), passed to `<Icon icon={…} />` and to menus and tables
-  as components, never as strings: only the imported ones reach the bundle. `web-client/icon-types.mjs`, run by
-  `postinstall`, declares each icon of the outlined style as a module of its own (`icon-types.d.ts`, not kept in git):
-  the editor completes the path and `PlayArrowIcon` with its import, and a wrong name is a type error. Every mutation
-  call handles its failure where it is made: a form or dialog shows `mutation.error`; an action without one passes
+  (the one in `plugin/dist/` covers `plugin/third_party/` only); the build fails on a package that ships no text of its
+  licence. Icons are Material Symbols, one module of SVG data each,
+  `import PlayArrowIcon from '@iconify-icons/material-symbols/play-arrow'` (the name of fonts.google.com with hyphens,
+  `-outline` for the unfilled one), passed to `<Icon icon={…} />` and to menus and tables as that data, never as
+  strings: only the imported ones reach the bundle. A wrong name is a type error. Every mutation call handles its
+  failure where it is made: a form or dialog shows `mutation.error`; an action without one passes
   `{ onError: showError }` from `useErrorToast()` (`.catch(showError)` for an async helper), which shows it in the one
   toast; a call that may fail unnoticed says why in a comment. There is no global error handler on purpose. A failure
   for want of the player is the one exception: queries wait for the player instead of failing, and `useErrorToast`

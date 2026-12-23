@@ -35,14 +35,14 @@ import { useFavoriteRelink, useFavorites, type FavoriteRecord } from '@/app/_sta
 import { useNavigation } from '@/app/_state/Navigation';
 import { useTrackActions } from '@/app/_state/useTrackActions';
 import { media } from '@/app/_styles/media';
+import HeartMinusIcon from '@iconify-icons/material-symbols/heart-minus';
+import ManageSearchIcon from '@iconify-icons/material-symbols/manage-search';
+import PlaylistAddIcon from '@iconify-icons/material-symbols/playlist-add';
+import PlaylistPlayIcon from '@iconify-icons/material-symbols/playlist-play';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import clsx from 'clsx';
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import HeartMinusIcon from '~icons/material-symbols/heart-minus';
-import ManageSearchIcon from '~icons/material-symbols/manage-search';
-import PlaylistAddIcon from '~icons/material-symbols/playlist-add';
-import PlaylistPlayIcon from '~icons/material-symbols/playlist-play';
 import { selectionOf, useFavoritesMode, type FavoriteEntry } from './FavoritesMode';
 
 // What a row shows of a favorite that is not in its playlist: its snapshot.

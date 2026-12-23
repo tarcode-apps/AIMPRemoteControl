@@ -61,6 +61,17 @@ import { media } from '@/app/_styles/media';
 import { anchorName } from '@/app/_utils/anchorName';
 import { readDroppedFiles, totalSize } from '@/app/_utils/droppedFiles';
 import { formatSize } from '@/app/_utils/format';
+import BlockIcon from '@iconify-icons/material-symbols/block';
+import CheckBoxIcon from '@iconify-icons/material-symbols/check-box';
+import CheckBoxOutlineBlankIcon from '@iconify-icons/material-symbols/check-box-outline-blank';
+import CloseIcon from '@iconify-icons/material-symbols/close';
+import HeartPlusIcon from '@iconify-icons/material-symbols/heart-plus';
+import IndeterminateCheckBoxIcon from '@iconify-icons/material-symbols/indeterminate-check-box';
+import PlaylistAddIcon from '@iconify-icons/material-symbols/playlist-add';
+import PlaylistPlayIcon from '@iconify-icons/material-symbols/playlist-play';
+import ShuffleIcon from '@iconify-icons/material-symbols/shuffle';
+import VerticalAlignBottomIcon from '@iconify-icons/material-symbols/vertical-align-bottom';
+import VerticalAlignTopIcon from '@iconify-icons/material-symbols/vertical-align-top';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import clsx from 'clsx';
 import {
@@ -75,17 +86,6 @@ import {
     type MouseEvent,
 } from 'react';
 import { useTranslation } from 'react-i18next';
-import BlockIcon from '~icons/material-symbols/block';
-import CheckBoxIcon from '~icons/material-symbols/check-box';
-import CheckBoxOutlineBlankIcon from '~icons/material-symbols/check-box-outline-blank';
-import CloseIcon from '~icons/material-symbols/close';
-import HeartPlusIcon from '~icons/material-symbols/heart-plus';
-import IndeterminateCheckBoxIcon from '~icons/material-symbols/indeterminate-check-box';
-import PlaylistAddIcon from '~icons/material-symbols/playlist-add';
-import PlaylistPlayIcon from '~icons/material-symbols/playlist-play';
-import ShuffleIcon from '~icons/material-symbols/shuffle';
-import VerticalAlignBottomIcon from '~icons/material-symbols/vertical-align-bottom';
-import VerticalAlignTopIcon from '~icons/material-symbols/vertical-align-top';
 import { usePlaylistMode } from './PlaylistMode';
 import { usePlaylistLayout } from './usePlaylistLayout';
 

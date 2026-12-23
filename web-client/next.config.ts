@@ -1,22 +1,10 @@
 import type { NextConfig } from 'next';
-import { readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
-import { dirname } from 'node:path';
-import Icons from 'unplugin-icons/webpack';
 import WebpackLicensePlugin from 'webpack-license-plugin';
 
-const require = createRequire(import.meta.url);
-
-// Shipped without being a module of the bundle: compiled into the icons' components.
-const assetPackages = [dirname(require.resolve('@iconify-json/material-symbols/package.json'))];
-const ownName: string = require('./package.json').name;
-
-// A package that ships no text of its licence gets the one in licenses/, and the
-// build fails where none is there.
-function licenseText(p: { name: string; license: string | null; licenseText: string | null }): string {
-    if (p.licenseText) return p.licenseText;
-    if (!p.license) throw new Error(`No licence for ${p.name}`);
-    return readFileSync(new URL(`./licenses/${p.license}.txt`, import.meta.url), 'utf8');
+// The build fails on a package that ships no text of its licence.
+function licenseText(p: { name: string; licenseText: string | null }): string {
+    if (!p.licenseText) throw new Error(`No licence text in ${p.name}`);
+    return p.licenseText;
 }
 
 const isDev = process.env.NODE_ENV === 'development';
@@ -55,14 +43,10 @@ const nextConfig: NextConfig = {
     // up in out/_next/static/ and travels with the build artifact, while the
     // plugin's own JSON stays behind in .next.
     webpack(config, { isServer }) {
-        config.plugins.push(Icons({ compiler: 'jsx', jsx: 'react' }));
         if (!isDev && !isServer) {
             config.plugins.push(
                 new WebpackLicensePlugin({
                     includeNoticeText: true,
-                    includePackages: () => assetPackages,
-                    // The icons' components are modules of the client's own.
-                    excludedPackageTest: name => name === ownName,
                     additionalFiles: {
                         'static/third-party-licenses.txt': packages =>
                             packages

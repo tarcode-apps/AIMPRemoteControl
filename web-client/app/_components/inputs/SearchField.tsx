@@ -1,10 +1,10 @@
 'use client';
 
+import CloseIcon from '@iconify-icons/material-symbols/close';
+import SearchIcon from '@iconify-icons/material-symbols/search';
 import clsx from 'clsx';
 import type { KeyboardEvent, ReactNode, Ref } from 'react';
 import { useTranslation } from 'react-i18next';
-import CloseIcon from '~icons/material-symbols/close';
-import SearchIcon from '~icons/material-symbols/search';
 import { IconButton } from '../buttons';
 import { Icon } from '../icons';
 import styles from './SearchField.module.scss';

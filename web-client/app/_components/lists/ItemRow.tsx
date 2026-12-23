@@ -2,14 +2,14 @@
 
 import type { Playlist, PlaylistGroup, PlaylistItem } from '@/app/_api/types';
 import { formatDuration } from '@/app/_utils/format';
+import DisabledByDefaultIcon from '@iconify-icons/material-symbols/disabled-by-default';
+import DragIndicatorIcon from '@iconify-icons/material-symbols/drag-indicator';
+import ExpandLessIcon from '@iconify-icons/material-symbols/expand-less';
+import ExpandMoreIcon from '@iconify-icons/material-symbols/expand-more';
+import MoreVertIcon from '@iconify-icons/material-symbols/more-vert';
 import clsx from 'clsx';
 import { useEffect, useRef, type CSSProperties, type PointerEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import DisabledByDefaultIcon from '~icons/material-symbols/disabled-by-default';
-import DragIndicatorIcon from '~icons/material-symbols/drag-indicator';
-import ExpandLessIcon from '~icons/material-symbols/expand-less';
-import ExpandMoreIcon from '~icons/material-symbols/expand-more';
-import MoreVertIcon from '~icons/material-symbols/more-vert';
 import { IconButton, useHoldGesture } from '../buttons';
 import { ItemCover } from '../cover';
 import { Icon } from '../icons';

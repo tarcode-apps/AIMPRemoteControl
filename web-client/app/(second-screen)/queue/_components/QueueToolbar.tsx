@@ -8,13 +8,13 @@ import { Icon } from '@/app/_components/icons';
 import { ListToolbar } from '@/app/_components/lists';
 import { useErrorToast } from '@/app/_components/toast';
 import { useFavoriteActions } from '@/app/_state/useFavoriteActions';
+import ChecklistIcon from '@iconify-icons/material-symbols/checklist';
+import DeleteIcon from '@iconify-icons/material-symbols/delete';
+import DeleteSweepIcon from '@iconify-icons/material-symbols/delete-sweep';
+import HeartPlusIcon from '@iconify-icons/material-symbols/heart-plus';
+import PauseCircleIcon from '@iconify-icons/material-symbols/pause-circle';
+import PlayCircleIcon from '@iconify-icons/material-symbols/play-circle';
 import { useTranslation } from 'react-i18next';
-import ChecklistIcon from '~icons/material-symbols/checklist';
-import DeleteIcon from '~icons/material-symbols/delete';
-import DeleteSweepIcon from '~icons/material-symbols/delete-sweep';
-import HeartPlusIcon from '~icons/material-symbols/heart-plus';
-import PauseCircleIcon from '~icons/material-symbols/pause-circle';
-import PlayCircleIcon from '~icons/material-symbols/play-circle';
 import { useQueueMode } from './QueueMode';
 
 export function QueueToolbar() {

@@ -5,9 +5,9 @@ import { usePlaylists } from '@/app/_api/playlists';
 import type { ItemsSelection } from '@/app/_api/types';
 import type { MenuItem } from '@/app/_components/menus';
 import { useErrorToast } from '@/app/_components/toast';
+import HeartMinusIcon from '@iconify-icons/material-symbols/heart-minus';
+import HeartPlusIcon from '@iconify-icons/material-symbols/heart-plus';
 import { useTranslation } from 'react-i18next';
-import HeartMinusIcon from '~icons/material-symbols/heart-minus';
-import HeartPlusIcon from '~icons/material-symbols/heart-plus';
 import { toRecord, useFavorites, type FavoriteRecord } from './Favorites';
 
 export function useFavoriteActions() {

@@ -274,7 +274,7 @@ function Playlists() {
                                 aria-haspopup="menu"
                                 aria-expanded={button.open}
                                 tabIndex={-1}
-                                className={clsx(styles.menuButton, button.open && styles.menuButtonOpen)}
+                                className={styles.menuButton}
                                 style={{ anchorName: button.anchor } as CSSProperties}
                                 popoverTarget={button.popoverTarget}
                                 popoverTargetAction={button.popoverTargetAction}

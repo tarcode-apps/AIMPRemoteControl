@@ -138,14 +138,10 @@
 
         .row:hover &,
         .row:focus-within &,
-        &.menuButtonOpen {
+        &[aria-expanded="true"] {
             opacity: 1;
         }
     }
-}
-
-.menuButtonOpen {
-    --icon-button-background: var(--color-hover);
 }
 
 .error {

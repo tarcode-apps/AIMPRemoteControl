@@ -24,6 +24,11 @@
         }
     }
 
+    // The button of a menu that is open looks hovered.
+    &[aria-haspopup="menu"][aria-expanded="true"] {
+        background: var(--color-hover);
+    }
+
     // A pointer's press shows by the attribute, which a drag starting from it
     // drops; the keyboard's, by the state.
     &:active:focus-visible:not(:disabled),

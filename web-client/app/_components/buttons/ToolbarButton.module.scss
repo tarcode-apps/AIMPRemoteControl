@@ -46,6 +46,11 @@
     }
 }
 
+// The button of a menu that is open looks hovered.
+.button[aria-haspopup="menu"][aria-expanded="true"] .ripple {
+    opacity: 0.12;
+}
+
 // After the hover rule and as specific, so that pressing wins while hovered.
 .button[data-pressed]:not(:disabled) .ripple {
     opacity: 0.3;
@@ -66,6 +71,10 @@
             &:hover:not(:disabled) {
                 background: var(--color-hover);
             }
+        }
+
+        &[aria-haspopup="menu"][aria-expanded="true"] {
+            background: var(--color-hover);
         }
 
         &[data-pressed] {

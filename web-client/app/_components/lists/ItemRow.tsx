@@ -276,7 +276,7 @@ export function RowMenuIcon({ title, menu }: { title: string; menu: RowMenuButto
             aria-haspopup="menu"
             aria-expanded={menu.open}
             tabIndex={-1}
-            className={clsx(styles.menuButton, menu.open && styles.menuButtonOpen)}
+            className={styles.menuButton}
             style={{ anchorName: menu.anchor } as CSSProperties}
             popoverTarget={menu.popoverTarget}
             popoverTargetAction={menu.popoverTargetAction}

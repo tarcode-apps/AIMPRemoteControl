@@ -39,6 +39,7 @@ export type MenuPopoverProps = {
     // Where the menu opens first: above its button, as at the bottom of a screen, or
     // below it, as in the title of a dialog.
     placement?: 'above' | 'below';
+    onOpen?(): void;
     onClose?(): void;
 };
 
@@ -61,7 +62,7 @@ function dropNextClick() {
 }
 
 // The popover of a menu, shown by any button with `popoverTarget={id}`.
-export function MenuPopover({ id, anchor, items, heading, placement = 'above', onClose }: MenuPopoverProps) {
+export function MenuPopover({ id, anchor, items, heading, placement = 'above', onOpen, onClose }: MenuPopoverProps) {
     const ref = useRef<HTMLDivElement>(null);
     const [open, setOpen] = useState(false);
     const back = useBackGesture(open, () => ref.current?.hidePopover());
@@ -122,8 +123,10 @@ export function MenuPopover({ id, anchor, items, heading, placement = 'above', o
     const onToggle = (event: ToggleEvent<HTMLDivElement>) => {
         const opened = event.newState === 'open';
         setOpen(opened);
-        if (opened) event.currentTarget.querySelector<HTMLButtonElement>('[role=menuitem]:enabled')?.focus();
-        else onClose?.();
+        if (opened) {
+            event.currentTarget.querySelector<HTMLButtonElement>('[role=menuitem]:enabled')?.focus();
+            onOpen?.();
+        } else onClose?.();
     };
 
     const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -213,6 +216,7 @@ export function Menu({
 }: MenuProps) {
     const id = useId();
     const anchor = anchorName('menu', id);
+    const [open, setOpen] = useState(false);
 
     return (
         <div className={className}>
@@ -221,12 +225,20 @@ export function Menu({
                 className={buttonClassName}
                 disabled={disabled}
                 aria-haspopup="menu"
+                aria-expanded={open}
                 popoverTarget={id}
                 style={{ anchorName: anchor } as CSSProperties}
             >
                 <Icon icon={icon} />
             </Button>
-            <MenuPopover id={id} anchor={anchor} items={items} placement={placement} />
+            <MenuPopover
+                id={id}
+                anchor={anchor}
+                items={items}
+                placement={placement}
+                onOpen={() => setOpen(true)}
+                onClose={() => setOpen(false)}
+            />
         </div>
     );
 }

@@ -30,6 +30,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
@@ -345,13 +346,20 @@ fun IconTile(@DrawableRes icon: Int, size: Dp, active: Boolean, modifier: Modifi
 @Composable
 private fun PlayerMenu(title: String, onEdit: () -> Unit, onDelete: () -> Unit) {
     var open by remember { mutableStateOf(false) }
+    val tint = MaterialTheme.colorScheme.onSurfaceVariant
 
     Box {
-        IconButton(onClick = { open = true }) {
+        // While its menu is open the button looks hovered, as in the web client.
+        IconButton(
+            onClick = { open = true },
+            colors = IconButtonDefaults.iconButtonColors(
+                containerColor = if (open) tint.copy(alpha = 0.08f) else Color.Transparent
+            )
+        ) {
             Icon(
                 painterResource(R.drawable.ic_more_vert),
                 contentDescription = stringResource(R.string.player_more, title),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                tint = tint
             )
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {

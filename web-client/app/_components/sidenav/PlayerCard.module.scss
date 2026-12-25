@@ -169,7 +169,11 @@
     }
 }
 
+// Under the value, up to the end of the row, its text where the value starts.
 .waiting {
+    grid-column: 2 / -1;
+    justify-self: start;
+    margin: 4px 0 0 -8px;
     padding: 2px 8px;
     border-radius: 10px;
     background: var(--color-accent);
@@ -211,6 +215,7 @@
 }
 
 // Beside the button that closes the dialog, where the text of the rows starts; quieter than the buttons.
+// A low window has them at the bottom, the button being in the title's line.
 .links {
     display: flex;
     flex-wrap: wrap;
@@ -218,6 +223,10 @@
     gap: 4px 16px;
     margin: 0 auto 0 8px;
     font-size: 14px;
+
+    @include mixins.low-and-wide {
+        margin: 0;
+    }
 
     // Wider than the text, so that the hover shows around it.
     a {

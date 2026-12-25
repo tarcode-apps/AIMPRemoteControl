@@ -1,0 +1,50 @@
+// An underlined field, as TextField is, with its buttons on the same line.
+.field {
+    display: flex;
+    align-items: center;
+    border-bottom: 2px solid var(--color-divider);
+
+    &:focus-within {
+        border-bottom-color: var(--color-accent);
+    }
+}
+
+.input {
+    flex: 1;
+    min-width: 0;
+    height: 40px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    outline: none;
+
+    &::placeholder {
+        color: var(--color-text-secondary);
+    }
+
+    &::selection {
+        background: var(--color-selection-soft);
+    }
+
+    &:disabled {
+        color: var(--color-text-secondary);
+    }
+}
+
+.button {
+    --icon-button-size: 36px;
+    --icon-button-color: var(--color-text-secondary);
+}
+
+// The last button stands out past the field's edge by as much as makes its icon
+// end there: centred on the column of radios and checkboxes (20px) that end the
+// rows of a dialog.
+.last {
+    margin-right: -8px;
+}
+
+.disabled .button {
+    --icon-button-color: var(--color-text-dim);
+}

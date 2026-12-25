@@ -7,3 +7,6 @@ $drawer-wide-from: 1300px;
 // the mini player and the toolbar share one bar where the two fit side by side.
 $sideways-max-height: 500px;
 $bar-merged-min-width: 560px;
+// No taller than this, a window has room for one thing at a time: what the
+// on-screen keyboard leaves of a phone held sideways.
+$cramped-max-height: 300px;

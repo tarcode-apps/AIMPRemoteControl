@@ -100,7 +100,7 @@ struct OldApp::Impl : rpcapi::ICommandRouteBuilder, IRequestGuard
 		add(std::make_unique<CreatePlaylistCommand>(core, IdManager));
 		add(std::make_unique<PlaylistRemoveCommand>(core, IdManager));
 		add(std::make_unique<RemoveTrackFromPlayQueueCommand>(core, IdManager));
-		add(std::make_unique<EqualizerCommand>(core));
+		add(std::make_unique<EqualizerCommand>(core, features));
 		add(std::make_unique<LyricsCommand>(core, IdManager));
 		add(std::make_unique<SchedulerCommand>(timer, settings));
 		add(std::make_unique<DownloadTrackCommand>(core, IdManager, settings));
@@ -109,7 +109,7 @@ struct OldApp::Impl : rpcapi::ICommandRouteBuilder, IRequestGuard
 		add(std::make_unique<AddFilesCommand>(core, IdManager, settings));
 		add(std::make_unique<AddUrlToPlaylistCommand>(core, IdManager));
 		add(std::make_unique<UploadTrackCommand>(core, IdManager, settings));
-		add(std::make_unique<StatusCommand>(core));
+		add(std::make_unique<StatusCommand>(core, features));
 		add(std::make_unique<SubscribeOnAIMPStateUpdateEventCommand>(core, features, IdManager, events, timer));
 	}
 

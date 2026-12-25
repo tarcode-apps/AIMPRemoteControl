@@ -43,7 +43,13 @@ namespace
 			{"name", current.EffectivePlayerName()},
 			{"pluginUpdate", update},
 			{"access", ToText(current.Access.Mode)},
-			{"features", {{"groupShuffle", features.GroupShuffle}}},
+			{"features",
+			 {
+				 {"groupShuffle", features.GroupShuffle},
+				 {"thumbnailsSetting", features.ThumbnailsSetting},
+				 {"groupAutoCollapse", features.GroupAutoCollapse},
+				 {"playlistTempo", features.PlaylistPlayback},
+			 }},
 		}.dump();
 	}
 

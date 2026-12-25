@@ -94,10 +94,11 @@ private:
 class StateUpdateEvents::PlaylistListener : public IUnknownImpl<IAIMPPlaylistListener>
 {
 public:
-	PlaylistListener(StateUpdateEvents &owner, IAIMPPlaylist *playlist)
-		: FOwner(owner), FPlaylist(playlist), FId(player::GetPlaylistAIMPId(playlist))
+	PlaylistListener(StateUpdateEvents &owner, IAIMPPlaylist *playlist, bool watchesShuffle)
+		: FOwner(owner), FPlaylist(playlist), FId(player::GetPlaylistAIMPId(playlist)), FWatchesShuffle(watchesShuffle)
 	{
 		FPlaylist->AddRef();
+		FShuffle = Shuffle();
 	}
 
 	BOOL isOurRIID(REFIID riid) override { return EqualGUID(riid, IID_IAIMPPlaylistListener); }
@@ -110,6 +111,14 @@ public:
 		if (flags & (AIMP_PLAYLIST_NOTIFY_NAME | AIMP_PLAYLIST_NOTIFY_READONLY | AIMP_PLAYLIST_NOTIFY_PLAYINGSWITCHS |
 					 AIMP_PLAYLIST_NOTIFY_DEADSTATE | AIMP_PLAYLIST_NOTIFY_GROUPNAME | AIMP_PLAYLIST_NOTIFY_SETTINGS))
 			FOwner.PlaylistChanged(FId, false);
+		// The player tells of a playlist's own shuffle as of its part of the playback queue,
+		// which changes far more often: only a shuffle that differs counts.
+		if (FWatchesShuffle && (flags & AIMP_PLAYLIST_NOTIFY_PLAYBACKQUEUE))
+			if (const INT32 shuffle = Shuffle(); shuffle != FShuffle)
+			{
+				FShuffle = shuffle;
+				FOwner.PlaylistChanged(FId, false);
+			}
 		if (flags & (AIMP_PLAYLIST_NOTIFY_CONTENT | AIMP_PLAYLIST_NOTIFY_FILEINFO | AIMP_PLAYLIST_NOTIFY_STATISTICS))
 			FOwner.FilterChange(FId, flags, FPlaylist ? FPlaylist->GetItemCount() : 0);
 	}
@@ -138,9 +147,27 @@ private:
 		FPlaylist = nullptr;
 	}
 
+	// What the player says of the playlist's own shuffle; a value of its own while it says nothing.
+	INT32 Shuffle() const
+	{
+		constexpr INT32 Unknown = -2;
+		INT32 shuffle = Unknown;
+		if (!FWatchesShuffle || !FPlaylist)
+			return shuffle;
+		if (IAIMPPropertyList *props = PlaylistProperties(FPlaylist))
+		{
+			if (Failed(props->GetValueAsInt32(AIMP_PLAYLIST_PROPID_SHUFFLE, &shuffle)))
+				shuffle = Unknown;
+			props->Release();
+		}
+		return shuffle;
+	}
+
 	StateUpdateEvents &FOwner;
 	IAIMPPlaylist *FPlaylist;
 	std::string FId;
+	const bool FWatchesShuffle;
+	INT32 FShuffle = 0;
 };
 
 class StateUpdateEvents::PlaylistManagerListener : public IUnknownImpl<IAIMPExtensionPlaylistManagerListener>
@@ -184,6 +211,7 @@ StateUpdateEvents::~StateUpdateEvents()
 void StateUpdateEvents::Start(IAIMPCore *core, const player::PlayerFeatures &features)
 {
 	FCore = core;
+	FPlaylistPlayback = features.PlaylistPlayback;
 	FStopped = false;
 	FChangeFilter = std::make_unique<PlaylistChangeFilter>([this](const std::string &playlistId, bool tagsWritten)
 														   { PlaylistChanged(playlistId, tagsWritten); });
@@ -300,7 +328,7 @@ void StateUpdateEvents::Stop()
 
 void StateUpdateEvents::WatchPlaylist(IAIMPPlaylist *playlist)
 {
-	PlaylistListener *listener = new PlaylistListener(*this, playlist);
+	PlaylistListener *listener = new PlaylistListener(*this, playlist, FPlaylistPlayback);
 	listener->AddRef();
 	listener->Attach();
 	FPlaylistListeners.push_back(listener);

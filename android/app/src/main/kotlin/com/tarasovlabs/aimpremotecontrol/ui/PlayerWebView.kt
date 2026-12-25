@@ -17,16 +17,24 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.FrameLayout
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imeAnimationSource
+import androidx.compose.foundation.layout.imeAnimationTarget
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -37,7 +45,11 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.tarasovlabs.aimpremotecontrol.App
@@ -73,6 +85,9 @@ import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 private const val Tag = "PlayerWebView"
+
+// The part of its height the keyboard is up by when the page gives it its room.
+private const val KeyboardAllButUp = 0.9f
 
 /**
  * The web client of the connected player, loaded from the player itself. The pages are the player's public
@@ -161,9 +176,10 @@ fun PlayerWebView(
 
     // On the client's first screen Back is the system's, which shows the launcher under the gesture as it goes; the
     // activity keeps the page (MainActivity.finishAfterTransition). On a page that is not the client nothing on the
-    // screen leads to the players.
+    // screen leads to the players. The page goes back by itself: the web view's own back passes over what the page
+    // opened with no touch of the user, as the dialog a notification asks for, and tells there is nowhere to go.
     BackHandler(enabled = canGoBack || !greeted) {
-        if (canGoBack) view?.goBack() else onDisconnect()
+        if (canGoBack) view?.evaluateJavascript("history.back()", null) else onDisconnect()
     }
 
     LaunchedEffect(connection) {
@@ -180,12 +196,13 @@ fun PlayerWebView(
     LifecycleEventEffect(Lifecycle.Event.ON_START) { connection.value?.wake() }
 
     // Drawn under the system bars and the cutout: the page keeps its content clear of them by the safe-area insets
-    // it is given, and its backgrounds reach the edges. Only the keyboard takes room from it.
+    // it is given, and its backgrounds reach the edges. Only the keyboard takes room from it, once it is up.
+    val keyboard by keyboardRoom()
     Surface(modifier = Modifier.fillMaxSize()) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .imePadding()
+                .windowInsetsPadding(WindowInsets(bottom = keyboard))
         ) {
             // The page is told the icon as it greets: one changed since shows on the next page. So are the forms of
             // the host, for what the page shows of the player, those known by then.
@@ -227,6 +244,11 @@ fun PlayerWebView(
                     )
                 }
                 DisposableEffect(bridge) { onDispose(bridge::close) }
+                // The bar below is under the keyboard once the keyboard is given its room, which comes after its insets.
+                DisposableEffect(keyboard) {
+                    view?.requestApplyInsets()
+                    onDispose { }
+                }
 
                 AndroidView(
                     modifier = Modifier.fillMaxSize(),
@@ -249,7 +271,7 @@ fun PlayerWebView(
 
                                 // The client's screens are entries of the history, made without loading a page.
                                 override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
-                                    canGoBack = view.canGoBack()
+                                    canGoBack = view.copyBackForwardList().currentIndex > 0
                                 }
 
                                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
@@ -322,9 +344,30 @@ fun PlayerWebView(
                             WebBridge.attach(this, root.toString().removeSuffix("/"), WebBridge(bridge))
                             loadUrl(root.toString())
                             view = this
+                        }.let { page ->
+                            // The box around the two gives the keyboard its room. Told of the keyboard as well, the
+                            // web view takes that room again from what the page shows, until it is laid out anew,
+                            // and a dialog jumps up and back. So a frame about it hands on the insets less the
+                            // keyboard's, and less the bar under the keyboard, as the web view leaves it out itself.
+                            // The listener is the frame's, never the web view's own: up to Android 11 the web view
+                            // learns its insets by a listener it sets on itself, and one set in its place leaves the
+                            // page with no cutout or bar to keep clear of.
+                            FrameLayout(context).apply {
+                                ViewCompat.setOnApplyWindowInsetsListener(this) { _, insets ->
+                                    val bar = WindowInsetsCompat.Type.navigationBars()
+                                    val handed = WindowInsetsCompat.Builder(insets)
+                                        .setInsets(WindowInsetsCompat.Type.ime(), Insets.NONE)
+                                    if (keyboard > 0) {
+                                        val under = insets.getInsets(bar)
+                                        handed.setInsets(bar, Insets.of(under.left, under.top, under.right, 0))
+                                    }
+                                    handed.build()
+                                }
+                                addView(page)
+                            }
                         }
                     },
-                    onRelease = { it.destroy() }
+                    onRelease = { (it.getChildAt(0) as WebView).destroy() }
                 )
             }
         }
@@ -341,6 +384,28 @@ private suspend fun StateFlow<PlayerConnection?>.awaitManager() {
 @OptIn(ExperimentalCoroutinesApi::class)
 private suspend fun StateFlow<PlayerConnection?>.awaitRefused() {
     flatMapLatest { it?.refused ?: flowOf(false) }.first { it }
+}
+
+/**
+ * The room taken for the keyboard, in pixels, which changes once for a move of it, as in Chrome: it comes up over the
+ * page as it is, which is laid out for the room left when the keyboard is all but up and hides most of the change, and
+ * goes down from over a page already laid out without it. Resized with every frame of it, the page is laid out anew
+ * faster than it is drawn, and a dialog jumps about and shows empty.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun keyboardRoom(): State<Int> {
+    val density by rememberUpdatedState(LocalDensity.current)
+    val now = WindowInsets.ime
+    val from = WindowInsets.imeAnimationSource
+    val to = WindowInsets.imeAnimationTarget
+    return remember(now, from, to) {
+        derivedStateOf {
+            val before = from.getBottom(density)
+            val after = to.getBottom(density)
+            if (after > before && now.getBottom(density) < after * KeyboardAllButUp) before else after
+        }
+    }
 }
 
 private fun HttpUrl.isOriginOf(address: Uri): Boolean = address.toString().toHttpUrlOrNull()?.let(::sameOrigin) == true

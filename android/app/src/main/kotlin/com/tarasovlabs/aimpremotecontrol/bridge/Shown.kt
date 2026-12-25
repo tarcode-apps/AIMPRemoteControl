@@ -5,6 +5,6 @@ sealed interface Shown {
     /** The playlist the files of an upload went to. */
     data class Playlist(val id: String) : Shown
 
-    /** The connections of the player, where devices wait to be let in. */
-    data object Connections : Shown
+    /** The connections of the player, and the request of [requestId] there, of a device that waits to be let in. */
+    data class Connections(val requestId: String) : Shown
 }

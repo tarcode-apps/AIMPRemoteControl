@@ -21,7 +21,10 @@ import type {
     Playlist,
     PlaylistGroups,
     PlaylistItemsPage,
+    PlaylistOptions,
+    PlaylistPreview,
     PlaylistRename,
+    PlaylistSettings,
     SortRequest,
     TrackInfo,
 } from './types';
@@ -45,6 +48,8 @@ export const playlistKeys = {
     groupsView: (id: string, search: string) => ['playlists', id, 'groups', search] as const,
     trackInfo: (id: string, fileUri: string) => ['playlists', id, 'info', fileUri] as const,
     lyrics: (id: string, fileUri: string) => ['playlists', id, 'lyrics', fileUri] as const,
+    preview: (id: string, templates: string, limit: number) => ['playlists', id, 'preview', templates, limit] as const,
+    options: ['playlistOptions'] as const,
 };
 
 function searchParam(search: string | undefined) {
@@ -75,6 +80,43 @@ export function useRenamePlaylist() {
         (playlists, { id, name }) =>
             name ? playlists.map(playlist => (playlist.id === id ? { ...playlist, name } : playlist)) : undefined,
     );
+}
+
+// The list is read again once the player has taken them: an older player
+// tells of the change of a playlist's settings only a while after.
+export function useSetPlaylistSettings() {
+    const client = useQueryClient();
+    return useMutation({
+        mutationFn: ({ id, ...settings }: PlaylistSettings) =>
+            request<unknown>('PATCH', `/playlists/${encodeURIComponent(id)}`, { body: settings }),
+        onSuccess: () => client.invalidateQueries({ queryKey: playlistKeys.all, exact: true }),
+    });
+}
+
+// Asked anew whenever something is about to show them: nothing tells of their change.
+export function usePlaylistOptions(enabled = true) {
+    return useQuery({
+        queryKey: playlistKeys.options,
+        queryFn: ({ signal }) => request<PlaylistOptions>('GET', '/playlists/options', { signal }),
+        staleTime: 0,
+        enabled,
+    });
+}
+
+// `templates` are the groups of the request as JSON text, which is the same
+// from one render to the next. The rows of the last answer stay while the next
+// is on its way.
+export function usePlaylistPreview(id: string, templates: string, limit: number) {
+    return useQuery({
+        queryKey: playlistKeys.preview(id, templates, limit),
+        queryFn: ({ signal }) =>
+            request<PlaylistPreview>('POST', `/playlists/${encodeURIComponent(id)}/preview`, {
+                body: { ...JSON.parse(templates), limit },
+                signal,
+            }),
+        placeholderData: keepPreviousData,
+        staleTime: 0,
+    });
 }
 
 export function useRemovePlaylist() {

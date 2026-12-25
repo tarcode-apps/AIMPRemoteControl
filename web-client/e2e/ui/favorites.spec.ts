@@ -77,7 +77,16 @@ test.describe('favorites', () => {
         await expect(favorites.row('Bravo')).toBeHidden();
         await expect(favorites.row('Alpha')).toBeVisible();
 
+        // Clear asks first, and Cancel leaves them.
+        const question = app.page.getByRole('dialog', { name: t('favorites.clear') });
         await favorites.more(t('favorites.clear'));
+        await question.getByRole('button', { name: t('actions.cancel') }).click();
+        await expect(question).toBeHidden();
+        await expect(favorites.row('Alpha')).toBeVisible();
+
+        await favorites.more(t('favorites.clear'));
+        await question.getByRole('button', { name: t('actions.clear') }).click();
+        await expect(question).toBeHidden();
         await expect(favorites.list.getByText(t('favorites.empty'))).toBeVisible();
     });
 });

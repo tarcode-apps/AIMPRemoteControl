@@ -16,7 +16,6 @@
     min-height: calc(var(--app-bar-height) + var(--safe-top));
     padding: var(--safe-top) calc(4px + var(--safe-right)) 0 calc(4px + var(--safe-left));
     background: var(--color-bg);
-    user-select: none;
 
     &.withTabs {
         @include mixins.drawer-modal {
@@ -197,7 +196,6 @@
     height: var(--toolbar-height);
     padding: 0 var(--safe-right) var(--safe-bottom) var(--safe-left);
     background: var(--color-bg);
-    user-select: none;
     // The list scrolls under the toolbar, which the shadow shows; the mini player
     // sits on the toolbar of a screen that keeps it, so that one stays flat.
     box-shadow: 0 -1px 6px color-mix(in srgb, var(--color-shadow) 45%, transparent);
@@ -209,7 +207,12 @@
     }
 }
 
-// In the mini player's bar, a wrapper for the sheet's drag only.
-.toolbarInPlayer {
+// The screen's bar while its toolbar is in the mini player's.
+.away {
+    display: none;
+}
+
+// The elements the toolbar and its dialogs are drawn in, which lay out nothing.
+.place {
     display: contents;
 }

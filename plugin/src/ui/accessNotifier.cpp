@@ -103,14 +103,12 @@ bool AccessNotifier::HasIcon()
 void AccessNotifier::Notify(const AccessRequest &request)
 {
 	IAIMPString *title = StringToIAIMPString(FCore, Localize(FCore, "AIMPRemoteControlMessages\\AccessRequestTitle", "Request for access"));
-	const std::string text =
+	const std::string address =
 		request.Host.empty()
-			? std::vformat(Localize(FCore, "AIMPRemoteControlMessages\\AccessRequest", "{0} ({1}) asks for access to the player"),
-						   std::make_format_args(request.Name, request.Address))
-			: std::vformat(Localize(FCore, "AIMPRemoteControlMessages\\AccessRequestVia",
-									"{0} ({1}, through {2}) asks for access to the player"),
-						   std::make_format_args(request.Name, request.Address, request.Host));
-	IAIMPString *message = StringToIAIMPString(FCore, text);
+			? request.Address
+			: std::vformat(Localize(FCore, "AIMPRemoteControlOptionsForm\\AddressVia", "{0} through {1}"),
+						   std::make_format_args(request.Address, request.Host));
+	IAIMPString *message = StringToIAIMPString(FCore, request.Name + " · " + address);
 	if (title && message)
 		FIcon->Notify(title, message, AIMPUI_TRAYICON_NOTIFY_FLAGS_INFO, FClicks);
 	if (message)

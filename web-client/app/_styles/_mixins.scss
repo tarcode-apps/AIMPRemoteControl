@@ -40,6 +40,20 @@
     }
 }
 
+// As low as a phone held sideways and wide enough for two things side by side,
+// whatever the window is.
+@mixin low-and-wide() {
+    @media (min-width: breakpoints.$bar-merged-min-width) and (max-height: breakpoints.$sideways-max-height) {
+        @content;
+    }
+}
+
+@mixin cramped() {
+    @media (max-height: breakpoints.$cramped-max-height) {
+        @content;
+    }
+}
+
 @mixin ellipsis() {
     overflow: hidden;
     white-space: nowrap;

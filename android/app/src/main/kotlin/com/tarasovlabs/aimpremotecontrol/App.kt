@@ -5,6 +5,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.util.Log
+import androidx.core.app.NotificationCompat
 import com.tarasovlabs.aimpremotecontrol.access.AccessNotifications
 import com.tarasovlabs.aimpremotecontrol.calls.Calls
 import com.tarasovlabs.aimpremotecontrol.network.LocalNetworks
@@ -38,6 +39,10 @@ fun Context.launcherIntent(): PendingIntent? =
     packageManager.getLaunchIntentForPackage(packageName)?.addFlags(Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)?.let {
         PendingIntent.getActivity(this, 0, it, PendingIntent.FLAG_IMMUTABLE)
     }
+
+/** A notification of [channel] in the app's colour. */
+fun Context.notificationBuilder(channel: String): NotificationCompat.Builder =
+    NotificationCompat.Builder(this, channel).setColor(getColor(R.color.notification_accent))
 
 /** Holds what the whole app shares. */
 class App : Application() {

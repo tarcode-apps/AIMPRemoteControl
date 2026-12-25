@@ -3,19 +3,20 @@
     android:height="24dp"
     android:viewportWidth="160"
     android:viewportHeight="160">
-    <!-- The sign of the app's own icon, see ic_launcher_monochrome.xml: the same paths, fitted to the frame. -->
+    <!-- The sign of the app's own icon, see ic_launcher_monochrome.xml: the same paths, fitted to the frame.
+         White, as a small icon of a notification has to be: an always-on display may show it untinted on black. -->
     <group
         android:translateX="-59"
         android:translateY="-48">
         <path
-            android:fillColor="#FF000000"
+            android:fillColor="#FFFFFFFF"
             android:pathData="M74,90L132,128L74,166Z"
-            android:strokeColor="#FF000000"
+            android:strokeColor="#FFFFFFFF"
             android:strokeLineJoin="round"
             android:strokeWidth="14" />
         <path
             android:pathData="M163,96A45,45 0 0 1 163,160M182,77A72,72 0 0 1 182,179"
-            android:strokeColor="#FF000000"
+            android:strokeColor="#FFFFFFFF"
             android:strokeLineCap="round"
             android:strokeWidth="15" />
     </group>

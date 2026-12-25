@@ -81,7 +81,7 @@ export function PlaylistToolbar() {
     };
     // Only while the playlist shows its switch column: hidden, the player plays
     // every track.
-    const switchEntries: MenuEntry[] = selected?.showSwitches
+    const switchEntries: MenuEntry[] = selected?.view.showSwitches
         ? [
               {
                   label: t('playlist.enableSelected'),
@@ -127,6 +127,7 @@ export function PlaylistToolbar() {
                       }),
               },
               menuSeparator,
+              playlistActions.settingsItem(selected),
               playlistActions.renameItem(selected),
               playlistActions.removeItem(selected),
           ]

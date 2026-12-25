@@ -154,7 +154,11 @@ function Playlists() {
     const { playlists, selected, select } = usePlaylistSelection();
     const [filter, setFilter] = useState('');
     const actions = usePlaylistActions(() => setFilter(''));
-    const menu = useRowMenu((playlist: Playlist) => [actions.renameItem(playlist), actions.removeItem(playlist)]);
+    const menu = useRowMenu((playlist: Playlist) => [
+        actions.settingsItem(playlist),
+        actions.renameItem(playlist),
+        actions.removeItem(playlist),
+    ]);
     const shown = playlists?.filter(playlist => matches(playlist, filter.trim().toLocaleLowerCase()));
     // The playlists are one stop of the Tab key, the arrows walking them: the row
     // last focused takes the stop, else the selected playlist, else the first.

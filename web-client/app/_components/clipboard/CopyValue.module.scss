@@ -1,0 +1,36 @@
+@use "../../_styles/mixins" as mixins;
+
+.value {
+    display: block;
+    width: fit-content;
+    max-width: calc(100% + 8px);
+    margin: -2px -4px;
+    padding: 2px 4px;
+    border-radius: 4px;
+    font-size: inherit;
+    line-height: inherit;
+    color: inherit;
+    text-align: left;
+    white-space: inherit;
+    overflow-wrap: anywhere;
+
+    &:focus-visible {
+        outline: 2px solid var(--color-accent);
+    }
+
+    &:not(.idle) {
+        @include mixins.hover-capable {
+            &:hover {
+                background: var(--color-hover);
+            }
+        }
+
+        &:active {
+            background: var(--color-pressed);
+        }
+    }
+}
+
+.idle {
+    cursor: default;
+}

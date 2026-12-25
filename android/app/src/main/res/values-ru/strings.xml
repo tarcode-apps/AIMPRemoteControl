@@ -52,8 +52,6 @@
     <string name="access_channel">Запросы на доступ</string>
     <string name="access_channel_description">Устройства, которые ждут разрешения подключиться к плееру</string>
     <string name="access_request_title">Запрос на доступ</string>
-    <string name="access_request_text">%1$s (%2$s) просит доступ к плееру</string>
-    <string name="access_request_via">%1$s (%2$s, через %3$s) просит доступ к плееру</string>
 
     <string name="edit_new_player">Новый плеер</string>
     <string name="edit_name">Название</string>

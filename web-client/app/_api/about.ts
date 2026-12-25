@@ -11,7 +11,12 @@ export type About = {
     // Whom the player answers: anyone in the network, or the devices it let in.
     access: AccessMode;
     // What the player can do that an older one cannot.
-    features: { groupShuffle: boolean };
+    features: {
+        groupShuffle: boolean;
+        thumbnailsSetting: boolean;
+        groupAutoCollapse: boolean;
+        playlistTempo: boolean;
+    };
 };
 
 export type AccessMode = 'open' | 'approval';

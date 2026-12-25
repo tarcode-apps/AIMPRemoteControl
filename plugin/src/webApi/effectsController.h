@@ -7,12 +7,20 @@
 class IAIMPCore;
 class StateUpdateEvents;
 
+namespace player
+{
+	struct PlayerFeatures;
+}
+
 namespace webapi
 {
 	class EffectsController : public IApiController
 	{
 	public:
-		EffectsController(IAIMPCore *core, StateUpdateEvents &events) : FCore(core), FEvents(events) {}
+		EffectsController(IAIMPCore *core, const player::PlayerFeatures &features, StateUpdateEvents &events)
+			: FCore(core), FFeatures(features), FEvents(events)
+		{
+		}
 
 		void Register(IEndpointRouteBuilder &endpoints) override;
 
@@ -21,6 +29,7 @@ namespace webapi
 
 	private:
 		IAIMPCore *FCore;
+		const player::PlayerFeatures &FFeatures;
 		StateUpdateEvents &FEvents;
 	};
 }

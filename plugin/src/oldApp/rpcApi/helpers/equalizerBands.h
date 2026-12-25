@@ -2,15 +2,19 @@
 
 #include <cmath>
 
-constexpr int EqualizerBandCount = 18;
-constexpr float EqualizerBandRangeDb = 15.0f;
+#include "player/playerFeatures.h"
 
-inline int EqualizerDbToPercent(float db)
+constexpr int EqualizerBandCount = 18;
+
+// The app's percents of a band, over the player's range of its gain.
+inline int EqualizerDbToPercent(float db, const player::ValueRange &range)
 {
-	return static_cast<int>(std::floor((db + EqualizerBandRangeDb) / (2 * EqualizerBandRangeDb) * 100.0f));
+	const float min = static_cast<float>(range.Min), max = static_cast<float>(range.Max);
+	return static_cast<int>(std::floor((db - min) / (max - min) * 100.0f));
 }
 
-inline float EqualizerPercentToDb(int percent)
+inline float EqualizerPercentToDb(int percent, const player::ValueRange &range)
 {
-	return -EqualizerBandRangeDb + 2 * EqualizerBandRangeDb * static_cast<float>(percent) / 100.0f;
+	const float min = static_cast<float>(range.Min), max = static_cast<float>(range.Max);
+	return min + (max - min) * static_cast<float>(percent) / 100.0f;
 }

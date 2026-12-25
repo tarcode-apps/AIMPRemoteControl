@@ -54,6 +54,21 @@
     &[data-allowed] {
         padding-bottom: 12px;
     }
+
+    // Opens the dialog of the device.
+    &[data-pressable] {
+        cursor: pointer;
+
+        @include mixins.hover-capable {
+            &:hover {
+                background-image: linear-gradient(var(--color-hover) 0 0);
+            }
+        }
+    }
+
+    &[data-pressed] {
+        background-image: linear-gradient(var(--color-pressed) 0 0);
+    }
 }
 
 // The icon of an allowed device sends out rings until the device comes, as the
@@ -131,7 +146,6 @@
     justify-content: flex-end;
     gap: 8px;
     padding-top: 8px;
-    user-select: none;
 }
 
 // What is to be known before the device is let in or put out: a tinted block a little wider than the rest, its icon
@@ -175,8 +189,8 @@
     width: 100%;
 }
 
-// Apart from the changes the dialog saves, under them.
-.revoke {
+// Apart from what the buttons of the dialog save or allow, under it.
+.apart {
     width: 100%;
     margin-top: 16px;
 }
@@ -195,7 +209,6 @@
     gap: 16px;
     min-height: 44px;
     cursor: pointer;
-    user-select: none;
 
     &[data-disabled] {
         color: var(--color-text-secondary);

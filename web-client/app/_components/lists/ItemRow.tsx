@@ -1,6 +1,6 @@
 'use client';
 
-import type { Playlist, PlaylistGroup, PlaylistItem } from '@/app/_api/types';
+import type { PlaylistGroup, PlaylistItem, PlaylistView } from '@/app/_api/types';
 import { formatDuration } from '@/app/_utils/format';
 import DisabledByDefaultIcon from '@iconify-icons/material-symbols/disabled-by-default';
 import DragIndicatorIcon from '@iconify-icons/material-symbols/drag-indicator';
@@ -26,7 +26,7 @@ export const thumbnailMargin = 6;
 
 // What a list shows of its items: a playlist's own view settings, or fixed ones.
 export type RowView = Pick<
-    Playlist,
+    PlaylistView,
     'showNumbers' | 'showThumbnails' | 'showSecondLine' | 'showDuration' | 'showMarks' | 'showSwitches'
 >;
 
@@ -345,7 +345,17 @@ export function SkeletonRow({
     );
 }
 
-export function GroupRow({ group, onToggle }: { group: PlaylistGroup; onToggle?(): void }) {
+// `expandButtons` is the player's setting of the same name: without them the
+// heading still folds its group, it only shows no sign of it.
+export function GroupRow({
+    group,
+    onToggle,
+    expandButtons = true,
+}: {
+    group: PlaylistGroup;
+    onToggle?(): void;
+    expandButtons?: boolean;
+}) {
     const { t } = useTranslation();
     if (!onToggle)
         return (
@@ -366,7 +376,9 @@ export function GroupRow({ group, onToggle }: { group: PlaylistGroup; onToggle?(
         >
             <div className={styles.groupName}>{group.name}</div>
             <div className={styles.groupCount}>{group.count}</div>
-            <Icon className={styles.groupChevron} icon={group.expanded ? ExpandLessIcon : ExpandMoreIcon} />
+            {expandButtons && (
+                <Icon className={styles.groupChevron} icon={group.expanded ? ExpandLessIcon : ExpandMoreIcon} />
+            )}
         </button>
     );
 }

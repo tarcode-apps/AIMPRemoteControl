@@ -1,4 +1,4 @@
-import type { EffectsState } from '@/app/_api/types';
+import type { EffectRanges, EffectsState } from '@/app/_api/types';
 import { expect, test } from '../fixtures';
 
 // A value the player reports differs from the one sent by its rounding only.
@@ -23,7 +23,8 @@ test.describe('effects', () => {
         ['a balance beyond the right', { balance: 1.5 }],
         ['a speed below half', { speed: 0.4 }],
         ['a tempo above triple', { tempo: 3.1 }],
-        ['a pitch below -10', { pitch: -11 }],
+        ['a pitch below what any player takes', { pitch: -12.1 }],
+        ['a pitch above what any player takes', { pitch: 12.1 }],
         ['an echo above 1', { echo: 2 }],
         ['a negative bass', { trueBass: -0.1 }],
         ['an enhancer below 1', { enhancer: 0.9 }],
@@ -45,6 +46,50 @@ test.describe('effects', () => {
             expect(response.error?.code).toBe('invalidBody');
             expect(await api.effects()).toEqual(before);
         });
+
+    test('tells how far each value goes, and takes each as far and no further', async ({ api }) => {
+        const ranges = (await api.get<EffectRanges>('/effects/ranges')).body!;
+        expect(Object.keys(ranges).sort()).toEqual([
+            'balance',
+            'bandGain',
+            'chorus',
+            'echo',
+            'enhancer',
+            'flanger',
+            'pitch',
+            'preamp',
+            'reverb',
+            'speed',
+            'tempo',
+            'trueBass',
+        ]);
+        for (const range of Object.values(ranges)) {
+            expect(range.max).toBeGreaterThan(range.min);
+            expect(range.step).toBeGreaterThan(0);
+        }
+        // The pitch is the one a player changed: twelve semitones from v6.00, ten before.
+        expect([10, 12]).toContain(ranges.pitch.max);
+        expect(ranges.pitch.min).toBe(-ranges.pitch.max);
+
+        const { preamp, bandGain, ...plain } = ranges;
+        for (const name of Object.keys(plain) as (keyof typeof plain)[]) {
+            const { min, max, step } = plain[name];
+            expect(await api.setEffects({ [name]: max }), name).toHaveProperty(name, closeTo(max));
+            expect(await api.setEffects({ [name]: min }), name).toHaveProperty(name, closeTo(min));
+            expect((await api.patch('/effects', { [name]: max + step })).error?.code, name).toBe('invalidBody');
+            expect((await api.patch('/effects', { [name]: min - step })).error?.code, name).toBe('invalidBody');
+        }
+        expect((await api.setEffects({ equalizer: { preamp: preamp.max } })).equalizer.preamp).toBeCloseTo(
+            preamp.max,
+            1,
+        );
+        expect((await api.patch('/effects', { equalizer: { preamp: preamp.max + preamp.step } })).error?.code).toBe(
+            'invalidBody',
+        );
+        const band = (gain: number) => ({ equalizer: { bands: [{ index: 0, gain }] } });
+        expect((await api.setEffects(band(bandGain.min))).equalizer.bands[0].gain).toBeCloseTo(bandGain.min, 1);
+        expect((await api.patch('/effects', band(bandGain.min - bandGain.step))).error?.code).toBe('invalidBody');
+    });
 
     test('sets every value, answers the new state and raises one event', async ({ api, events }) => {
         const values = {

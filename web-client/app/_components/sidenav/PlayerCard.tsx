@@ -39,6 +39,7 @@ import { connectionsDialog } from '../access/connectionsDialogState';
 import { LeaveDialog } from '../access/LeaveDialog';
 import { IconButton, TextButton } from '../buttons';
 import textButtonStyles from '../buttons/TextButton.module.scss';
+import { CopyValue, useCopy } from '../clipboard';
 import { Dialog } from '../dialogs';
 import { appSymbolPlay, appSymbolWaves, Icon, type IconSvg } from '../icons';
 import { Menu, type MenuItem } from '../menus';
@@ -204,12 +205,19 @@ function UpdateBanner({ update, onSkip }: { update: PluginUpdate; onSkip(): void
 
 // A row of what is known of the player: an icon, a term and its value, and what
 // can be done about it at the end.
-function Fact({ icon, term, end, children }: { icon: IconSvg; term: string; end?: ReactNode; children: ReactNode }) {
+// A click on the value copies it.
+function Fact({ icon, term, end, children }: { icon: IconSvg; term: string; end?: ReactNode; children: string }) {
+    const { t } = useTranslation();
+    const copy = useCopy();
     return (
         <div className={styles.fact}>
             <Icon icon={icon} className={styles.factIcon} />
             <dt className={styles.term}>{term}</dt>
-            <dd className={styles.definition}>{children}</dd>
+            <dd className={styles.definition}>
+                <CopyValue title={t('clipboard.copy')} onClick={() => copy(children)}>
+                    {children}
+                </CopyValue>
+            </dd>
             {end && <div className={styles.factEnd}>{end}</div>}
         </div>
     );
@@ -226,8 +234,8 @@ function DevicesFact({ waiting, onOpen }: { waiting: number; onOpen(): void }) {
             <span className={styles.definition}>
                 {sessions === undefined ? '\u00a0' : t('about.connected', { count: sessions })}
             </span>
+            {waiting > 0 && <span className={styles.waiting}>{t('about.waitingBadge', { count: waiting })}</span>}
             <span className={styles.factEnd}>
-                {waiting > 0 && <span className={styles.waiting}>{t('about.waitingBadge', { count: waiting })}</span>}
                 <Icon icon={ChevronRightIcon} />
             </span>
         </button>
@@ -293,19 +301,17 @@ function AboutDialog({
                 }
                 onClose={onClose}
                 header={update && <UpdateBanner update={update} onSkip={onSkipUpdate} />}
-                actions={
-                    <>
-                        <p className={styles.links}>
-                            <a href={sourceUrl} target="_blank" rel="noreferrer">
-                                {t('about.source')}
-                            </a>
-                            <a href={licensesUrl} target="_blank">
-                                {t('about.licenses')}
-                            </a>
-                        </p>
-                        <TextButton onClick={onClose}>{t('actions.close')}</TextButton>
-                    </>
+                actionsStart={
+                    <p className={styles.links}>
+                        <a href={sourceUrl} target="_blank" rel="noreferrer">
+                            {t('about.source')}
+                        </a>
+                        <a href={licensesUrl} target="_blank">
+                            {t('about.licenses')}
+                        </a>
+                    </p>
                 }
+                actions={<TextButton onClick={onClose}>{t('actions.close')}</TextButton>}
             >
                 <dl className={styles.facts}>
                     {ip && (

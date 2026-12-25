@@ -98,6 +98,8 @@ private:
 	void PollPlaylistSettings();
 
 	IAIMPCore *FCore = nullptr;
+	// A playlist tells its own shuffle, whose changes are watched for.
+	bool FPlaylistPlayback = false;
 	MessageHook *FMessageHook = nullptr;
 	std::vector<PlaylistListener *> FPlaylistListeners;
 	PlaylistManagerListener *FPlaylistManagerListener = nullptr;

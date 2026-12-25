@@ -1,5 +1,6 @@
 import os from 'node:os';
 import { expect, test, withPluginSettings } from './fixtures';
+import { textBaseline } from './pages/app';
 import { t } from './strings';
 
 // The card of the player at the top of the drawer, and what it opens.
@@ -25,8 +26,67 @@ test.describe('player card', () => {
             '/_next/static/third-party-licenses.txt',
         );
 
+        // A click on a value copies it. Nothing of the dialog is selected as a text, as nothing of the client is
+        // but a field's text and lyrics.
+        await app.page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+        await fact(t('about.plugin')).getByRole('button').click();
+        await expect(app.toast).toHaveText(t('clipboard.copied'));
+        expect(await app.page.evaluate(() => navigator.clipboard.readText())).toMatch(/^[0-9]+([.][0-9]+){3}$/);
+        // Auto is the parent's, and the page's is none: no element of the dialog says otherwise but a field.
+        const selectable = await app.dialog.evaluate(dialog => {
+            const used = (element: Element): string => {
+                const own = getComputedStyle(element).userSelect;
+                if (own !== 'auto') return own;
+                return element.parentElement ? used(element.parentElement) : 'text';
+            };
+            return [...dialog.querySelectorAll('*')].filter(part => used(part) !== 'none').length;
+        });
+        expect(selectable).toBe(0);
+
+        // A phone held sideways has the button in the title's line and the links at the bottom.
+        if (!app.drawerDocked) {
+            const upright = app.page.viewportSize()!;
+            await app.page.setViewportSize({ width: 850, height: 390 });
+            const close = app.dialog.getByRole('button', { name: t('actions.close') });
+            expect(await textBaseline(close)).toBeCloseTo(await textBaseline(app.dialog.getByRole('heading')), 0);
+            const licenses = app.dialog.getByRole('link', { name: t('about.licenses') });
+            await expect(licenses).toBeInViewport({ ratio: 1 });
+            const dialog = (await app.dialog.boundingBox())!;
+            const links = (await licenses.boundingBox())!;
+            expect(dialog.y + dialog.height - (links.y + links.height)).toBeLessThan(32);
+            await app.page.setViewportSize(upright);
+        }
+
         await app.dialog.getByRole('button', { name: t('actions.close') }).click();
         await expect(app.dialog).toBeHidden();
+    });
+});
+
+// A player reached by its address on the network is no secure context, and its page has no clipboard of the
+// browser's: the value is copied as a selection, from inside the dialog, the rest of the page being out of reach.
+test.describe('player card in a page without the clipboard', () => {
+    test('copies a value all the same', async ({ app, player }) => {
+        await app.page.addInitScript(() => {
+            Object.defineProperty(navigator, 'clipboard', { value: undefined });
+            document.addEventListener('copy', () => {
+                (window as unknown as { copied?: string }).copied = String(document.getSelection());
+            });
+        });
+        await app.goto('/');
+        await player.collapse();
+        await app.openDrawer();
+        await app.navigation.getByRole('button').filter({ hasText: os.hostname() }).click();
+        const version = app.dialog
+            .getByRole('term')
+            .filter({ hasText: t('about.plugin') })
+            .locator('xpath=following-sibling::dd[1]');
+        await version.getByRole('button').click();
+        await expect(app.toast).toHaveText(t('clipboard.copied'));
+        expect(await app.page.evaluate(() => (window as unknown as { copied?: string }).copied)).toBe(
+            await version.innerText(),
+        );
+        // The focus is back where the copy was asked.
+        await expect(version.getByRole('button')).toBeFocused();
     });
 });
 

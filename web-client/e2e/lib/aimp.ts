@@ -102,10 +102,14 @@ export type PlayerProfile = {
     // The switch column of the playlists; the player honours the switches only
     // while it is shown.
     switchesColumn: boolean;
+    // "Each playlist has its own playback mode": off, the player has one
+    // shuffle for all playlists.
+    ownPlaybackModes: boolean;
 };
 
-export const defaultPlayerProfile: PlayerProfile = { switchesColumn: true };
+export const defaultPlayerProfile: PlayerProfile = { switchesColumn: true, ownPlaybackModes: false };
 
+const languageFile = 'english.lng';
 // `[Playlist.Manager] Flags` is a bit set of the view settings new playlists
 // take; the player writes every bit on when the profile has none.
 const switchesColumnFlag = 16;
@@ -197,6 +201,7 @@ function writePlayerProfile(profile: PlayerProfile) {
     setProfileSection('Playlist.Manager', {
         Flags: String(profile.switchesColumn ? flags | switchesColumnFlag : flags & ~switchesColumnFlag),
     });
+    setProfileSection('AIMPSoundOut', { ShuffleModeForEachPlaylist: profile.ownPlaybackModes ? '1' : null });
 }
 
 // The sessions as the plugin keeps them: of a token, its hash.
@@ -265,8 +270,9 @@ function removePlayerDir() {
 }
 
 // A portable copy of the installed player: its binaries, its own AIMP.ini with the
-// profile beside the exe, the built plugin linked in, the profile seeded. Nothing
-// else of the installation is needed: no skins, languages or bundled plugins.
+// profile beside the exe, the built plugin linked in, the profile seeded, and its
+// English texts, which the plugin tells the macros of templates by. Nothing else
+// of the installation is needed: no skins or bundled plugins.
 function preparePlayerDir() {
     const installDir = process.env.AIMP_DIR ?? defaultInstallDir;
     if (!fs.existsSync(path.join(installDir, 'AIMP.exe')))
@@ -283,6 +289,8 @@ function preparePlayerDir() {
     for (const entry of fs.readdirSync(installDir, { withFileTypes: true }))
         if (entry.isFile() && (entry.name === 'AIMP.exe' || entry.name.toLowerCase().endsWith('.dll')))
             fs.copyFileSync(path.join(installDir, entry.name), path.join(playerDir, entry.name));
+    fs.mkdirSync(path.join(playerDir, 'Langs'));
+    fs.copyFileSync(path.join(installDir, 'Langs', languageFile), path.join(playerDir, 'Langs', languageFile));
 
     // The player's own AIMP.ini, with UserMode=0: the portable mode that keeps the
     // profile in Profile\ beside the exe.
@@ -296,6 +304,7 @@ function preparePlayerDir() {
     fs.symlinkSync(pluginDistDir, pluginLink, 'junction');
     writePluginSettings(defaultPluginSettings);
     writePlayerProfile(defaultPlayerProfile);
+    setProfileSection('System', { LangFile: languageFile });
     // A run stays silent.
     setProfileSection('AIMPSoundOut', { Mute: '1' });
 }

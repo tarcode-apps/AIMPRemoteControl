@@ -1,64 +1,128 @@
 # AIMP Remote Control web API
 
-The API behind the web client in `wwwroot/`. Unlike the [frozen protocol](remote-control-protocol.md) of the Android app
-it is not a compatibility contract: it is versioned by path (`/api/v1`) and changes together with the client that ships
-in the same package.
+The API behind the web client in `wwwroot/`. Unlike the [frozen protocol](remote-control-protocol.md) of the old Android
+app it is not a compatibility contract: it is versioned by path (`/api/v1`) and changes together with the client that
+ships in the same package.
+
+- [Conventions](#conventions): requests, revisions, permissions, errors
+- [Playlists](#playlists): the list, settings, groups, sorting
+- [Items of a playlist](#items-of-a-playlist): pages, adding and uploading, track information, lyrics, files
+- [Selections of items](#selections-of-items): one action on many items, in several playlists
+- [Search](#search): one text over all playlists
+- [Queue](#queue): the playback queue
+- [Player](#player): state and playback commands
+- [Effects](#effects): sound, equalizer and its presets
+- [Covers](#covers): album art
+- [Files](#files): the player's computer, for picking what to add
+- [Timer](#timer): the sleep timer
+- [Settings](#settings): what the request may do
+- [Access](#access): how a device gets in and stays in
+- [Connections](#connections): managing the devices
+- [Events](#events): the stream of changes
 
 ## Conventions
 
-|             |                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Transport   | JSON over HTTP under `/api/v1`, UTF-8, same port as everything else (3333)                                                                                                                                                                                                                                                                                                                                           |
-| Other sites | requests of a page of another site are refused with `403`, and so, where the player answers without a session, are requests to a name that is not the computer's: see [the protocol](remote-control-protocol.md#requests-from-other-sites)                                                                                                                                                                           |
-| Access      | by the access mode of the plugin's settings: in the open mode anyone in the network, in the approval mode a device with a [session](#access), which sends `Authorization: Bearer <token>`; without one the answer is `401` with `WWW-Authenticate: Bearer`. A token or a ticket of no session is as none, in either mode: [`GET /api/v1/access`](#get-apiv1access) tells a device whether the player knows its token |
-| Identifiers | a playlist `id` is AIMP's own playlist id (string), stable across player restarts                                                                                                                                                                                                                                                                                                                                    |
-| Version     | every answer of the server, a `401` and a static file too, has the header `AIMP-Remote-Control-Version` with the plugin's version (`3.0.0.0`), so that a client learns it before it has a login; the plugins before 3.0 send none                                                                                                                                                                                    |
-| Field names | camelCase                                                                                                                                                                                                                                                                                                                                                                                                            |
-| Errors      | HTTP status plus `{"error": {"code": string, "message": string}}`; `code` is stable, `message` is for humans and comes in the language of the player's interface (`Langs/*.lng`, section `[AIMPRemoteControlErrors]`, keyed by `code`). An error may carry more fields, which its description names                                                                                                                  |
-| Limits      | request bodies above 16 MB, and chunked ones, whose size is unknown, are refused with `413`; only the [uploads](#post-apiv1playlistsidupload) take more, up to the `uploadLimit` of the [settings](#get-apiv1settings): 16 GB, 4 GB in the x86 build                                                                                                                                                                 |
+### Requests and responses
 
-Error codes so far:
+- **Transport.** JSON in UTF-8 over HTTP under `/api/v1`, on the same port as everything else (3333). Field names are
+  camelCase.
+- **Descriptions.** Each route names its `Query` or `Body`, its `Response` and its `Errors`. A route with no `Response`
+  answers `200` with an empty object.
+- **Units.** Durations and positions are in seconds, sizes in bytes. A moment is in milliseconds since the Unix epoch
+  unless its field says otherwise.
+- **Body size.** A body above 16 MB, and a chunked one, whose size is unknown, is refused with `413`. Only the
+  [uploads](#post-apiv1playlistsidupload) take more.
+- **Plugin version.** Every answer of the server, a `401` and a static file too, has the header
+  `AIMP-Remote-Control-Version` with the plugin's version (`3.0.0.0`), so a client learns it before it is let in.
+  Plugins before 3.0 send none.
+- **Other sites.** A request of a page of another site is refused with `403`. So is, in the open access mode, a request
+  to a name that is not the computer's: see
+  [Requests from other sites](remote-control-protocol.md#requests-from-other-sites).
+- **Authorization.** In the open access mode anyone in the network is answered. In the approval mode a request needs
+  `Authorization: Bearer <token>`, or it is answered `401` with `WWW-Authenticate: Bearer`: see [Access](#access).
 
-| Status | `code`                     | Meaning                                                                                                                                                               |
-| ------ | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `400`  | `invalidJson`              | the request body is not valid JSON                                                                                                                                    |
-| `400`  | `invalidQuery`             | a query parameter is missing, malformed or out of range                                                                                                               |
-| `400`  | `invalidBody`              | the request body is not the expected object                                                                                                                           |
-| `404`  | `playlistNotFound`         | no loaded playlist has this `id`                                                                                                                                      |
-| `404`  | `groupNotFound`            | the playlist has no group with this index                                                                                                                             |
-| `409`  | `playlistChanged`          | the `revision` in the request is not the playlist's current one                                                                                                       |
-| `403`  | `playlistReadOnly`         | the playlist is read-only in the player, so it cannot be sorted or reordered                                                                                          |
-| `404`  | `itemNotFound`             | an item index in the request is outside the playlist                                                                                                                  |
-| `404`  | `fileNotFound`             | the item has no file on disk to send: it is a stream, or its file is gone                                                                                             |
-| `400`  | `itemInContainer`          | an item to delete from disk is a part of a container file, such as one track of a CUE sheet                                                                           |
-| `403`  | `physicalDeletionDisabled` | deleting files from disk is not allowed for the request                                                                                                               |
-| `403`  | `filesNotDeletable`        | some of the files to delete from disk cannot be deleted right now; `files` lists their paths                                                                          |
-| `500`  | `playlistUpdateFailed`     | the player refused the change                                                                                                                                         |
-| `500`  | `playerCommandFailed`      | the player refused a playback command or setting                                                                                                                      |
-| `404`  | `coverNotFound`            | the item has no cover, the `key` is not the item's current one, or the image named by this hash is no longer known                                                    |
-| `409`  | `queueChanged`             | the `revision` in the request is not the playback queue's current one                                                                                                 |
-| `403`  | `browseFilesDisabled`      | browsing the computer's files is not allowed for the request, so neither is adding them by path                                                                       |
-| `404`  | `pathInaccessible`         | the folder does not exist or cannot be read                                                                                                                           |
-| `403`  | `downloadDisabled`         | downloading tracks is not allowed for the request                                                                                                                     |
-| `403`  | `uploadDisabled`           | uploading tracks is not allowed for the request                                                                                                                       |
-| `507`  | `uploadNoSpace`            | the drive of the upload folder has no room for the uploaded file                                                                                                      |
-| `500`  | `uploadFailed`             | a file could not be written into the upload folder, or the folder is no absolute path or cannot be created; nothing of the upload is left behind                      |
-| `403`  | `schedulerDisabled`        | timer functions are not allowed in the plugin settings                                                                                                                |
-| `404`  | `presetNotFound`           | the player's equalizer library has no preset of this name                                                                                                             |
-| `409`  | `presetExists`             | another equalizer preset already has the new name                                                                                                                     |
-| `404`  | `accessRequestNotFound`    | no request for access has this secret or this id: it was never made, was withdrawn, pushed out of the list, is older than ten minutes, or its answer was already told |
-| `404`  | `sessionNotFound`          | no session has this id, or the request came without a session                                                                                                         |
-| `403`  | `connectionsDisabled`      | the request may not manage connections                                                                                                                                |
-| `403`  | `permissionNotHeld`        | the permissions to give have one that the session giving them lacks itself                                                                                            |
+### Playlists, items and revisions
 
-The errors that end in `Disabled` tell that the permissions of the request lack one: those of its [session](#access), or
-the default ones of the plugin's options page for a request without a session.
+- A playlist `id` is the player's own string, stable across its restarts.
+- An item has no stable id. It is addressed by its `index` in the playlist, which is valid only for the `revision` it
+  was read at.
+- `revision` is a counter that grows with every change of a playlist. The queue and the effects have counters of their
+  own.
+- A body that names indexes or positions may carry the `revision` they were read at. When it is no longer the current
+  one, the request is refused with `409` and nothing is changed. Without `revision` there is no such check.
+- `fileUri` is the one stable name of a track: a path, a URL, or a part of a container file such as one track of a CUE
+  sheet. It is compared byte for byte.
+- Changes reach every client through the [events](#events), whoever made them.
+
+### Permissions
+
+What a request may do is decided by the permissions of its [session](#access), or, without a session, by the default
+ones on the plugin's options page. [`GET /api/v1/settings`](#get-apiv1settings) tells them.
+
+| Permission          | Allows                                         | Without it                     |
+| ------------------- | ---------------------------------------------- | ------------------------------ |
+| `downloadTracks`    | downloading the files of tracks                | `403 downloadDisabled`         |
+| `uploadTracks`      | uploading files into a playlist                | `403 uploadDisabled`           |
+| `browseFiles`       | browsing the computer and adding files by path | `403 browseFilesDisabled`      |
+| `physicalDeletion`  | deleting files from disk                       | `403 physicalDeletionDisabled` |
+| `scheduler`         | the sleep timer                                | `403 schedulerDisabled`        |
+| `manageConnections` | managing the [connections](#connections)       | `403 connectionsDisabled`      |
+
+The default permissions never include `manageConnections`.
+
+### Errors
+
+An error is an HTTP status with this body:
+
+```json
+{ "error": { "code": "playlistNotFound", "message": "…" } }
+```
+
+- `code`: stable, for the client to act on.
+- `message`: for people, in the language of the player's interface.
+- Some errors carry more fields; the routes that answer them say which.
+
+| Status | `code`                     | Meaning                                                                        |
+| ------ | -------------------------- | ------------------------------------------------------------------------------ |
+| `400`  | `invalidJson`              | the body is not valid JSON                                                     |
+| `400`  | `invalidBody`              | the body is not the expected object, or a value in it is out of range          |
+| `400`  | `invalidQuery`             | a query parameter is missing, malformed or out of range                        |
+| `400`  | `itemInContainer`          | an item to delete from disk is a part of a container file                      |
+| `403`  | `playlistReadOnly`         | the player has the playlist as read-only                                       |
+| `403`  | `filesNotDeletable`        | some of the files cannot be deleted from disk right now                        |
+| `403`  | `downloadDisabled`         | no permission to download tracks                                               |
+| `403`  | `uploadDisabled`           | no permission to upload tracks                                                 |
+| `403`  | `browseFilesDisabled`      | no permission to browse files                                                  |
+| `403`  | `physicalDeletionDisabled` | no permission to delete files from disk                                        |
+| `403`  | `schedulerDisabled`        | no permission to use the timer                                                 |
+| `403`  | `connectionsDisabled`      | no permission to manage connections                                            |
+| `403`  | `permissionNotHeld`        | the session gives a permission it does not have itself                         |
+| `404`  | `playlistNotFound`         | no loaded playlist has this `id`                                               |
+| `404`  | `groupNotFound`            | the playlist has no group with this index                                      |
+| `404`  | `itemNotFound`             | the playlist or the queue has no such item                                     |
+| `404`  | `fileNotFound`             | the item has no file on disk: it is a stream, or the file is gone              |
+| `404`  | `coverNotFound`            | the item has no cover, or the `key` or the hash is out of date                 |
+| `404`  | `pathInaccessible`         | the folder does not exist or cannot be read                                    |
+| `404`  | `presetNotFound`           | the equalizer has no preset of this name                                       |
+| `404`  | `accessRequestNotFound`    | no such request for access: never made, withdrawn, too old or already answered |
+| `404`  | `sessionNotFound`          | no such session, or the request came without one                               |
+| `409`  | `playlistChanged`          | the `revision` in the request is not the playlist's current one                |
+| `409`  | `queueChanged`             | the `revision` in the request is not the queue's current one                   |
+| `409`  | `presetExists`             | another equalizer preset already has the new name                              |
+| `500`  | `playlistUpdateFailed`     | the player refused the change of a playlist or of the queue                    |
+| `500`  | `playerCommandFailed`      | the player refused a playback command or a setting of the sound                |
+| `500`  | `uploadFailed`             | a file could not be written, or the upload folder is not usable                |
+| `507`  | `uploadNoSpace`            | the drive of the upload folder has no room for the files                       |
+
+`400 invalidJson` may come from any route that takes a JSON body, so the routes do not list it.
 
 ## Playlists
 
 ### `GET /api/v1/playlists`
 
-All loaded playlists in the player's order.
+All loaded playlists, in the player's order.
+
+**Response**
 
 ```json
 [
@@ -70,127 +134,416 @@ All loaded playlists in the player's order.
     "duration": 428.3,
     "size": 20512384,
     "revision": 7,
-    "showNumbers": true,
-    "absoluteNumbers": false,
-    "showDuration": true,
-    "showSecondLine": true,
-    "showThumbnails": true,
-    "showMarks": true,
-    "showSwitches": true,
-    "grouping": { "enabled": true, "template": "%Album", "autoMerge": false }
+    "view": {
+      "own": false,
+      "showNumbers": true,
+      "absoluteNumbers": false,
+      "showDuration": true,
+      "showSecondLine": true,
+      "showThumbnails": true,
+      "showMarks": true,
+      "showSwitches": true,
+      "showExpandButtons": true
+    },
+    "grouping": { "own": true, "enabled": true, "template": "%Album", "autoMerge": false, "autoCollapse": false },
+    "formatting": {
+      "own": false,
+      "line1": "%IF(%Artist,%Artist - %Title,%Title)",
+      "line2": "%FileFormat :: %SampleRate, %BitRate, %FileSize"
+    },
+    "playback": { "shuffle": null, "tempo": null }
   }
 ]
 ```
 
-`duration` is in seconds, `size` in bytes. `revision` is a change counter kept by the plugin: it starts at 1 when the
-playlist is loaded, grows on every change of its name, content, tags, statistics, read-only flag, track switches or view
-and grouping settings, and is not stable across player restarts. Saving any of the player's options moves the revision
-of every playlist, since the view settings live there and the player does not say which changed. The bookkeeping the
-player does when it starts a track is not counted; a change of content, tags or marks counts within a second of being
-made. A player older than v6.00 build 3090 does not report changes of its view, formatting and grouping settings, so
-there they are noticed within two seconds instead of at once. Compare it with the value in the
-[`playlists` event](#get-apiv1events) to learn which playlists to reload. `showNumbers`, `absoluteNumbers`,
-`showDuration`, `showSecondLine` and `showThumbnails` are the playlist's view settings in the player; the client lays
-out item rows by them. A player older than v6.00 build 3090 has no thumbnail setting of its own, so there
-`showThumbnails` follows `showSecondLine`. Whether and how the thumbnails are drawn is up to the client. With
-`absoluteNumbers` off, numbering restarts in every group. `showMarks` is the player's own name for showing the marks in
-the rows, `showSwitches` for the check boxes in front of the tracks: with the column hidden the player plays every
-track, whatever its [`enabled`](#patch-apiv1playlistsiditemsindexenabled) says, so a client shows nothing of the
-switches then. `grouping` is the playlist's own grouping: whether it is on, the template that names the groups, and
-whether same-named groups are merged. Items are always returned in the player's order; sorting and grouping happen in
-the player itself, not in the API.
+- `readOnly`: the playlist cannot be sorted, reordered, added to or removed from.
+- `itemCount`, `duration`, `size`: the totals of its items.
+- `revision`: compare it with the one in the [`playlists` event](#events) to learn which playlists to reload. It starts
+  at 1 when the playlist is loaded and is not kept across restarts of the player. It grows on every change of:
+  - the name, the read-only flag, the content, the tags, the statistics and the switches of the tracks. A change of
+    content, tags or marks counts within a second; the bookkeeping the player does when it starts a track is not
+    counted.
+  - the settings below. Saving any of the player's options moves the revision of every playlist, since the player does
+    not say which of them changed. With a player older than v6.00 build 3090 a change of the settings counts within two
+    seconds.
+- `view`, `grouping`, `formatting`, `playback`: the [settings](#settings-of-a-playlist).
 
-### `POST /api/v1/playlists`
+#### Settings of a playlist
 
-Creates an empty playlist, without activating it:
+`view`, `grouping` and `formatting` are the groups of the player's own window of a playlist's personal settings. In
+each, `own` tells whether the group is the playlist's own or the player's [general](#get-apiv1playlistsoptions) one; the
+values are those in effect either way.
 
-```json
-{ "name": "Trip" }
-```
+`view` is what a row shows; the client lays out the rows by it:
 
-With `name` left out or empty, the player names the playlist itself: it starts as the player's default name and is
-renamed by the player's own rules once files are added. The response is the new playlist's `id`:
+- `showNumbers`: the numbers of the tracks.
+- `absoluteNumbers`: the numbers run through the whole playlist; when off, they restart in every group.
+- `showDuration`, `showSecondLine`: the duration and the second line of a row.
+- `showThumbnails`: the covers. A player older than v6.00 build 3090 has no such setting, and there it follows
+  `showSecondLine`.
+- `showMarks`: the marks of the tracks.
+- `showSwitches`: the check boxes in front of the tracks. With them hidden the player plays every track, whatever its
+  `enabled` says, so a client shows nothing of the switches then.
+- `showExpandButtons`: the buttons that fold the groups. Without them a group still folds by its heading.
 
-```json
-{ "id": "{A1B2C3D4-...}" }
-```
+`grouping` is how the playlist is split into groups:
 
-Errors: `400 invalidBody`, `500 playlistUpdateFailed`.
+- `enabled`: the playlist is split.
+- `template`: the template that names the groups.
+- `autoMerge`: groups of the same name are merged.
+- `autoCollapse`: the player folds the groups not in use by itself. A player older than v6.00 build 3105 has no such
+  setting, and the value is `false` there.
 
-### `PATCH /api/v1/playlists/{id}`
+`formatting` is the templates of the two lines of a row: `line1` makes the `displayText` of an [item](#the-item),
+`line2` its `secondLine`.
 
-Renames the playlist:
+`playback` is what the playlist plays by of its own. A player older than v6.00 build 3105 tells neither value, and both
+are `null` there.
 
-```json
-{ "name": "Trip" }
-```
+- `shuffle`: the playlist's own shuffle, while the player's option "Each playlist has its own playback mode" is on. The
+  `shuffle` of the [player](#get-apiv1player) is then the one of the playlist being played. `null` while the option is
+  off: the player has one shuffle for all playlists.
+- `tempo`: the playlist's own tempo, `1` being the recorded one. While such a playlist plays, the `tempo` of the
+  [effects](#get-apiv1effects) is the playlist's, and changing it there changes it here. `null` while the playlist has
+  none: the player then plays it at the recorded tempo until the tempo of the effects is changed.
 
-An empty `name` hands the naming back to the player, as for a new playlist. The response is an empty object.
+### `GET /api/v1/playlists/options`
 
-Errors: `400 invalidBody`, `404 playlistNotFound`, `500 playlistUpdateFailed`.
+The player's own options for playlists: its general settings, the templates it offers and the macros a template may use.
 
-### `DELETE /api/v1/playlists/{id}`
-
-Closes the playlist and removes it from the player. The response is an empty object.
-
-Errors: `404 playlistNotFound`, `500 playlistUpdateFailed`.
-
-### `GET /api/v1/playlists/{id}/items`
-
-A page of the playlist's items. Items are addressed by their index in the playlist: AIMP has no stable track ids, so the
-index is what actions take, and it is only valid for the `revision` the page was read at.
-
-| Query    | Default |                                                                                                                                                                                                                                                    |
-| -------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `offset` | `0`     | index of the first item to return, in the view                                                                                                                                                                                                     |
-| `limit`  | `200`   | page size, `1..500`                                                                                                                                                                                                                                |
-| `search` |         | case-insensitive substring over title, artist, album, genre and folder name; `total` and `offset` then count matches, and the response adds `duration` and `size` of every match. Surrounding whitespace is ignored, a blank value means no search |
+**Response**
 
 ```json
 {
-  "total": 15930,
-  "revision": 7,
-  "offset": 0,
-  "items": [
+  "general": {
+    "view": {
+      "own": false,
+      "showNumbers": true,
+      "absoluteNumbers": true,
+      "showDuration": true,
+      "showSecondLine": true,
+      "showThumbnails": false,
+      "showMarks": true,
+      "showSwitches": true,
+      "showExpandButtons": true
+    },
+    "grouping": { "own": false, "enabled": true, "template": "%FileDir", "autoMerge": false, "autoCollapse": false },
+    "formatting": {
+      "own": false,
+      "line1": "%IF(%Artist,%Artist - %Title,%Title)",
+      "line2": "%FileFormat :: %SampleRate, %BitRate, %FileSize"
+    }
+  },
+  "groupingTemplates": ["%Album", "%Artist", "%Genre", "%FileDir", "%Year", "%Genre - %Artist", "%Artist - %Album"],
+  "sortTemplates": ["%Artist - %Title", "%TrackNumber", "%!%Mark", "%FileCreatedDate", "%!%FileModifiedDateAndTime"],
+  "macros": [
     {
-      "index": 0,
-      "displayText": "Artist A - Track One",
-      "secondLine": "MP3 :: 44 kHz :: 320 kbps :: Stereo :: 10,16 MB",
-      "duration": 266.4,
-      "mark": 4,
-      "rating": 0.8,
-      "displayingMark": 4,
-      "enabled": true,
-      "dead": false,
-      "isUrl": false,
-      "inContainer": false,
-      "cover": "7068c7442182d15a",
-      "fileUri": "C:\\Music\\Artist A\\Track One.mp3"
+      "category": 10,
+      "title": "Meta",
+      "macros": [
+        { "text": "%Album", "description": " - album" },
+        { "text": "%Artist", "description": " - artist" }
+      ]
     }
   ]
 }
 ```
 
-`displayText` and `secondLine` are the two lines the player itself shows for the item, formatted by the playlist's own
-templates; `secondLine` is empty when the playlist hides its second line. `duration` is in seconds, `size` in bytes,
-`mark` is the stars the user gave, `0..5`; `rating` is the player's own rating of the track from its statistics, `0..1`;
-`displayingMark` is what the player shows, in halves of a star: the mark, or, when there is none, the rating as stars,
-which the player draws hollow. `enabled` is the check box in front of the track. `dead` says the player did not find the
-file the last time it tried to play the track and skipped it; it clears once the track plays, and a player older than
-v6.00 build 3095 always reports `false`. Either change counts in the playlist's `revision`. `isUrl` marks streams,
-`inContainer` marks a part of a container file, such as one track of a CUE sheet, which cannot be deleted from disk on
-its own. `cover` is the key the item's [cover URL](#get-apiv1playlistsiditemsindexcoverkeysize) takes: it names the
-file, so it only changes when the file is replaced. The client shows the covers of the playlists whose `showThumbnails`
-is on. `fileUri` is the track's URI as the player stores it: a path, an URL, or a part of a container such as a CUE
-sheet; it is the one stable name of a track across playlist changes, and is compared byte for byte (the player runs on
-case-sensitive file systems too). Every page is read from the player at request time, nothing is cached in the plugin; a
-search is one pass over the whole playlist per page.
+- `general`: the general [settings](#settings-of-a-playlist), which a playlist takes in every group that is not its own.
+  With a player older than v6.00 build 3105 they are those of the last time its options were applied.
+- `groupingTemplates`, `sortTemplates`: the templates the player offers to group and to
+  [sort](#post-apiv1playlistsidsort) a playlist by, in the order of its options. `%!` before a sort template reverses
+  the order. Both are empty with a player older than v5.10.
+- `macros`: the macros a template may use, by category, in the order of the player's own menu and in its language. Empty
+  with a player older than v6.00 build 3105.
+  - `category`: the player's number of the category: `0` general, `1` case, `2` conditions, `3` strings, `10` metadata,
+    `11` file, `20` statistics.
+  - `title`: the name of the category; empty where the player's language has none.
+  - `text`: the macro with its arguments, as a template takes it.
+  - `description`: what the player's menu writes after the macro, the joining dash included; empty where it says
+    nothing.
 
-Errors: `404 playlistNotFound`, `400 invalidQuery`.
+No event tells of a change of the templates alone: saving any of the player's options raises the
+[`playlists` event](#events). A client asks for the options again when it is about to show them.
+
+### `POST /api/v1/playlists`
+
+Creates an empty playlist, without activating it.
+
+**Body** (may be left out)
+
+```json
+{ "name": "Trip" }
+```
+
+- `name`: when left out or empty, the player names the playlist itself: it starts with the player's default name and is
+  renamed by the player's own rules once files are added.
+
+**Response**
+
+```json
+{ "id": "{A1B2C3D4-...}" }
+```
+
+**Errors:** `400 invalidBody`, `500 playlistUpdateFailed`.
+
+### `PATCH /api/v1/playlists/{id}`
+
+Renames the playlist, changes its [settings](#settings-of-a-playlist), or both. What the body leaves out stays as it is.
+
+**Body**
+
+```json
+{
+  "name": "Trip",
+  "view": {
+    "own": true,
+    "showNumbers": true,
+    "absoluteNumbers": false,
+    "showDuration": true,
+    "showSecondLine": true,
+    "showThumbnails": true,
+    "showMarks": false,
+    "showSwitches": false,
+    "showExpandButtons": true
+  },
+  "grouping": { "own": true, "enabled": true, "template": "%Album", "autoMerge": false, "autoCollapse": false },
+  "formatting": { "own": false },
+  "playback": { "shuffle": true, "tempo": 1.25 }
+}
+```
+
+- `name`: an empty one hands the naming back to the player, as for a new playlist.
+- `view`, `grouping`, `formatting`:
+  - With `own` set, the group becomes the playlist's own and must come whole: the player brings back the values the
+    playlist once had, so a value left out would be an old one.
+  - With `own` unset, the group follows the general settings again, and nothing else of it is read.
+  - `showThumbnails` and `autoCollapse` have no effect on a player that has no such setting.
+- `playback`: either value, or both.
+  - `shuffle`: the playlist's own shuffle. Refused while the player has one shuffle for all playlists.
+  - `tempo`: a tempo of its own, within the `tempo` of [the ranges](#get-apiv1effectsranges), kept in whole percent;
+    `null` takes it away. Where the playlist is the one that plays, the tempo of the sound changes at once.
+  - Both are refused by a player older than v6.00 build 3105.
+
+The settings are applied in one change of the `revision`. A read-only playlist takes its settings like any other.
+
+**Errors:** `400 invalidBody` (also for a body that changes nothing), `404 playlistNotFound`, `500 playlistUpdateFailed`
+(also for a refused `playback`).
+
+### `DELETE /api/v1/playlists/{id}`
+
+Closes the playlist and removes it from the player.
+
+**Errors:** `404 playlistNotFound`, `500 playlistUpdateFailed`.
+
+### `POST /api/v1/playlists/{id}/preview`
+
+What the first items of the playlist would show by other templates. Nothing changes in the player.
+
+**Body**
+
+```json
+{ "grouping": { "template": "%Artist" }, "formatting": { "line1": "%Title", "line2": "%Album (%Year)" }, "limit": 2 }
+```
+
+- `grouping.template`, `formatting.line1`, `formatting.line2`: the templates to try. One left out is the playlist's
+  current one.
+- `limit`: how many items from the start of the playlist to show, 10 by default and at most.
+
+**Response**
+
+```json
+{
+  "items": [
+    { "group": "Artist A", "displayText": "Track One", "secondLine": "Album X (2001)", "duration": 214.5 },
+    { "group": "Artist A", "displayText": "Track Two", "secondLine": "Album X (2001)", "duration": 187.2 }
+  ]
+}
+```
+
+- `group`: the name of the item's group, whether or not the playlist is grouped. For `%FileDir` it is the name of the
+  folder alone, as the player shows it.
+- `displayText`, `secondLine`: the two lines of the row.
+
+The player has no error for a template it cannot read: a broken one comes back as written. Where the playlist has fewer
+items than `limit`, made-up tracks ("Artist - Title 1" and the like) stand in for the rest, so that an empty playlist
+shows the templates too.
+
+**Errors:** `400 invalidBody`, `404 playlistNotFound`.
+
+### `POST /api/v1/playlists/{id}/sort`
+
+Sorts the playlist in the player.
+
+**Body**
+
+```json
+{ "by": "template", "template": "%Year %Album", "descending": true, "revision": 7 }
+```
+
+- `by`: the order.
+  - `title`, `artist`, `fileName`, `duration`: by a field.
+  - `template`: by the text the `template` of the body makes of each item.
+  - `inverse`: the current order reversed.
+  - `random`: the items shuffled; `randomGroups`: the groups; `randomGroupItems`: the items inside each group;
+    `randomAll`: both. Without `features.groupShuffle` of the [`hello` event](#hello) the player knows `random` alone,
+    and the other three fail with `500 playlistUpdateFailed`.
+- `descending`: inverts the result, `false` by default. Of use for the orders by a field and by a template.
+- `revision`: optional, as [everywhere](#playlists-items-and-revisions).
+
+**Errors:** `400 invalidBody`, `403 playlistReadOnly`, `404 playlistNotFound`, `409 playlistChanged`,
+`500 playlistUpdateFailed`.
+
+### `GET /api/v1/playlists/{id}/groups`
+
+The groups of the playlist as the player shows them, in order. Empty when the playlist is not grouped.
+
+**Query**
+
+| Parameter | Default | Meaning                                                                       |
+| --------- | ------- | ----------------------------------------------------------------------------- |
+| `search`  |         | the same as for the [items](#get-apiv1playlistsiditems): only matches counted |
+
+**Response**
+
+```json
+{
+  "revision": 7,
+  "groups": [
+    {
+      "index": 0,
+      "name": "Album X",
+      "count": 12,
+      "enabledCount": 12,
+      "duration": 2870.4,
+      "size": 114819072,
+      "expanded": true,
+      "firstPosition": 0
+    },
+    {
+      "index": 1,
+      "name": "Album Y",
+      "count": 9,
+      "enabledCount": 7,
+      "duration": 2011.0,
+      "size": 80445440,
+      "expanded": false,
+      "firstPosition": 12
+    }
+  ]
+}
+```
+
+- `name`: what the player shows; for the template `%FileDir` the name of the folder alone, not the path.
+- `firstPosition`, `count`: a group is an unbroken run of items: the first one's index and how many there are.
+- `enabledCount`: how many of the items have their switch on.
+- `duration`, `size`: the totals of the items.
+- `expanded`: the player's own state of the group, folded or not.
+
+With `search`, the groups describe the matches alone: the counts and totals are those of the matching items,
+`firstPosition` runs through the matches as `offset` does, and groups without matches are left out. `index` stays the
+group's real one, so that it can still be folded.
+
+**Errors:** `404 playlistNotFound`.
+
+### `PATCH /api/v1/playlists/{id}/groups/{index}`
+
+Folds or unfolds one group in the player.
+
+**Body**
+
+```json
+{ "expanded": false, "revision": 7 }
+```
+
+- `revision`: optional, as [everywhere](#playlists-items-and-revisions).
+
+**Errors:** `400 invalidBody`, `404 playlistNotFound`, `404 groupNotFound`, `409 playlistChanged`.
+
+### `PATCH /api/v1/playlists/{id}/groups`
+
+Folds or unfolds every group of the playlist at once. The body is the one for a single group.
+
+**Errors:** `400 invalidBody`, `404 playlistNotFound`, `409 playlistChanged`.
+
+## Items of a playlist
+
+### The item
+
+Every route that lists tracks of playlists gives them as this object. Some add fields of their own, such as the
+`playlistId`.
+
+```json
+{
+  "index": 0,
+  "displayText": "Artist A - Track One",
+  "secondLine": "MP3 :: 44 kHz :: 320 kbps :: Stereo :: 10,16 MB",
+  "duration": 266.4,
+  "size": 10655744,
+  "mark": 4,
+  "rating": 0.8,
+  "displayingMark": 4,
+  "enabled": true,
+  "dead": false,
+  "isUrl": false,
+  "inContainer": false,
+  "cover": "7068c7442182d15a",
+  "fileUri": "C:\\Music\\Artist A\\Track One.mp3"
+}
+```
+
+- `index`: the item's place in its playlist.
+- `displayText`, `secondLine`: the two lines the player shows for the item, made by the templates of its playlist. In a
+  page of a playlist that hides the second line, `secondLine` is empty; the other routes always fill it.
+- `mark`: the stars the user gave, `0..5`, `0` for none.
+- `rating`: the player's own rating of the track from its statistics, `0..1`.
+- `displayingMark`: what the player shows, in stars and halves: the mark, or, when there is none, the rating as stars,
+  which the player draws hollow.
+- `enabled`: the switch in front of the track; the player skips a track with it off. It counts only while the playlist
+  shows the switches (`showSwitches` of its [settings](#settings-of-a-playlist)).
+- `dead`: the player did not find the file the last time it tried to play the track, and skipped it. Clears once the
+  track plays. Always `false` with a player older than v6.00 build 3095.
+- `isUrl`: the item is a stream.
+- `inContainer`: the item is a part of a container file, such as one track of a CUE sheet, and cannot be deleted from
+  disk on its own.
+- `cover`: the `key` of the item's [cover](#get-apiv1playlistsiditemsindexcover). It changes only when the file is
+  replaced.
+- `fileUri`: the stable [name of the track](#playlists-items-and-revisions).
+
+### `GET /api/v1/playlists/{id}/items`
+
+A page of the playlist's items, in the player's order. Sorting and grouping happen in the player, not in the API.
+
+**Query**
+
+| Parameter | Default | Meaning                                                            |
+| --------- | ------- | ------------------------------------------------------------------ |
+| `offset`  | `0`     | the position of the first item to return                           |
+| `limit`   | `200`   | the size of the page, `1..500`                                     |
+| `search`  |         | only items with this text in title, artist, album, genre or folder |
+
+The search ignores case and the whitespace around the text; a blank text means no search.
+
+**Response**
+
+```json
+{ "total": 15930, "revision": 7, "offset": 0, "items": [] }
+```
+
+- `total`: how many items there are in all pages.
+- `items`: the [items](#the-item) of this page.
+- `duration`, `size`: with `search` only, the totals of every match.
+
+With `search`, `total` and `offset` count the matches, while the `index` of an item stays its place in the playlist.
+
+**Errors:** `400 invalidQuery`, `404 playlistNotFound`.
 
 ### `POST /api/v1/playlists/{id}/items`
 
-Appends to the playlist files, folders and playlist files of the player's computer, and URLs of streams:
+Appends files, folders and playlist files of the player's computer, and URLs of streams. `files` needs the permission
+`browseFiles`; `urls` needs none.
+
+**Body**
 
 ```json
 {
@@ -199,96 +552,148 @@ Appends to the playlist files, folders and playlist files of the player's comput
 }
 ```
 
-Either list may be left out, but not both. The player expands folders, keeping the formats it plays, and imports the
-tracks of a playlist file, CUE sheets included. `files` needs the [permission](#get-apiv1settings) to browse files; a
-URL needs none, as in the frozen protocol, but must carry a scheme. The response is an empty object; the new content
-arrives through the [`playlists` event](#get-apiv1events).
+- `files`: the player expands the folders, keeping the formats it plays, and imports the tracks of a playlist file, CUE
+  sheets included.
+- `urls`: each must have a scheme.
 
-Errors: `400 invalidBody`, `403 browseFilesDisabled`, `404 playlistNotFound`, `403 playlistReadOnly`,
+Either list may be left out, but not both. The new items come with the [`playlists` event](#events).
+
+**Errors:** `400 invalidBody`, `403 browseFilesDisabled`, `403 playlistReadOnly`, `404 playlistNotFound`,
 `500 playlistUpdateFailed`.
 
 ### `POST /api/v1/playlists/{id}/upload`
 
-`multipart/form-data` with one or more file parts, saved into the upload folder configured on the player and then added
-to the playlist. A part's `filename` is a path relative to what the user picked, with `/` between its parts: `song.mp3`
-for a file of its own, `Album/CD1/01.flac` for one in a folder. Each top folder gets a name of its own in the upload
-folder (` (2)`, ` (3)`… when the name is taken) and its folders are recreated under it; a file of its own clashing with
-another gets the same suffix. Only `/` separates the parts: a `\` is a character of a name, as Android and Linux allow,
-and like the other characters the file system refuses it becomes `_` on Windows. Control characters become `_`
-everywhere, and a part that is no UTF-8 is named `_`. A file is always created anew, never written through a file or a
-link that was there. A path with an empty, `.` or `..` part is refused. Every file is saved, whatever its type; then the
-top folders and the files of their own are added in the order they came, and the player expands the folders as it does
-when they are dropped on it: covers and other files it does not play stay on disk only. It expands them in the
-background, so the new items may come after the answer, with the [`playlists` event](#get-apiv1events); a scatter is
-done before the answer.
+Saves files into the upload folder set on the player and adds them to the playlist. Needs the permission `uploadTracks`.
 
-The query says where the new items go:
+**Query**
 
-| Parameter   |                                                                                                                |
-| ----------- | -------------------------------------------------------------------------------------------------------------- |
-| `placement` | `end` (the default), `start`, `at` (before the item at `index`) or `scatter` (each new item at a random index) |
-| `index`     | for `at`; an index past the end appends                                                                        |
+| Parameter   | Default | Meaning                                                      |
+| ----------- | ------- | ------------------------------------------------------------ |
+| `placement` | `end`   | where the new items go: `end`, `start`, `at` or `scatter`    |
+| `index`     |         | for `at`: the item to put them before; past the end, appends |
 
-Unlike the other routes that take an index, this one takes no `revision`: the player changes the revision as it reads
-the tags of items it has just added, an upload may wait behind another one into the same playlist, and a refusal would
-cost the whole upload, while a change of the playlist meanwhile only moves the new items a little.
+`scatter` puts each new item at a random place.
 
-The playlist and the permission are checked before anything is written. Needs the permission to upload tracks. The body
-may be up to the `uploadLimit` of the [settings](#get-apiv1settings), in at most `uploadFileLimit` parts; the files go
-to disk as they arrive. The upload is all or nothing: a body that breaks off (`400 invalidBody`), a file that cannot be
-written or a playlist that refuses the files leaves none of them behind, folders included. A request refused before its
-body, or partway through it, is answered at once with the connection closed. The response is an empty object.
+**Body:** `multipart/form-data` with one or more file parts, of up to `uploadLimit` bytes in at most `uploadFileLimit`
+parts, both told by the [settings](#get-apiv1settings).
 
-Errors: `400 invalidQuery`, `400 invalidBody` (no file parts, a path refused, or more parts than `uploadFileLimit`),
-`403 uploadDisabled`, `404 playlistNotFound`, `403 playlistReadOnly`, `507 uploadNoSpace`, `500 uploadFailed`,
-`500 playlistUpdateFailed`.
+The `filename` of a part is a path relative to what the user picked, with `/` between its parts: `song.mp3` for a file
+of its own, `Album/CD1/01.flac` for one in a folder.
+
+- The folders are recreated in the upload folder. A top folder or a file whose name is taken gets a suffix: ` (2)`,
+  ` (3)`… Nothing that was there is written over.
+- A path with an empty, `.` or `..` part is refused.
+- Control characters become `_`, and so do, on Windows, the characters its file system does not take, a `\` among them.
+  A name that is not UTF-8 becomes `_`.
+
+What is added:
+
+- Every file is saved, whatever its type. The player then expands the folders and takes what it plays; covers and other
+  files stay on disk only.
+- The top folders and the files of their own are added in the order they came.
+- The items may appear after the answer, with the [`playlists` event](#events). With `scatter` they are there before it.
+
+The upload is all or nothing: a body that breaks off, a file that cannot be written or a playlist that refuses the files
+leaves nothing behind. The playlist and the permission are checked before anything is written; a request refused before
+the end of its body is answered at once, and the connection is closed.
+
+This route takes no `revision`: the playlist changes by itself while the player reads the tags of new items, and a
+refusal would cost the whole upload.
+
+**Errors:** `400 invalidQuery`, `400 invalidBody` (no files, a path refused, too many parts, or a body that broke off),
+`403 uploadDisabled`, `403 playlistReadOnly`, `404 playlistNotFound`, `500 uploadFailed`, `500 playlistUpdateFailed`,
+`507 uploadNoSpace`.
 
 ### `POST /api/v1/playlists/upload`
 
-The [upload](#post-apiv1playlistsidupload) into a new playlist, which the player names by its content. The playlist is
-created once the files have arrived, so a failed upload leaves no empty one. The response is its `id`:
+The same [upload](#post-apiv1playlistsidupload) into a new playlist, which the player names by its content. Takes no
+query. Needs the permission `uploadTracks`. A failed upload leaves no empty playlist.
+
+**Response**
 
 ```json
 { "id": "{A1B2C3D4-...}" }
 ```
 
-Errors: `400 invalidBody`, `403 uploadDisabled`, `507 uploadNoSpace`, `500 uploadFailed`, `500 playlistUpdateFailed`.
+**Errors:** `400 invalidBody`, `403 uploadDisabled`, `500 uploadFailed`, `500 playlistUpdateFailed`,
+`507 uploadNoSpace`.
 
 ### `PATCH /api/v1/playlists/{id}/items/{index}/mark`
 
-Marks one item:
+Marks one item with stars.
+
+**Body**
 
 ```json
 { "mark": 4 }
 ```
 
-`mark` is the user's stars, `0..5`, `0` for none. There is no `revision` to send: every mark changes the playlist, and
-marks given in quick succession must all count. The response is an empty object. The change reaches the lists through
-the `playlists` event and, for the playing track, the `player` event.
+- `mark`: `0..5`, `0` takes the mark away.
 
-Errors: `400 invalidBody`, `404 playlistNotFound`, `404 itemNotFound`, `500 playlistUpdateFailed`.
+This route takes no `revision`: every mark changes the playlist, and marks given in quick succession must all count.
+
+**Errors:** `400 invalidBody`, `404 playlistNotFound`, `404 itemNotFound`, `500 playlistUpdateFailed`.
 
 ### `PATCH /api/v1/playlists/{id}/items/{index}/enabled`
 
-Sets the switch in front of one item, `false` taking the track out of playback:
+Sets the switch in front of one item; `false` takes the track out of playback. For many items at once there is
+[`POST /api/v1/items/enabled`](#post-apiv1itemsenabled).
+
+**Body**
 
 ```json
 { "enabled": false }
 ```
 
-As with the mark, there is no `revision` to send, the response is an empty object and the change comes back through the
-`playlists` event. The player honours the switches only while the playlist shows them
-([`showSwitches`](#get-apiv1playlists)).
+This route takes no `revision`, as with the mark.
 
-Errors: `400 invalidBody`, `404 playlistNotFound`, `404 itemNotFound`, `500 playlistUpdateFailed`.
+**Errors:** `400 invalidBody`, `404 playlistNotFound`, `404 itemNotFound`, `500 playlistUpdateFailed`.
 
-The same for a selection, which may span playlists, is [`POST /api/v1/items/enabled`](#post-apiv1itemsenabled).
+### `POST /api/v1/playlists/{id}/items/move`
 
-### `GET /api/v1/playlists/{id}/items/info?uri=…`
+Moves items to another place in the playlist.
 
-What the player's own track information window shows for one item: its tags, the stream's parameters and the player's
-statistics of it. The item is named by its `fileUri` rather than its index, since the information belongs to the file
-and a screen showing it outlives the revision it was opened at.
+**Body**
+
+```json
+{ "indexes": [12, 13], "target": 40, "revision": 7 }
+```
+
+- `indexes`: the items to move, in any order; they keep their playlist order.
+- `target`: the index the first of them has once they are moved, from `0` to the number of items less the number of
+  moved ones.
+- `revision`: optional, as [everywhere](#playlists-items-and-revisions).
+
+Items may cross the borders of groups; the player splits or merges the groups by its settings.
+
+**Errors:** `400 invalidBody`, `403 playlistReadOnly`, `404 playlistNotFound`, `404 itemNotFound`,
+`409 playlistChanged`, `500 playlistUpdateFailed`.
+
+### `POST /api/v1/playlists/{id}/items/removeNonExistent`
+
+Takes the tracks whose files are gone out of the playlist. Streams stay; a part of a container file goes when the audio
+it is cut from is gone. Nothing is deleted from disk. Takes no body.
+
+**Response**
+
+```json
+{ "removed": 3 }
+```
+
+**Errors:** `403 playlistReadOnly`, `404 playlistNotFound`, `500 playlistUpdateFailed`.
+
+### `GET /api/v1/playlists/{id}/items/info`
+
+What the player's own window of track information shows for one item: its tags, the parameters of the stream and the
+player's statistics.
+
+**Query**
+
+| Parameter | Default  | Meaning              |
+| --------- | -------- | -------------------- |
+| `uri`     | required | the item's `fileUri` |
+
+**Response**
 
 ```json
 {
@@ -320,22 +725,27 @@ and a screen showing it outlives the revision it was opened at.
 }
 ```
 
-The tags are read from the file itself, since the playlist keeps only the fields it shows, and fall back to the
-playlist's copy where the file gives none; a stream has only the playlist's copy. Every tag is a string, empty when
-missing. The lyrics are not among them: they are [`GET …/items/lyrics`](#get-apiv1playlistsiditemslyricsuri)'s, which
-finds them in the files beside the track as well. `format` is the codec the tags name, or the extension of the audio
-file, upper-case, when they name none; for a part of a CUE sheet that is the file the sheet plays. `sampleRate` is in
-Hz, `bitrate` in kbps, `duration` in seconds, `size` in bytes; a parameter the player does not know is `0`. `lastPlayed`
-is the moment in UTC, ISO 8601, `null` for a track that has not played yet. `index` and `revision` tell where the item
-is right now, for its [cover](#get-apiv1playlistsiditemsindexcoverkeysize); the request is one pass over the playlist's
-URIs and one read of the file.
+- `index`, `revision`: where the item is right now, for its [cover](#get-apiv1playlistsiditemsindexcover).
+- `isUrl`, `inContainer`, `cover`: as in the [item](#the-item).
+- `title` … `lyricist`: the tags, read from the file itself; where the file gives none, and for a stream, the playlist's
+  copy. All are strings, empty when missing. The [lyrics](#get-apiv1playlistsiditemslyrics) have a route of their own.
+- `format`: the codec the tags name, else the extension of the audio file in upper case.
+- `sampleRate` in Hz, `bitrate` in kbps, `bitDepth`, `channels`: `0` where the player does not know.
+- `lastPlayed`: ISO 8601 in UTC; `null` for a track that has not played yet.
 
-Errors: `400 invalidQuery`, `404 playlistNotFound`, `404 itemNotFound`.
+**Errors:** `400 invalidQuery`, `404 playlistNotFound`, `404 itemNotFound`.
 
-### `GET /api/v1/playlists/{id}/items/lyrics?uri=…`
+### `GET /api/v1/playlists/{id}/items/lyrics`
 
-The lyrics of one item as the player's own lyrics window shows them, by the item's `fileUri` like the
-[information](#get-apiv1playlistsiditemsinfouri).
+The lyrics of one item, as the player's own lyrics window shows them.
+
+**Query**
+
+| Parameter | Default  | Meaning              |
+| --------- | -------- | -------------------- |
+| `uri`     | required | the item's `fileUri` |
+
+**Response**
 
 ```json
 {
@@ -347,177 +757,80 @@ The lyrics of one item as the player's own lyrics window shows them, by the item
 }
 ```
 
-`type` is `synced` when every line has `time`, the second from the track's start at which it is sung; `unsynced` for
-plain text, whose lines have no `time`; `none` when nothing was found, with no lines. As in the player, the file's
-lyrics tag comes first, even with a file of lyrics beside the track: it is synced when the tag has the times (an ID3
-`SYLT` frame, which the player reads as LRC), plain otherwise, without its trailing empty lines. Without a tag, the
-lines come from the player's lyrics providers, which read the files beside the track (`.lrc`, `.srt`, `.txt` named like
-it) and ask the internet when the player's settings let them; the request then waits for them to answer. When they find
-nothing either, the player shows the file's comment tag in their place, whatever it holds, and so does the API.
+- `type`: `synced` when every line has a `time`, `unsynced` for plain text, `none` when nothing was found.
+- `lines`: the lines in order, empty for `none`. `time` is when the line is sung, in seconds from the start of the
+  track; `unsynced` lines have none.
 
-Errors: `400 invalidQuery`, `404 playlistNotFound`, `404 itemNotFound`.
+The lyrics are looked for as the player does it, and the first found are returned:
 
-### `GET /api/v1/playlists/{id}/items/file?uri=…`
+1. the lyrics tag of the file: synced when the tag has the times (an ID3 `SYLT` frame), plain otherwise;
+2. the player's lyrics providers: the files beside the track (`.lrc`, `.srt`, `.txt` of the same name) and, when the
+   player's settings allow it, the internet. The request waits for them to answer;
+3. the comment tag of the file, whatever it holds.
 
-The file of one item, for the browser to save, by the item's `fileUri` like the
-[information](#get-apiv1playlistsiditemsinfouri). Only the files of a playlist's items are sent, never a path the
-request names.
+**Errors:** `400 invalidQuery`, `404 playlistNotFound`, `404 itemNotFound`.
 
-The body is the file as it lies on disk, with `Content-Type` by its extension (`audio/mpeg`, `audio/flac`, …,
-`application/octet-stream` for the rest) and `Content-Disposition: attachment` with the file's name, an ASCII stand-in
-and the UTF-8 name of RFC 6266 as for the [covers](#get-apiv1playlistsiditemsindexcoverkeysize). A part of a container
-file, such as one track of a CUE sheet, sends the audio file the parts are cut from, the whole album. A `Range` request
-gets `206` with the part asked for, so a browser can resume a broken download.
+### `GET /api/v1/playlists/{id}/items/file`
 
-`ETag` names the version of the file: a strong tag of its size, the time of its last write and that of the last change
-of its record, which a program that writes the file and sets its time of writing back changes all the same; the file is
-not read for it, so a change that keeps all three goes unseen. A `Range` request with `If-Range` and another tag gets
-`200` with the whole file, but `416` where the range begins past the end of the file as it is now, with the `ETag` of
-that file: a resumed download starts over then. The tag is of the file as the answer begins; one written to while it is
-sent comes as it is read, under the tag it had. A client that minds asks for the rest once it has the whole file: `416`
-with the tag it has says the file is still that one. No `Last-Modified`: a date of whole seconds, compared as "not
-newer", takes a file put back from an older copy for the same one.
+The file of one item, for the browser to save. Needs the permission `downloadTracks`. Only files of the playlist's items
+are sent, never another path.
 
-Errors: `403 downloadDisabled`, `400 invalidQuery`, `404 playlistNotFound`, `404 itemNotFound`, `404 fileNotFound` (a
-stream, or a file that is no longer on disk).
+**Query**
+
+| Parameter | Default  | Meaning              |
+| --------- | -------- | -------------------- |
+| `uri`     | required | the item's `fileUri` |
+
+**Response:** the file as it lies on disk.
+
+- `Content-Type`: by the extension (`audio/mpeg`, `audio/flac`, …), `application/octet-stream` for the rest.
+- `Content-Disposition`: `attachment` with the name of the file, both as ASCII and as the UTF-8 name of RFC 6266.
+- `ETag`: a strong tag of this version of the file. There is no `Last-Modified`.
+
+A part of a container file, such as one track of a CUE sheet, sends the whole audio file the parts are cut from.
+
+A broken download can be resumed:
+
+- A `Range` request is answered `206` with the part asked for.
+- With `If-Range` and a tag that is no longer the file's, it is answered `200` with the whole file; or `416`, with the
+  current `ETag`, where the range begins past the end of the new file: start over then.
+- A file written to while it is being sent comes as it is read, under the tag it had at the start. A client that minds
+  asks for the range past the end once it has the whole file: `416` with the same tag says the file is still that one.
+- The tag is made of the size and the times of the file, not of its content, so a change that keeps them all goes
+  unseen.
+
+**Errors:** `400 invalidQuery`, `403 downloadDisabled`, `404 playlistNotFound`, `404 itemNotFound`, `404 fileNotFound`.
 
 ### `POST /api/v1/playlists/locate`
 
-Finds remembered files in the playlists they were remembered from:
+Finds remembered tracks, such as favorites, in the playlists they were remembered from.
+
+**Body**
 
 ```json
-{"items": [{"fileUri": "C:\\Music\\Artist A\\Track One.mp3", "playlistId": "{A1B2C3D4-...}"}]}
+{ "items": [{ "fileUri": "C:\\Music\\Artist A\\Track One.mp3", "playlistId": "{A1B2C3D4-...}" }] }
 ```
+
+**Response**
 
 ```json
-{
-  "found": [
-    {
-      "fileUri": "C:\\Music\\Artist A\\Track One.mp3",
-      "playlistId": "{A1B2C3D4-...}",
-      "revision": 7,
-      "index": 12,
-      "displayText": "Artist A - Track One",
-      "secondLine": "MP3 :: 44 kHz :: 320 kbps :: Stereo :: 10,16 MB",
-      "duration": 266.4,
-      "size": 10655744,
-      "mark": 4,
-      "rating": 0.8,
-      "displayingMark": 4,
-      "enabled": true,
-      "dead": false,
-      "isUrl": false,
-      "inContainer": false,
-      "cover": "7068c7442182d15a"
-    }
-  ]
-}
+{ "found": [{ "playlistId": "{A1B2C3D4-...}", "revision": 7, "index": 12, "displayText": "Artist A - Track One" }] }
 ```
 
-Each file is looked for in its own playlist only, by comparing the URI byte for byte, and the first item that matches is
-returned as a [playlist item](#get-apiv1playlistsiditems) with the playlist's `revision` its `index` belongs to. A file
-that is not in its playlist, or whose playlist is not loaded, is simply absent from `found`. One pass over each named
-playlist, reading only the URIs.
+- `found`: whole [items](#the-item), shortened here, each with its `playlistId` and the `revision` its `index` belongs
+  to.
 
-Errors: `400 invalidBody`.
+Each track is looked for in its own playlist only, and the first item that matches is returned. A track that is not
+there, or whose playlist is not loaded, is absent from `found`; that is not an error.
 
-### `GET /api/v1/playlists/{id}/groups`
+**Errors:** `400 invalidBody`.
 
-The playlist's groups as the player shows them, in order. Empty when the playlist is not grouped.
+## Selections of items
 
-With the same `search` parameter as `items`, the groups describe the matches only: `count`, `enabledCount`, `duration`,
-`size` and `firstPosition` count matching items, positions run through the matches like `offset` does, and groups
-without matches are left out. `index` stays the group's real index, so it can still be collapsed.
+The routes under `/api/v1/items` act on many items at once, which may lie in several playlists. All of them, and
+[adding to the queue](#post-apiv1queueitems), take a selection in the body, beside the fields of their own.
 
-```json
-{
-  "revision": 7,
-  "groups": [
-    { "index": 0, "name": "Album X", "count": 12, "enabledCount": 12, "duration": 2870.4, "size": 114819072, "expanded": true, "firstPosition": 0 },
-    { "index": 1, "name": "Album Y", "count": 9, "enabledCount": 7, "duration": 2011.0, "size": 80445440, "expanded": false, "firstPosition": 12 }
-  ]
-}
-```
-
-Groups are contiguous runs of the playlist: `firstPosition` is the index of the group's first item and the group covers
-the next `count` items, `size` being their total in bytes and `enabledCount` how many of them have their
-[switch](#patch-apiv1playlistsiditemsindexenabled) on. `expanded` is the player's own collapsed state. `name` is what
-the player shows: with the `%FileDir` grouping template that is the folder name alone, not the full path.
-
-Errors: `404 playlistNotFound`.
-
-### `PATCH /api/v1/playlists/{id}/groups/{index}`
-
-Collapses or expands one group in the player; the change shows in the player's window and comes back through the
-`playlists` event like any other change.
-
-```json
-{ "expanded": false, "revision": 7 }
-```
-
-`revision` is optional: when given and different from the playlist's current revision the request is refused with
-`409 playlistChanged`, because group indexes are only meaningful within one revision. The response is an empty object.
-
-Errors: `400 invalidBody`, `404 playlistNotFound`, `404 groupNotFound`, `409 playlistChanged`.
-
-### `PATCH /api/v1/playlists/{id}/groups`
-
-The same body applied to every group of the playlist at once, for "collapse all" and "expand all".
-
-Errors: `400 invalidBody`, `404 playlistNotFound`, `409 playlistChanged`.
-
-### `POST /api/v1/playlists/{id}/sort`
-
-Sorts the playlist in the player. `by` names the order, `descending` (optional, default `false`) inverts it after
-sorting and only makes sense for the orders by a field: `title`, `fileName`, `duration`, `artist` and `template`. With
-`template` the body also carries the `template` itself, a file info formatter template such as `%Album %TrackNumber`,
-which the player evaluates for every item. `inverse` reverses the current order; `random`, `randomGroups`,
-`randomGroupItems` and `randomAll` shuffle the items, the groups, the items inside each group, or both; players older
-than v5.10 know only `random` of the four and refuse the others with `500 playlistUpdateFailed`, which the `hello`
-[event](#get-apiv1events) tells in `features.groupShuffle`.
-
-```json
-{ "by": "template", "template": "%Year %Album", "descending": true, "revision": 7 }
-```
-
-`revision` is optional and works as in the group requests. The response is an empty object; the new order comes back
-through the `playlists` event.
-
-Errors: `400 invalidBody`, `403 playlistReadOnly`, `404 playlistNotFound`, `409 playlistChanged`,
-`500 playlistUpdateFailed`.
-
-### `POST /api/v1/playlists/{id}/items/move`
-
-Moves items to a new place in the playlist. `indexes` are the items to move, in any order; they keep their playlist
-order relative to each other. `target` is the index the first of them has once they are moved, counted in the resulting
-playlist, so it ranges from `0` to the item count minus the number of moved items.
-
-```json
-{ "indexes": [12, 13], "target": 40, "revision": 7 }
-```
-
-Moving items across group boundaries is allowed; the player splits or merges groups as its grouping settings dictate.
-`revision` is optional and works as in the group requests. The response is an empty object.
-
-Errors: `400 invalidBody`, `403 playlistReadOnly`, `404 playlistNotFound`, `404 itemNotFound`, `409 playlistChanged`,
-`500 playlistUpdateFailed`.
-
-### `POST /api/v1/playlists/{id}/items/removeNonExistent`
-
-Takes the tracks whose files are gone out of the playlist, as the player's own command does in its active playlist.
-Streams stay; a part of a container file goes when the audio it is cut from is gone. Nothing is deleted from disk. No
-body; the response says how many went:
-
-```json
-{ "removed": 3 }
-```
-
-Errors: `403 playlistReadOnly`, `404 playlistNotFound`, `500 playlistUpdateFailed`.
-
-## Items
-
-What is done to items takes a selection of them, which may lie in several playlists: `playlists`, one entry per
-playlist, each with the playlist's id and either the items' `indexes` or `ranges` of positions:
+### The selection
 
 ```json
 {
@@ -528,8 +841,16 @@ playlist, each with the playlist's id and either the items' `indexes` or `ranges
 }
 ```
 
-`ranges` are inclusive `[from, to]` spans of positions, in any order, in the list the whole playlist makes, or, with a
-`search` beside `playlists`, the list the search makes in each playlist:
+- `playlists`: one entry per playlist, each with either `indexes` or `ranges`, not both. Nothing here may be an empty
+  list.
+- `indexes`: the items by their index.
+- `ranges`: inclusive `[from, to]` spans of positions, in any order.
+- `revision`: that of the playlist, optional, as [everywhere](#playlists-items-and-revisions).
+
+With `ranges` a client selects whole groups, or everything but a few rows, without loading the items: a
+[group](#get-apiv1playlistsidgroups) covers `count` positions from its `firstPosition`.
+
+A selection may be made in the results of a search:
 
 ```json
 {
@@ -542,41 +863,41 @@ playlist, each with the playlist's id and either the items' `indexes` or `ranges
 }
 ```
 
-So a client selects whole groups, or everything but a few rows, without loading the items: a group covers the positions
-[`GET /api/v1/playlists/{id}/groups`](#get-apiv1playlistsidgroups) gives it. The search is the playlist's own, or, with
-`fields`, a non-empty array of the names [`GET /api/v1/search`](#get-apiv1search) takes, that search's. An empty
-`search` lists the whole playlist. With a search the entries carry `ranges` alone, as its list is what they count;
-`fields` without `search`, an entry with both `indexes` and `ranges` or with neither, and an empty `playlists`,
-`indexes` or `ranges` are refused. `revision` is the playlist's and optional, as in the group requests. The items come
-in the order of the entries, each playlist's in playlist order.
+- `search`: the positions are then those in the list the search makes in each playlist, and the entries take `ranges`
+  alone. An empty text lists the whole playlist.
+- `fields`: with it the search is that of [`GET /api/v1/search`](#get-apiv1search), by the same names of fields; without
+  it, that of a [playlist's items](#get-apiv1playlistsiditems). Not allowed without `search`.
 
-The selection is checked as a whole before anything is done: a playlist that is gone, whose revision has moved on or
-whose indexes or positions lie outside the list fails the request, nothing is changed, and the error names the playlist
-in `playlistId`:
+The items are taken in the order of the entries, and within a playlist in its order.
+
+The selection is checked as a whole before anything is done: when one playlist fails, nothing is changed anywhere, and
+the error names the playlist in `playlistId`:
 
 ```json
 { "error": { "code": "playlistChanged", "message": "…", "playlistId": "{B2C3D4E5-...}" } }
 ```
 
-Errors every request here may answer: `400 invalidBody`, `404 playlistNotFound`, `404 itemNotFound` (an index or a
-position outside the playlist or the search's list), `409 playlistChanged`.
+**Errors of a selection:** `400 invalidBody`, `404 playlistNotFound`, `404 itemNotFound`, `409 playlistChanged`.
 
 ### `POST /api/v1/items/enabled`
 
-Sets the switch in front of the selected items, `false` taking them out of playback, as one change of each playlist:
+Sets the switch in front of the selected items; `false` takes them out of playback.
+
+**Body:** a [selection](#the-selection) and `enabled`.
 
 ```json
 { "playlists": [{ "playlistId": "{A1B2C3D4-...}", "revision": 7, "ranges": [[12, 40]] }], "enabled": false }
 ```
 
-The response is an empty object; the change comes back through the `playlists` event. The player honours the switches
-only while the playlist shows them ([`showSwitches`](#get-apiv1playlists)).
-
-Errors: those of a selection, `500 playlistUpdateFailed`.
+**Errors:** those of a selection, `500 playlistUpdateFailed`.
 
 ### `POST /api/v1/items/details`
 
-The selected items with the tag fields a client keeps for lists of its own, such as favorites:
+The selected items with the tags a client keeps for lists of its own, such as favorites.
+
+**Body:** a [selection](#the-selection).
+
+**Response**
 
 ```json
 {
@@ -608,89 +929,83 @@ The selected items with the tag fields a client keeps for lists of its own, such
 }
 ```
 
-The items are [playlist items](#get-apiv1playlistsiditems) with their playlist and its revision, and the tags as
-written, empty when missing; `secondLine` follows the playlist's template whether or not the playlist shows it, `folder`
-is the name of the file's folder.
+- `items`: [items](#the-item) with their `playlistId`, its `revision` and the fields below.
+- `artist`, `album`, `genre`, `year`: the tags as written, empty when missing.
+- `folder`: the name of the file's folder.
 
-Errors: those of a selection.
+**Errors:** those of a selection.
 
 ### `POST /api/v1/items/summary`
 
-What the selected items amount to, for a client to show of a selection it has not loaded:
+What the selected items amount to, for a selection the client has not loaded.
+
+**Body:** a [selection](#the-selection).
+
+**Response**
 
 ```json
 { "count": 44, "duration": 11023.6, "size": 440401920 }
 ```
 
-`duration` is in seconds and `size` in bytes, as in the playlists.
-
-Errors: those of a selection.
+**Errors:** those of a selection.
 
 ### `POST /api/v1/items/remove`
 
-Takes the selected items out of their playlists; with `physically` the files are deleted from disk too, the way the
-player's own command does it (on Windows into the Recycle Bin), which the plugin settings must allow.
+Takes the selected items out of their playlists and, if asked, deletes their files.
+
+**Body:** a [selection](#the-selection) and `physically`.
 
 ```json
 { "playlists": [{ "playlistId": "{A1B2C3D4-...}", "revision": 7, "indexes": [12, 13] }], "physically": false }
 ```
 
-The items of a playlist go in one pass, so each playlist changes once. A part of a container file, such as one track of
-a CUE sheet, cannot be deleted from disk: a selection with one is refused as a whole and nothing is removed. So is a
-selection with a file that cannot be deleted right now (no rights, a read-only volume, a file held by another program):
-the player would report such a failure in a dialog of its own, or not at all, so every file of every playlist is checked
-first and `403 filesNotDeletable` names the offenders in `files`:
+- `physically`: deletes the files from disk too, on Windows into the Recycle Bin; `false` by default. Needs the
+  permission `physicalDeletion`.
+
+Before any file is deleted, all of them are checked, and nothing is removed when:
+
+- an item is a part of a container file, such as one track of a CUE sheet: `400 itemInContainer`;
+- a file cannot be deleted right now, for want of rights or because another program holds it: `403 filesNotDeletable`,
+  which lists such files in `files`:
 
 ```json
 { "error": { "code": "filesNotDeletable", "message": "…", "files": ["Z:\\Music\\Track.mp3"] } }
 ```
 
-Should the player refuse the removal from a later playlist, the earlier ones stay removed and the error names it. The
-response is an empty object; the new content arrives through the [`playlists` event](#get-apiv1events).
+Should the player itself refuse the removal from one of the playlists, those before it stay changed, and the error names
+the one that failed in `playlistId`.
 
-Errors: those of a selection, `400 itemInContainer`, `403 playlistReadOnly`, `403 physicalDeletionDisabled`,
+**Errors:** those of a selection, `400 itemInContainer`, `403 playlistReadOnly`, `403 physicalDeletionDisabled`,
 `403 filesNotDeletable`, `500 playlistUpdateFailed`.
 
 ## Search
 
 ### `GET /api/v1/search`
 
-The extended search: one text over every loaded playlist, or over the named ones. The matches come in playlist order,
-the playlists in the player's order, and are paged as a whole.
+One text over every loaded playlist, or over the named ones. The matches come in playlist order, the playlists in the
+player's order, and are paged as one list.
 
-| Query       | Default |                                                                                                                                                                      |
-| ----------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `search`    |         | required: the case-insensitive substring to look for, surrounding whitespace ignored                                                                                 |
-| `fields`    | all     | comma-separated, which texts to look through: `title` (the tag title, or the file name without one), `artist`, `album`, `genre`, `file` (the whole file path or URL) |
-| `playlists` | all     | comma-separated playlist ids: only these, in the player's order                                                                                                      |
-| `offset`    | `0`     | index of the first match to return                                                                                                                                   |
-| `limit`     | `200`   | page size, `1..500`                                                                                                                                                  |
+**Query**
+
+| Parameter   | Default  | Meaning                                                             |
+| ----------- | -------- | ------------------------------------------------------------------- |
+| `search`    | required | the text to look for; case and the whitespace around it are ignored |
+| `fields`    | all      | where to look, comma-separated                                      |
+| `playlists` | all      | the ids of the playlists to look in, comma-separated                |
+| `offset`    | `0`      | the position of the first match to return                           |
+| `limit`     | `200`    | the size of the page, `1..500`                                      |
+
+`fields` takes `title` (the tag, or the name of the file without one), `artist`, `album`, `genre` and `file` (the whole
+path or URL).
+
+**Response**
 
 ```json
 {
   "total": 37,
   "duration": 9124.6,
   "size": 365248512,
-  "items": [
-    {
-      "playlistId": "{A1B2C3D4-...}",
-      "revision": 7,
-      "index": 12,
-      "displayText": "Artist A - Track One",
-      "secondLine": "MP3 :: 44 kHz :: 320 kbps :: Stereo :: 10,16 MB",
-      "duration": 266.4,
-      "size": 10655744,
-      "mark": 4,
-      "rating": 0.8,
-      "displayingMark": 4,
-      "enabled": true,
-      "dead": false,
-      "isUrl": false,
-      "inContainer": false,
-      "cover": "7068c7442182d15a",
-      "fileUri": "C:\\Music\\Artist A\\Track One.mp3"
-    }
-  ],
+  "items": [],
   "playlists": [
     { "id": "{A1B2C3D4-...}", "revision": 7, "count": 25, "duration": 6230.1, "size": 249233408 },
     { "id": "{B2C3D4E5-...}", "revision": 3, "count": 12, "duration": 2894.5, "size": 116015104 }
@@ -698,106 +1013,111 @@ the playlists in the player's order, and are paged as a whole.
 }
 ```
 
-`total`, `duration` and `size` describe every match in the scope, not the page. The items are
-[playlist items](#get-apiv1playlistsiditems) with the `playlistId` and the playlist `revision` the `index` belongs to;
-`secondLine` follows the playlist's template whether or not the playlist shows it. `playlists` lists the playlists with
-matches, in order, with their counts and totals, so that a client can lay the whole result out in groups and sum a whole
-group before it has loaded the pages. Every page is one pass over the scope.
+- `total`, `duration`, `size`: of every match, not of the page.
+- `items`: the [items](#the-item) of this page, each with its `playlistId` and the `revision` its `index` belongs to.
+- `playlists`: the playlists with matches, in order, with their counts and totals, so that a client can lay out the
+  whole result before it has loaded the pages.
 
-Errors: `400 invalidQuery` (no text, an unknown field name), `404 playlistNotFound` (one of `playlists` is not loaded).
+**Errors:** `400 invalidQuery` (also for no text or an unknown field), `404 playlistNotFound` (one of `playlists`).
 
 ## Queue
 
-The playback queue holds playlist items that the player plays next, before it goes on with the playing playlist. A track
-may be queued any number of times, so an entry is named by its `position`; `playlistId` and `index` say which track it
-is, `index` being valid for the playlist's current revision.
+The playback queue holds the items the player plays next, before it goes on with the playlist. A track may be queued any
+number of times, so an entry is named by its `position` in the queue.
 
 ### `GET /api/v1/queue`
+
+The whole queue, in playing order.
+
+**Response**
 
 ```json
 {
   "revision": 12,
   "suspended": false,
-  "items": [
-    {
-      "position": 0,
-      "playlistId": "{A1B2C3D4-...}",
-      "index": 17,
-      "displayText": "Artist - Title",
-      "secondLine": "MP3 :: 44 kHz :: 320 kbps :: Stereo",
-      "duration": 237.4,
-      "mark": 0,
-      "rating": 0,
-      "displayingMark": 0,
-      "enabled": true,
-      "dead": false,
-      "isUrl": false,
-      "inContainer": false,
-      "cover": "3f9a1c2e5b7d8e01",
-      "fileUri": "C:\\Music\\Artist\\Title.mp3"
-    }
-  ]
+  "items": [{ "position": 0, "playlistId": "{A1B2C3D4-...}", "index": 17, "displayText": "Artist - Title" }]
 }
 ```
 
-The whole queue, in playing order. `revision` is a change counter of the queue, kept while the player runs; it moves
-when a position comes to hold another track or `suspended` flips, not on the notifications the player raises with
-nothing changed, such as on every track switch. Positions in a request are only meaningful for one revision, so the
-requests below take it the way the playlist requests take theirs. `suspended` is the player's "suspend the queue"
-switch: the queue is kept but not played from. The items carry the same fields as
-[playlist items](#get-apiv1playlistsiditems); `secondLine` follows the playlist's template whether or not the playlist
-shows it, and `cover` works with the item's [cover URL](#get-apiv1playlistsiditemsindexcoverkeysize).
+- `revision`: the counter of the queue, kept while the player runs. It grows when a position comes to hold another track
+  or `suspended` changes.
+- `suspended`: the queue is kept but not played from.
+- `items`: whole [items](#the-item), shortened here, each with its `position` in the queue and its `playlistId`.
 
 ### `POST /api/v1/queue/items`
 
-Adds the selected items to the queue, in the order of the selection's playlists and in playlist order within each, at
-the end or, with `atBeginning`, at the beginning, where they keep that order ahead of what was there. The body is a
-[selection](#items) plus `atBeginning`:
+Adds the selected items to the queue, in the order of the selection.
+
+**Body:** a [selection](#the-selection) and `atBeginning`.
 
 ```json
 { "playlists": [{ "playlistId": "{A1B2C3D4-...}", "revision": 7, "indexes": [3, 4, 9] }], "atBeginning": false }
 ```
 
-The response is an empty object.
+- `atBeginning`: puts them before what is there instead of after it; `false` by default.
 
-Errors: those of a [selection](#items), `500 playlistUpdateFailed`.
+**Errors:** those of a selection, `500 playlistUpdateFailed`.
 
 ### `POST /api/v1/queue/remove`
 
+Takes entries out of the queue. Other entries of the same tracks stay.
+
+**Body**
+
 ```json
-{"positions": [2, 5], "revision": 12}
+{ "positions": [2, 5], "revision": 12 }
 ```
 
-Takes the entries at `positions` out of the queue; other entries of the same tracks stay. Errors: `400 invalidBody`,
-`404 itemNotFound`, `409 queueChanged`, `500 playlistUpdateFailed`.
+- `revision`: that of the queue, optional, as [everywhere](#playlists-items-and-revisions).
+
+**Errors:** `400 invalidBody`, `404 itemNotFound`, `409 queueChanged`, `500 playlistUpdateFailed`.
 
 ### `POST /api/v1/queue/move`
 
+Moves entries within the queue; they keep their order.
+
+**Body**
+
 ```json
-{"positions": [5], "target": 0, "revision": 12}
+{ "positions": [5], "target": 0, "revision": 12 }
 ```
 
-Moves the entries at `positions` so that the first of them lands at `target` in the resulting queue; they keep their
-relative order. Errors: `400 invalidBody`, `404 itemNotFound`, `409 queueChanged`, `500 playlistUpdateFailed`.
+- `target`: the position the first of them has once they are moved.
+- `revision`: that of the queue, optional.
 
-### `DELETE /api/v1/queue`
-
-Empties the queue. The body is optional and may carry `revision`. Errors: `400 invalidBody`, `409 queueChanged`,
-`500 playlistUpdateFailed`.
+**Errors:** `400 invalidBody`, `404 itemNotFound`, `409 queueChanged`, `500 playlistUpdateFailed`.
 
 ### `PATCH /api/v1/queue`
 
+Suspends the queue or resumes it.
+
+**Body**
+
 ```json
-{"suspended": true}
+{ "suspended": true }
 ```
 
-Errors: `400 invalidBody`, `500 playlistUpdateFailed`.
+**Errors:** `400 invalidBody`, `500 playlistUpdateFailed`.
+
+### `DELETE /api/v1/queue`
+
+Empties the queue.
+
+**Body** (may be left out)
+
+```json
+{ "revision": 12 }
+```
+
+**Errors:** `400 invalidBody`, `409 queueChanged`, `500 playlistUpdateFailed`.
 
 ## Player
 
 ### `GET /api/v1/player`
 
-The player's state at request time.
+The state of the player at the time of the request.
+
+**Response**
 
 ```json
 {
@@ -828,81 +1148,89 @@ The player's state at request time.
 }
 ```
 
-`state` is `playing`, `paused` or `stopped`. `position` and `duration` are in seconds, `volume` is `0..1`. `repeat` is
-`off`, `playlist` (the player's "repeat playlist" action at the end of the playlist) or `track`. `radioCapture` is the
-player's radio capture, recording the playing stream. `trackNumber` is the tag as written, `"3"` or `"3/12"`, empty when
-there is none. `track` is the item the player is playing or paused on, `null` when stopped: like the player's own
-window, a stopped player shows nothing, even though it remembers what to restart. `index` is the item's index in its
-playlist and is only valid for `playlistRevision`; when that playlist changes, a new `player` event carries the current
-index. For a stream, `title`, `artist` and `album` describe what the station is playing now, not the station itself.
-`mark`, `rating` and `displayingMark` are the track's stars, as in the [playlist items](#get-apiv1playlistsiditems).
-`fileUri` is the item's URI as in the [playlist items](#get-apiv1playlistsiditems). `coverHash` names the track's cover
-for [`GET /api/v1/covers/{hash}`](#get-apiv1covershashsize), which the client fetches directly; it is empty without a
-cover, and the same for every track that shares the image. The plugin looks the cover up when it builds the state, once
-per track, as the player's own window does.
+- `state`: `playing`, `paused` or `stopped`.
+- `volume`: `0..1`.
+- `repeat`: `off`, `playlist` (the player repeats the playlist at its end) or `track`.
+- `radioCapture`: the playing stream is being recorded.
+- `track`: what the player plays or is paused on. `null` when stopped, though the player remembers what to restart.
+  - `index`, `playlistRevision`: the item's place, and the revision of the playlist it is valid for. When the playlist
+    changes, a new `player` event brings the current ones.
+  - `title`, `artist`, `album`: for a stream, what the station is playing now, not the station itself.
+  - `trackNumber`: the tag as written, `"3"` or `"3/12"`; empty when there is none.
+  - `coverHash`: the hash of the [cover](#get-apiv1covershash), the same for every track that shares the image; empty
+    without a cover.
+  - The rest is as in the [item](#the-item).
 
-The API sends nothing while the position merely advances: the client keeps time itself from the moment it received the
-state and reads it again when it comes back to the foreground. A seek, a track switch and every other change come
-through the [`player` event](#get-apiv1events).
+Nothing is sent while the position merely advances: the client keeps the time itself from the moment it got the state,
+and reads the state again when it comes back to the foreground. A seek, like any other change, comes with the
+[`player` event](#events).
 
 ### `GET /api/v1/player/cursor`
 
-Where the player's own window stands: the playing or paused track, or, while stopped, the active playlist and its
-focused item (the playback cursor when the focus is not on an item).
+Where the player's own window stands: the playing or paused track; while stopped, the active playlist and its focused
+item. A client reads it once, at its start, to open on that track; nothing tells of its changes.
+
+**Response**
 
 ```json
 { "playlistId": "{A1B2C3D4-...}", "index": 12 }
 ```
 
-`index` is `null` when the playlist has no item to point at, and the whole response is `null` without a loaded playlist.
-The client reads it once, when it starts, to open on that track; nothing pushes it afterwards, and the player's own
-selection and the client's stay independent.
+- `index`: `null` when the playlist has no item to point at.
+
+Without a loaded playlist the whole response is `null`.
 
 ### `POST /api/v1/player/play`
 
-With a body, plays one item:
+Plays one item. Without a body it does what the player's own play button does: resumes a paused track, or restarts the
+last one after a stop.
+
+**Body** (may be left out)
 
 ```json
 { "playlistId": "{A1B2C3D4-...}", "index": 12, "revision": 7 }
 ```
 
-`revision` is optional and works as in the group requests. Without a body the request does what the player's own play
-button does: resumes a paused track, and after a stop restarts the track the player last played. The response is an
-empty object.
+- `revision`: optional, as [everywhere](#playlists-items-and-revisions).
 
-Errors: `400 invalidBody`, `404 playlistNotFound`, `404 itemNotFound`, `409 playlistChanged`,
+**Errors:** `400 invalidBody`, `404 playlistNotFound`, `404 itemNotFound`, `409 playlistChanged`,
 `500 playlistUpdateFailed`, `500 playerCommandFailed`.
 
 ### `POST /api/v1/player/pause`, `.../stop`, `.../next`, `.../previous`
 
-The player's own commands, with no body. `pause` toggles the pause like the player's button, so it resumes a paused
-track. A command that has nothing to do, such as `pause` while stopped, succeeds and changes nothing. The response is an
-empty object.
+The player's own commands. They take no body.
 
-Errors: `500 playerCommandFailed`.
+`pause` works as the player's button, so it also resumes a paused track. A command that has nothing to do, such as
+`pause` while stopped, succeeds and changes nothing.
+
+**Errors:** `500 playerCommandFailed`.
 
 ### `PATCH /api/v1/player`
 
-Changes any of the settings below; the others stay as they are. An empty body is refused.
+Changes any of the values; those left out stay as they are. An empty object is refused.
+
+**Body**
 
 ```json
 { "position": 120.5, "volume": 0.5, "mute": false, "repeat": "playlist", "shuffle": false, "radioCapture": true }
 ```
 
-`position` is in seconds and applies to the playing track, `volume` is `0..1`, `repeat` is `off`, `playlist` or `track`;
-leaving `playlist` restores the player's default action at the end of the playlist (jump to the next one) unless it is
-set to do nothing. `radioCapture` records the playing stream; the player takes it only while its track is a stream,
-playing or paused, and refuses it otherwise. The response is an empty object.
+- `position`: seeks in the playing track.
+- `volume`: `0..1`.
+- `repeat`: `off`, `playlist` or `track`. Leaving `playlist` restores the player's default action at the end of the
+  playlist, the jump to the next one, unless it is set to do nothing.
+- `radioCapture`: records the playing stream. Refused while the track is not a stream.
 
-Errors: `400 invalidBody`, `500 playerCommandFailed` (also for `radioCapture` without a stream).
+**Errors:** `400 invalidBody`, `500 playerCommandFailed` (also for a refused `radioCapture`).
 
 ## Effects
 
-The player's sound: the balance, speed, tempo and pitch, the effects of its "Sound Effects: General" page and the
-equalizer with its preset library. The player's own windows and the frozen protocol's `Status` change the same values,
-and every change comes through the [`effects` event](#get-apiv1events).
+The sound of the player: the balance, speed, tempo and pitch, the effects of its page "Sound Effects: General" and the
+equalizer with its library of presets.
 
 ### `GET /api/v1/effects`
+
+**Response**
 
 ```json
 {
@@ -922,165 +1250,255 @@ and every change comes through the [`effects` event](#get-apiv1events).
     "auto": false,
     "preamp": 0.3,
     "preset": "Rock",
-    "bands": [{ "frequency": 31.5, "gain": 7.4 }, { "frequency": 43, "gain": 7 }, …]
+    "bands": [
+      { "frequency": 31.5, "gain": 7.4 },
+      { "frequency": 43, "gain": 7 }
+    ]
   }
 }
 ```
 
-The names are the SDK's and the ranges the player's own, which the SDK header understates for some: `balance` `-1..1`
-from left to right, `speed` and `tempo` `0.5..3` with `1` the normal rate, `pitch` `-10..10`, `echo`, `reverb`,
-`flanger` and `chorus` `0..1`, `trueBass` `0..2`, `enhancer` (the stereo enhancer) `1..5` with `1` off. `preamp` and
-each band's `gain` are in dB, `-15..15`; `frequency` is in Hz, and the player has 20 bands. `auto` is the player's
-automatic choice of a preset by the track's genre. `preset` names the preset whose gains the bands hold right now and is
-`null` while they match none, which the player's own windows call the custom setting: the player does not remember which
-preset was applied, so a preset changed by hand is no longer that preset. `revision` grows with every change; of two
-states, the one with the greater revision is the newer, which lets a client drop an event that arrives after a newer
-response.
+- `revision`: grows with every change. Of two states the one with the greater revision is the newer, so a client can
+  drop an event that arrives after a newer response.
+- `balance`: from left to right, `0` in the middle.
+- `speed`, `tempo`: `1` for the recorded one.
+- `pitch`: in semitones, `0` for the recorded one.
+- `echo`, `reverb`, `flanger`, `chorus`, `trueBass`, `enhancer`: each is off at its lowest value, which for the stereo
+  `enhancer` is `1`.
+- `equalizer`:
+  - `active`: the equalizer is on.
+  - `auto`: the player picks a preset by the genre of the track.
+  - `preamp`: in dB.
+  - `preset`: the preset whose gains the bands hold right now; `null` when they match none, as after a change by hand.
+  - `bands`: the 20 bands of the player, shortened here: `frequency` in Hz, `gain` in dB.
+
+How far each value goes is told by [the ranges](#get-apiv1effectsranges).
 
 ### `PATCH /api/v1/effects`
 
-Changes any of the values; the others stay as they are. `equalizer` takes any of `active`, `auto`, `preamp` and `bands`,
-the last naming only the bands to change by their index in the list above. An empty body is refused.
+Changes any of the values; those left out stay as they are. An empty object is refused.
+
+**Body**
 
 ```json
 { "balance": 0.1, "equalizer": { "active": true, "bands": [{ "index": 0, "gain": 3.5 }] } }
 ```
 
-A value outside its range is refused rather than clamped. The response is the state after the change, as `GET` returns
-it.
+- `balance` … `enhancer`: as in the state.
+- `equalizer`: any of `active`, `auto`, `preamp` and `bands`.
+- `bands`: only the bands to change, by their `index` in the state.
 
-Errors: `400 invalidBody`, `500 playerCommandFailed`.
+A value outside [its range](#get-apiv1effectsranges) is refused, not clamped.
+
+**Response:** the state after the change, as [`GET /api/v1/effects`](#get-apiv1effects) gives it.
+
+**Errors:** `400 invalidBody`, `500 playerCommandFailed`.
+
+### `GET /api/v1/effects/ranges`
+
+How far each value goes in the player that runs, and the step a control of it moves by.
+
+**Response**
+
+```json
+{
+  "balance": { "min": -1, "max": 1, "step": 0.01 },
+  "speed": { "min": 0.5, "max": 3, "step": 0.01 },
+  "tempo": { "min": 0.5, "max": 3, "step": 0.01 },
+  "pitch": { "min": -12, "max": 12, "step": 0.1 },
+  "echo": { "min": 0, "max": 1, "step": 0.01 },
+  "reverb": { "min": 0, "max": 1, "step": 0.01 },
+  "flanger": { "min": 0, "max": 1, "step": 0.01 },
+  "chorus": { "min": 0, "max": 1, "step": 0.01 },
+  "trueBass": { "min": 0, "max": 2, "step": 0.02 },
+  "enhancer": { "min": 1, "max": 5, "step": 0.04 },
+  "preamp": { "min": -15, "max": 15, "step": 0.1 },
+  "bandGain": { "min": -15, "max": 15, "step": 0.1 }
+}
+```
+
+- `bandGain`: of every band of the equalizer.
+
+The ranges differ between versions of the player and do not change while it runs. A client takes them from here and
+keeps none of its own.
 
 ### `GET /api/v1/effects/presets`
 
-The equalizer presets of the player's library, in its order:
+The presets of the player's equalizer, in its order. No event tells of a change of the list, so a client reads it again
+after its own changes.
+
+**Response**
 
 ```json
 [{ "name": "Rock" }, { "name": "Mine" }]
 ```
 
-Nothing announces a change of the list; a client reads it again after its own changes.
-
 ### `POST /api/v1/effects/presets`
 
-`{ "name": "Mine" }` keeps the equalizer's current gains as a preset: a new one, or the one of that name, whose gains
-are replaced. The name is trimmed and must be 1 to 100 characters long. The response is an empty object.
+Keeps the current gains of the equalizer as a preset: a new one, or the one of this name, whose gains are replaced.
 
-Errors: `400 invalidBody`, `500 playerCommandFailed`.
+**Body**
+
+```json
+{ "name": "Mine" }
+```
+
+- `name`: 1 to 100 characters without the spaces around it.
+
+**Errors:** `400 invalidBody`, `500 playerCommandFailed`.
 
 ### `POST /api/v1/effects/presets/apply`
 
-`{ "name": "Rock" }` sets the equalizer's bands to the preset's gains, so that the state then reports it as `preset`.
-The response is an empty object.
+Sets the bands of the equalizer to the gains of the preset.
 
-Errors: `400 invalidBody`, `404 presetNotFound`, `500 playerCommandFailed`.
+**Body**
 
-### `POST /api/v1/effects/presets/remove`
+```json
+{ "name": "Rock" }
+```
 
-`{ "name": "Mine" }` deletes the preset from the library. The response is an empty object.
-
-Errors: `400 invalidBody`, `404 presetNotFound`, `500 playerCommandFailed`.
+**Errors:** `400 invalidBody`, `404 presetNotFound`, `500 playerCommandFailed`.
 
 ### `POST /api/v1/effects/presets/rename`
 
-`{ "name": "Mine", "newName": "Evening" }` renames the preset; the new name is trimmed and checked like a saved one. A
-name another preset has is refused. The response is an empty object.
+Renames the preset.
 
-Errors: `400 invalidBody`, `404 presetNotFound`, `409 presetExists`, `500 playerCommandFailed`.
+**Body**
+
+```json
+{ "name": "Mine", "newName": "Evening" }
+```
+
+- `newName`: 1 to 100 characters without the spaces around it. The name of another preset is refused.
+
+**Errors:** `400 invalidBody`, `404 presetNotFound`, `409 presetExists`, `500 playerCommandFailed`.
+
+### `POST /api/v1/effects/presets/remove`
+
+Deletes the preset from the library.
+
+**Body**
+
+```json
+{ "name": "Mine" }
+```
+
+**Errors:** `400 invalidBody`, `404 presetNotFound`, `500 playerCommandFailed`.
 
 ## Covers
 
-A cover is served by the hash of its bytes, so that the tracks of an album, which mostly share one image, share one
-download and one entry in the browser's cache. The playing track's hash comes with the [player state](#get-apiv1player);
-an item's own URL only redirects to the hash. Both URLs take the same `size`.
+An image is served by the hash of its bytes, so the tracks of an album, which mostly share one image, share one download
+and one entry in the browser's cache. The hash of the playing track's cover comes with the [player](#get-apiv1player);
+for any other item, ask for the cover of the item, which redirects to the image.
 
-| Query  | Default |                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| ------ | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `size` |         | the longer side in pixels; the server only scales down, so an image that already fits is served as it is. Without it the image is the copy the player holds, which the player itself has scaled down to its own limit. `original` is the image as found in the tags or the folder, read from the file on every request, for saving it. The web client asks for `64`, `128`, `256` or `512`, so that one image serves the screens of one density |
-| `name` |         | the file name a browser offers when the image is saved, without the extension: the image comes with `Content-Disposition: inline` naming it, with the extension of its type. Characters a file system refuses become `_`. The item's URL passes it on to the image's                                                                                                                                                                            |
+### `GET /api/v1/playlists/{id}/items/{index}/cover`
 
-### `GET /api/v1/playlists/{id}/items/{index}/cover?key=…&size=…`
+Finds the cover of one item as the player's own window does: in the tags, in the folder and, when the player's settings
+allow it, on the internet.
 
-Looks the cover of one item up as the player's own window does: in the tags, in the folder and, when the player's
-settings allow it, on the internet. `key` is the item's `cover` value; it names the file in the URL and is checked
-against the item, so that an index that has moved does not serve another item's cover.
+**Query**
 
-The response is a `302` redirect to `GET /api/v1/covers/{hash}` with the same `size`, sent with
-`Cache-Control: no-store`: the redirect is asked for on every show, which is cheap, while the image it leads to stays in
-the browser's cache. A missing cover and a `key` the item no longer has are a `404 coverNotFound`, not cached either: a
-cover may be written into the tags at any time, and the plugin reads the file again after that.
+| Parameter | Default  | Meaning                                        |
+| --------- | -------- | ---------------------------------------------- |
+| `key`     | required | the `cover` of the [item](#the-item)           |
+| `size`    |          | passed on to the [image](#get-apiv1covershash) |
+| `name`    |          | passed on to the image                         |
 
-Errors: `400 invalidQuery`, `404 playlistNotFound`, `404 itemNotFound`, `404 coverNotFound`.
+The `key` is checked against the item, so that an index that has moved does not bring another item's cover.
 
-### `GET /api/v1/covers/{hash}?size=…`
+**Response:** `302` to [`GET /api/v1/covers/{hash}`](#get-apiv1covershash), with `Cache-Control: no-store`. A missing
+cover is not cached either, since it may be written into the tags at any time.
 
-The image named by the hash of its bytes, scaled to `size`. The hash is that of the player's copy whatever the `size`,
-the original included. JPEG stays JPEG and PNG stays PNG; the bytes never change under one hash, so the image is sent
-with `Cache-Control: private, max-age=31536000, immutable`.
+**Errors:** `400 invalidQuery`, `404 playlistNotFound`, `404 itemNotFound`, `404 coverNotFound`.
 
-The plugin keeps no copy of the images: it remembers the last few places each hash was seen, playlist items and files,
-and looks the cover up there again, since the player finds some covers only for an item, by artist and album in its own
-cache. After a restart it remembers nothing until the items are asked again, which the uncached redirect makes certain;
-the playing track's cover is found whether or not it was asked for. A hash the plugin does not know, or whose cover
-changed since, is a `404 coverNotFound` with `Cache-Control: no-store`.
+### `GET /api/v1/covers/{hash}`
 
-Errors: `400 invalidQuery`, `404 coverNotFound`.
+The image named by the hash.
+
+**Query**
+
+| Parameter | Default | Meaning                                                      |
+| --------- | ------- | ------------------------------------------------------------ |
+| `size`    |         | the longer side in pixels, or `original`                     |
+| `name`    |         | the file name to save the image under, without the extension |
+
+- `size`:
+  - Images are only scaled down; one that already fits is sent as it is.
+  - Without it the image is the copy the player holds, which the player has scaled down to a limit of its own.
+  - `original` is the image as found in the tags or the folder, for saving it.
+  - The web client asks for `64`, `128`, `256` or `512`.
+- `name`: adds `Content-Disposition: inline` with this name and the extension of the image. Characters a file system
+  refuses become `_`.
+
+**Response:** the image, with `Cache-Control: private, max-age=31536000, immutable`, as the bytes under one hash never
+change. The hash is that of the player's copy whatever the `size`.
+
+The plugin forgets the hashes when the player restarts, and answers `404 coverNotFound`, not to be cached, to one it
+does not know. Asking for the cover of the item again brings the current hash; the playing track's cover is always
+found.
+
+**Errors:** `400 invalidQuery`, `404 coverNotFound`.
 
 ## Files
 
-The computer the player runs on, for picking what to add. Needs the permission to browse files.
-
 ### `GET /api/v1/files`
 
-| Query        | Default |                                                                                                  |
-| ------------ | ------- | ------------------------------------------------------------------------------------------------ |
-| `path`       |         | the folder to list; without it, the roots                                                        |
-| `types`      | `audio` | comma-separated, which files to list: `audio`, `playlists`                                       |
-| `sort`       | `name`  | the order of the folders and of the files: `name`, or `modified` for the time of the last change |
-| `descending` | `false` | `true` reverses the order                                                                        |
+A folder of the computer the player runs on, for picking what to add. Needs the permission `browseFiles`.
 
-Without `path`, the drives (with their volume labels) on Windows, the file system root on Linux:
+**Query**
+
+| Parameter    | Default | Meaning                                                  |
+| ------------ | ------- | -------------------------------------------------------- |
+| `path`       |         | the folder to list; without it, the roots                |
+| `types`      | `audio` | the files to list, comma-separated: `audio`, `playlists` |
+| `sort`       | `name`  | `name`, or `modified` for the time of the last change    |
+| `descending` | `false` | `true` reverses the order                                |
+
+**Response** without `path`: the drives with their volume labels on Windows, the root of the file system on Linux.
 
 ```json
 { "roots": [{ "path": "C:\\", "label": "" }, { "path": "D:\\", "label": "Data" }] }
 ```
 
-With `path`, the folders and the files of the formats asked for, each in the order asked for; hidden and system entries
-are left out:
+**Response** with `path`: the folders and the files of the types asked for, without the hidden and system ones.
 
 ```json
 {
   "parent": "C:\\Music",
-  "folders": [{ "name": "Artist A", "path": "C:\\Music\\Artist A" }],
+  "folders": [{ "name": "Artist A", "path": "C:\\Music\\Album\\Artist A" }],
   "files": [
-    { "name": "Track One.mp3", "path": "C:\\Music\\Track One.mp3", "type": "audio", "size": 10655744 },
-    { "name": "Album.cue", "path": "C:\\Music\\Album.cue", "type": "playlist", "size": 1832 }
+    { "name": "Track One.mp3", "path": "C:\\Music\\Album\\Track One.mp3", "type": "audio", "size": 10655744 },
+    { "name": "Album.cue", "path": "C:\\Music\\Album\\Album.cue", "type": "playlist", "size": 1832 }
   ]
 }
 ```
 
-Names sort as the file manager of the player's system sorts them, with "Track 9" before "Track 10": on Windows in
-Explorer's order, elsewhere by the player's locale with runs of digits compared by value. `parent` is empty for a drive
-or the file system root. Paths are returned whole, so the client never joins them: the separator depends on the player's
-system. A CUE sheet counts as a playlist: the player expands it into its tracks when added, like a playlist file.
+- `parent`: the folder above; empty for a drive or the root of the file system.
+- `path`: whole, so that a client never joins paths: the separator depends on the player's system.
+- `type`: `audio` or `playlist`. A CUE sheet is a playlist: the player expands it into its tracks.
 
-Errors: `400 invalidQuery`, `403 browseFilesDisabled`, `404 pathInaccessible`.
+Names are sorted as the file manager of the player's system sorts them, "Track 9" before "Track 10".
+
+**Errors:** `400 invalidQuery`, `403 browseFilesDisabled`, `404 pathInaccessible`.
 
 ### `GET /api/v1/formats`
 
-The extensions the player opens, lower-case and without the dot:
+The extensions the player opens, in lower case and without the dot.
+
+**Response**
 
 ```json
-{ "audio": ["mp3", "flac", "ogg", "…"], "playlists": ["m3u", "m3u8", "pls", "cue", "…"] }
+{ "audio": ["mp3", "flac", "ogg"], "playlists": ["m3u", "m3u8", "pls", "cue"] }
 ```
 
 ## Timer
 
 The plugin's sleep timer: at its moment it does what it was told, on the player's computer. The player's own scheduler
-is a separate plugin the SDK does not reach, so a timer set there is not seen here, nor this one there. Every request
-needs the "Allow timer functions" permission of the plugin's options page.
+is apart from it: neither sees the timers of the other. Every route here needs the permission `scheduler`.
 
 ### `GET /api/v1/timer`
+
+**Response**
 
 ```json
 {
@@ -1096,27 +1514,41 @@ needs the "Allow timer functions" permission of the plugin's options page.
 }
 ```
 
-`supportedActions` are the actions this computer can do, in the order a client should offer them: `pause` pauses
-playback, `closePlayer` closes the player; `shutdown`, `reboot` and `logOff` do that to the computer after the player's
-own 10-second countdown dialog with a _Cancel_ button; `sleep` and `hibernate` do it at once and are listed only when
-the system has them. `timer` is `null` while no timer is set. `trigger` is what brings the moment: `after` a delay, `at`
-a time, `trackEnd` once `tracks` tracks have ended, the playing one first, or `playlistEnd` and `queueEnd` when the
-playlist or the playback queue ends. `expiresAt` is that moment in milliseconds since the Unix epoch, for `after` and
-`at` only; the client counts down from it, and `setAt`, when the timer was set, lets it show how far along it is.
-`waitTrackEnd` says the timer lets a track that is playing at that moment finish first, and `waitingTrackEnd` that it is
-doing so now. A timer waiting for tracks to end carries `tracksEnded` instead, how many have ended since it was set, and
-a `trackEnd` timer also `tracks` and `tracksLeft`:
+`supportedActions` are the actions this computer can do, in the order a client should offer them:
+
+- `pause`, `closePlayer`: pauses the playback, closes the player.
+- `shutdown`, `reboot`, `logOff`: do that to the computer, after the player's own countdown of 10 seconds with a
+  _Cancel_ button.
+- `sleep`, `hibernate`: at once; listed only when the system has them.
+
+`timer` is `null` while no timer is set. Its `trigger` is what brings the moment:
+
+| `trigger`     | The moment                                       | Fields of the timer                                     |
+| ------------- | ------------------------------------------------ | ------------------------------------------------------- |
+| `after`       | a delay after the timer was set                  | `setAt`, `expiresAt`, `waitTrackEnd`, `waitingTrackEnd` |
+| `at`          | a time                                           | `setAt`, `expiresAt`, `waitTrackEnd`, `waitingTrackEnd` |
+| `trackEnd`    | so many tracks have ended, the playing one first | `tracks`, `tracksLeft`, `tracksEnded`                   |
+| `playlistEnd` | the playlist has ended; one on repeat does not   | `tracksEnded`                                           |
+| `queueEnd`    | the playback queue has ended                     | `tracksEnded`                                           |
+
+- `setAt`, `expiresAt`: when the timer was set and when it fires; the client counts down by them.
+- `waitTrackEnd`: a track that is playing at the moment is let finish first.
+- `waitingTrackEnd`: that is happening now.
+- `tracks`, `tracksLeft`: how many tracks were to end and how many still are.
+- `tracksEnded`: how many have ended since the timer was set. A track ends by itself, by a switch to another one or by a
+  stop.
 
 ```json
 { "actions": ["pause"], "trigger": "trackEnd", "tracks": 3, "tracksLeft": 2, "tracksEnded": 1 }
 ```
 
-A track's end counts however it comes: by itself, by a switch to another track or by a stop. The end of the playlist and
-of the queue are as the player reports them when a track ends, so a playlist on repeat does not end.
+**Errors:** `403 schedulerDisabled`.
 
 ### `PUT /api/v1/timer`
 
-Sets the timer in place of the one set before, if any:
+Sets the timer, in place of the one set before.
+
+**Body**, one of:
 
 ```json
 { "actions": ["pause"], "trigger": "after", "seconds": 1800, "waitTrackEnd": true }
@@ -1130,25 +1562,33 @@ Sets the timer in place of the one set before, if any:
 { "actions": ["pause", "closePlayer"], "trigger": "trackEnd", "tracks": 3 }
 ```
 
-`actions` names one or more of `supportedActions`, with at most one of the computer's own (`shutdown`, `sleep`,
-`hibernate`, `reboot`, `logOff`); beside one of those `closePlayer` is left to the system. `after` takes `seconds`, a
-positive number; `at` takes `at`, a moment in the future in milliseconds since the Unix epoch; both take `waitTrackEnd`,
-`false` by default. Neither may lie more than a year ahead. `trackEnd` takes `tracks`, 1 to 1000, 1 by default. The
-response is the state as `GET` returns it; the [`timer` event](#get-apiv1events) carries the same object.
+- `actions`: one or more of `supportedActions`, with at most one of `shutdown`, `sleep`, `hibernate`, `reboot` and
+  `logOff`. Beside one of those, closing the player is left to the system.
+- `trigger`: one of the table above. `playlistEnd` and `queueEnd` take no more fields.
+- `seconds`: for `after`, a positive number.
+- `at`: for `at`, a moment in the future.
+- `waitTrackEnd`: for `after` and `at`, `false` by default.
+- `tracks`: for `trackEnd`, `1..1000`, 1 by default.
 
-Errors: `400 invalidBody`, `403 schedulerDisabled`.
+A moment more than a year ahead is refused.
+
+**Response:** the state, as [`GET /api/v1/timer`](#get-apiv1timer) gives it.
+
+**Errors:** `400 invalidBody`, `403 schedulerDisabled`.
 
 ### `DELETE /api/v1/timer`
 
-Cancels the timer; with none set it succeeds all the same. The response is an empty object.
+Cancels the timer. Succeeds with none set too.
 
-Errors: `403 schedulerDisabled`.
+**Errors:** `403 schedulerDisabled`.
 
 ## Settings
 
 ### `GET /api/v1/settings`
 
-What the client may know of the plugin's settings, grouped so that more can be added beside the permissions:
+What a client may know of the plugin's settings. The [`settings` event](#events) tells of their changes.
+
+**Response**
 
 ```json
 {
@@ -1165,62 +1605,77 @@ What the client may know of the plugin's settings, grouped so that more can be a
 }
 ```
 
-`permissions` are what the request may do: the permissions of its [session](#access), or without one the default ones of
-the plugin's options page, which never have `manageConnections`. The [`settings` event](#get-apiv1events) tells when
-they change. `uploadLimit` is the largest upload body in bytes and `uploadFileLimit` the most parts it may have, so that
-the client can refuse a bigger one before sending it.
+- `permissions`: the [permissions](#permissions) of the request.
+- `uploadLimit`: the largest body of an [upload](#post-apiv1playlistsidupload): 16 GB, 4 GB in the x86 build.
+- `uploadFileLimit`: the most parts it may have.
 
 ## Access
 
 Whom the API answers is a setting of the plugin, the access mode:
 
-- `open`: anyone in the network, without a session. Such a request has the default permissions of the plugin's options
-  page.
-- `approval`: the devices that were let in, each with a session and permissions of its own.
+- `open`: anyone in the network. A request without a session has the default [permissions](#permissions).
+- `approval`: only the devices that were let in, each with a session and permissions of its own.
 
-A device gets a session by asking for it. It makes a request; somebody allows it, at the player's computer or on a
-device whose session may manage [connections](#connections); the device, which asks for the state of its request
-meanwhile, is told a token. There is no password and no code: who allows a request knows its row by the name and the
-address of the device. The token is 32 random bytes in hex, of which the player keeps a hash. A session has no term: it
-ends when it is revoked or its device leaves. It is kept, in the player's profile too, once its device has used the
-token: one whose token was not used in ten minutes, as when the answer that told it was lost on its way, is closed, and
-none of them outlives a restart of the player. Sessions are the same in both modes; in the open one a device asks for a
-session to get more than the default permissions.
+### How a device gets in
 
-A token of no session is answered as a request without a token is: with the default permissions in the open mode, with
-`401` in the approval mode. So a device need not forget a token that was refused: the player that refused it may be
-another one that had the address for a while, and `GET /api/v1/access` tells whether a token is known.
+There is no password and no code: whoever allows a request knows it by the name and the address of the device.
 
-Nothing here is encrypted: whoever can read the network's traffic reads the tokens too. The approval mode keeps out the
-devices that merely are in the network, not one that listens to it.
+1. The device [makes a request](#post-apiv1accessrequests) and gets a `secret`.
+2. It [asks for the state](#post-apiv1accessrequestsstate) of the request every few seconds.
+3. Somebody allows the request, at the player's computer or on a device that may manage [connections](#connections).
+4. The device is told a `token`, and a session is opened for it. From then on it sends `Authorization: Bearer <token>`.
 
-Nor does plain HTTP tell a device which player it talks to: in another network another one may have the address. A
-device that sends its token by itself, as the Android app does, asks for a [proof](#post-apiv1accessproof) of its
-session first, and does not tell the token to a player that gives none. Over HTTPS, as through a proxy, the certificate
-tells the player, and a browser has no use for the proof: the page it would ask from is the address's own.
+It works the same in both modes; in the open one a device asks for a session to get more than the default permissions.
 
-The routes of a request, of the device and of the proof answer anyone, in either mode, and take a body of 4 KB at most.
+The routes of these steps, [`GET /api/v1/access/device`](#get-apiv1accessdevice) and [the proof](#post-apiv1accessproof)
+answer anyone, in either mode, and take a body of 4 KB at most.
+
+### Sessions and tokens
+
+- A session has no term: it ends when it is revoked or its device leaves.
+- A session whose token was not used within ten minutes is closed, and one not used before the player restarts does not
+  outlive the restart.
+- A token the player does not know is treated as none: `401` in the approval mode, the default permissions in the open
+  one. [`GET /api/v1/access`](#get-apiv1access) tells whether a token is known.
+- A device need not forget a token that was refused: the player that refused it may be another one that had the address
+  for a while.
+
+### What it does not protect from
+
+- Nothing here is encrypted: whoever can read the traffic of the network reads the tokens too. The approval mode keeps
+  out devices that merely are in the network, not one that listens to it.
+- Plain HTTP does not tell a device which player it talks to: in another network another one may have the address. A
+  device that sends its token by itself, as the Android app does, first asks for a [proof](#post-apiv1accessproof) that
+  the player has its session. A browser has no use for the proof, as the page that would ask comes from the same
+  address; over HTTPS, as through a proxy, the certificate tells the player.
 
 ### `GET /api/v1/access/device`
 
-The device as the player sees it, for the device to show before it asks: what a request of it would have.
+The device as the player sees it, for the device to show before it asks to be let in.
+
+**Response**
 
 ```json
 { "address": "192.168.1.5", "host": null }
 ```
 
-`address` and `host` are those of [a request](#post-apiv1accessrequests).
+- `address`, `host`: those a [request](#post-apiv1accessrequests) of this device would have.
 
 ### `POST /api/v1/access/requests`
 
 Asks to be let in.
 
+**Body**
+
 ```json
 { "name": "Chrome on Windows", "kind": "browser" }
 ```
 
-`kind` is `browser` or `app`. Of `name` the player keeps one line without spaces around it, at most 256 bytes, and
-without the characters that show nothing or turn the text around, by which a name could look like another.
+- `name`: the name of the device. The player keeps one line of at most 256 bytes, without the characters that show
+  nothing or turn the text around, by which a name could look like another.
+- `kind`: `browser` or `app`.
+
+**Response**
 
 ```json
 {
@@ -1233,50 +1688,72 @@ without the characters that show nothing or turn the text around, by which a nam
 }
 ```
 
-`secret`, 32 random bytes in hex, is what the device learns its answer by, and nobody else knows it. `id` names the row
-of the request to who allows it. `name` and `address` are the device as the player sees it, for the device to show
-beside "allow the connection": they are what the row is known by. `hasManagers` tells whether a connected device could
-allow the request, or the player's computer alone.
+- `id`: names the request to whoever allows it.
+- `secret`: 32 random bytes in hex, by which the device learns its answer. Nobody else is told it.
+- `name`, `address`: the device as the list of requests shows it. The device shows them too, so that its user knows
+  which row to allow.
+- `host`: the name the request was sent to, when it is not one of the computer's: in lower case, without the port.
+  Otherwise `null`.
+- `hasManagers`: a connected device could allow the request; otherwise only the player's computer can.
 
-`host` is the name the request was sent to when it is none of the computer's, in lower case and without the port; `null`
-for a request sent to an address or to a name of the computer. In the approval mode no name is refused, so that the
-player may stand behind a proxy with a domain of its own, and these routes need no token; a page of another site that
-has pointed its name at the player (DNS rebinding) can therefore ask for access too, from the address of the device it
-is open on. The name is what tells the two apart: the owner's own domain, or a site that asks for itself. Whoever allows
-a request with a `host` is shown the name and asked again; a client that manages connections does the same.
+A `host` is either the domain of the owner's own proxy or another site that has pointed its name at the player (DNS
+rebinding) and asks for itself, from the address of the device it is open on. So whoever allows a request with a `host`
+is shown the name and asked again, and a client that manages connections does the same.
 
-The list is kept in memory and holds eight requests that wait. A new one beyond that pushes out the oldest request of
-the address that holds the most, so that one address cannot take the whole list. A request lives ten minutes. Neither a
-refusal nor the sessions of an address hold back its next request.
+The player keeps up to eight waiting requests, each for ten minutes. A new one beyond that pushes out the oldest request
+of the address that has the most.
 
-Errors: `400 invalidBody`.
+**Errors:** `400 invalidBody`.
 
 ### `POST /api/v1/access/requests/state`
 
-What became of a request, by its secret: `{"secret": "9b1c…"}`. The device asks every few seconds; the request holds no
-connection open.
+What became of a request. The answer comes at once.
 
-| Answer                                      | Meaning                                                                                |
-| ------------------------------------------- | -------------------------------------------------------------------------------------- |
-| `{"state": "pending", "hasManagers": true}` | nobody has answered yet                                                                |
-| `{"state": "allowed", "token": "4e7a…"}`    | the device is let in: a session was opened for it with this answer, and this its token |
-| `{"state": "declined"}`                     | the request was declined; the device may make another at once                          |
+**Body**
 
-An answer other than `pending` is told once, and the request is gone with it. It waits for its device ten minutes from
-the moment it was given.
+```json
+{ "secret": "9b1c…" }
+```
 
-Errors: `400 invalidBody`, `404 accessRequestNotFound`.
+**Response**, one of:
+
+```json
+{ "state": "pending", "hasManagers": true }
+```
+
+```json
+{ "state": "allowed", "token": "4e7a…" }
+```
+
+```json
+{ "state": "declined" }
+```
+
+- `pending`: nobody has answered yet. `hasManagers` is as in the request.
+- `allowed`: the device is let in, and `token` is the token of its session.
+- `declined`: the device may make another request at once.
+
+An answer other than `pending` is told once, and the request is gone with it. It waits for its device for ten minutes.
+
+**Errors:** `400 invalidBody`, `404 accessRequestNotFound`.
 
 ### `POST /api/v1/access/requests/withdraw`
 
-Takes a request back, by its secret: `{"secret": "9b1c…"}`. The response is an empty object, whether the request was
-still there or not.
+Takes a request back. Succeeds whether or not it was still there.
 
-Errors: `400 invalidBody`.
+**Body**
+
+```json
+{ "secret": "9b1c…" }
+```
+
+**Errors:** `400 invalidBody`.
 
 ### `POST /api/v1/access/proof`
 
 Proves that the player has the session of a token, to a device that has not told it the token.
+
+**Body**
 
 ```json
 {
@@ -1285,26 +1762,30 @@ Proves that the player has the session of a token, to a device that has not told
 }
 ```
 
-`tokenId` names the session without telling the token: the SHA-256 of the SHA-256 of the token. `nonce` is 16 random
-bytes the device makes up for this one question. Like every hash here they are lower-case hex, and are hashed as that
-text.
+- `tokenId`: the SHA-256 of the SHA-256 of the token.
+- `nonce`: 16 random bytes the device makes up for this one question.
+
+**Response**
 
 ```json
 { "proof": "f9cda6df0e2eabd5a6311981f6c143e846a9ff75db48e3803f65d280d4404e11" }
 ```
 
-`proof` is the HMAC-SHA-256 of `nonce` by the SHA-256 of the token: what the player keeps of a token, and what nobody
-but its device can make. The example is of the token `4e7a`. The device compares the proof with its own. Asking is no
-use of the token: a session that was only proved is not kept.
+- `proof`: the HMAC-SHA-256 of `nonce`, with the SHA-256 of the token as the key. The device computes the same and
+  compares.
 
-The proof tells the player from another one at the address. It does not stop one who passes the question on to the
-player while the device waits, nor one who reads the traffic.
+All values are lower-case hex and are hashed as that text. The example is of the token `4e7a`.
 
-Errors: `400 invalidBody`, `404 sessionNotFound` for a token of no session.
+The question does not count as a use of the token. The proof does not stop one who passes the question on to the real
+player, nor one who reads the traffic.
+
+**Errors:** `400 invalidBody`, `404 sessionNotFound`.
 
 ### `GET /api/v1/access`
 
 Who the request is to the player.
+
+**Response**
 
 ```json
 {
@@ -1321,48 +1802,68 @@ Who the request is to the player.
 }
 ```
 
-`session` is `null` for a request without one. `created` is in milliseconds since 1970. `permissions` are the same
-object as in the [settings](#get-apiv1settings).
+- `mode`: the access mode, `open` or `approval`.
+- `session`: `null` for a request without one.
+- `permissions`: the [permissions](#permissions) of the request.
 
 ### `DELETE /api/v1/access/session`
 
-Ends the session of the request: its device leaves. The response is an empty object.
+Ends the session of the request: its device leaves.
 
-Errors: `404 sessionNotFound` for a request without a session.
+**Errors:** `404 sessionNotFound`.
 
 ### `POST /api/v1/access/tickets`
 
-A ticket for a request that cannot carry the token: a browser's `EventSource` and a link to a file send no header of the
-page's.
+A ticket for a request that cannot carry the token: a browser's `EventSource` and a link to a file send no headers of
+the page's.
+
+**Body**
 
 ```json
 { "path": "/api/v1/playlists/%7BA1B2C3D4-...%7D/items/file?uri=C%3A%5CMusic%5Ctrack.mp3" }
 ```
 
-`path` is the path and the query of the request to make, under `/api/` and of 8192 bytes at most. The answer is
-`{"ticket": "0f3b…"}`, and the request is made with the parameter `ticket` added to its query. A ticket is good for a
-`GET` of that one resource and for as long as the session lasts, but no longer than a minute; one for the
-[file of an item](#get-apiv1playlistsiditemsfileuri) is good for a day, so that a browser goes on with the file after a
-pause or a lost connection. The time is checked when a request begins: a file that is being sent is sent to its end.
-Within its time a ticket may be used again, and is not spent by a file sent whole. The resource is compared as the
-server reads it, not as text: the order of the parameters and the way they are escaped do not matter. Tickets are kept
-in memory, so none outlives a restart of the player; a session keeps 1024 of them, and beyond that a new one takes the
-place of its first.
+- `path`: the path and the query of the request to make, under `/api/`, of 8192 bytes at most.
 
-Errors: `400 invalidBody`, `404 sessionNotFound` for a request without a session.
+**Response**
+
+```json
+{ "ticket": "0f3b…" }
+```
+
+The request is then made with the parameter `ticket` added to its query.
+
+- A ticket is good for a `GET` of that one resource. The order of the parameters and the way they are escaped do not
+  matter.
+- It is good for a minute; one for the [file of an item](#get-apiv1playlistsiditemsfile) for a day, so that a browser
+  can go on with a download after a pause. The time is checked when a request begins.
+- Within its time it may be used again.
+- It ends with its session and with a restart of the player. A session has 1024 tickets at most; a new one beyond that
+  takes the place of its first.
+
+**Errors:** `400 invalidBody`, `404 sessionNotFound`.
 
 ## Connections
 
-The devices: those asking to be let in and the sessions of those that were. For a request whose permissions have
-`manageConnections`; any other is refused with `403 connectionsDisabled`. The player's options page shows the same
-lists.
+The devices: those asking to be let in and the sessions of those that were. The player's options page shows the same
+lists. Every route here needs the permission `manageConnections`.
 
 ### `GET /api/v1/connections`
+
+**Response**
 
 ```json
 {
   "requests": [
-    { "id": "5f0c3a9e2b7d4c18", "name": "Guest's phone", "kind": "app", "address": "192.168.1.7", "host": null, "created": 1797800100000, "allowed": false }
+    {
+      "id": "5f0c3a9e2b7d4c18",
+      "name": "Guest's phone",
+      "kind": "app",
+      "address": "192.168.1.7",
+      "host": null,
+      "created": 1797800100000,
+      "allowed": false
+    }
   ],
   "sessions": [
     {
@@ -1394,91 +1895,184 @@ lists.
 }
 ```
 
-Both lists are oldest first; the times are milliseconds since 1970. `address` of a session is where its last request
-came from, and `lastUsed` when. `current` marks the session of the request itself. `host` of a request is the
-[other name it came through](#post-apiv1accessrequests), to show beside its address and to ask about before it is
-allowed. An `allowed` request was allowed, and its device has not come for its session yet: the row stays until it does,
-under the name the session will have, and goes with the age of the answer if it never comes. `defaultPermissions` are
-those of the plugin's options page, which a client offers for a new device before they are changed.
+- `requests`: the requests for access, oldest first.
+  - `host`: the [other name it came through](#post-apiv1accessrequests), to show beside the address and to ask about
+    before the request is allowed.
+  - `allowed`: the request was allowed, and its device has not come for its session yet. The row then has the name the
+    session will have.
+- `sessions`: the sessions, oldest first.
+  - `lastUsed`, `address`: when the last request came, and where from.
+  - `current`: the session of this very request.
+- `defaultPermissions`: those of the plugin's options page, which a client offers for a new device.
+
+**Errors:** `403 connectionsDisabled`.
 
 ### `POST /api/v1/connections/requests/{id}/allow`
 
-Lets the device of a request in, with the permissions of the body: every one of the six named, as in
-`{"permissions": {…}}`. A `name` in the body, made fit for a list as the name of a request is, is the session's in place
-of the one the device asked with. The session opens when the device next asks for the state of its request; until then
-the row of the request is listed as `allowed`. The response is an empty object.
+Lets the device of a request in.
 
-A session gives no permission it lacks itself: such a request is refused, and the request for access waits on.
+**Body**
 
-Errors: `400 invalidBody`, `403 permissionNotHeld`, `404 accessRequestNotFound`.
+```json
+{
+  "permissions": {
+    "downloadTracks": true,
+    "uploadTracks": false,
+    "browseFiles": false,
+    "physicalDeletion": false,
+    "scheduler": false,
+    "manageConnections": false
+  },
+  "name": "Phone"
+}
+```
+
+- `permissions`: all six must be named. One that the giving session does not have is refused, and the request waits on.
+- `name`: the name of the session, optional; without it, the one the device asked with. The rules are those of the
+  [name in a request](#post-apiv1accessrequests).
+
+The session opens when the device next asks for the state of its request.
+
+**Errors:** `400 invalidBody`, `403 connectionsDisabled`, `403 permissionNotHeld`, `404 accessRequestNotFound`.
 
 ### `POST /api/v1/connections/requests/{id}/decline`
 
-Declines a request, which only takes its row away: the device is told and may ask again. The response is an empty
-object.
+Declines a request. The device is told, and may ask again. Takes no body.
 
-Errors: `404 accessRequestNotFound`.
+**Errors:** `403 connectionsDisabled`, `404 accessRequestNotFound`.
 
 ### `PATCH /api/v1/connections/sessions/{id}`
 
-Changes a session: its permissions, every one of the six named, its name, or both, as in
-`{"permissions": {…}, "name": "Phone"}`. Permissions it had stay even where the session of the request lacks them, and
-any may be taken away; one that the session did not have is given only by a session that has it, and a refusal of that
-changes nothing. The name is made fit for a list as the name of a request is; one of nothing is refused. The stream of
-the device hears a `settings` event at once. The response is an empty object.
+Changes the permissions of a session, its name, or both. The device hears a [`settings` event](#events) at once.
 
-Errors: `400 invalidBody`, `403 permissionNotHeld`, `404 sessionNotFound`.
+**Body:** `permissions` and `name`, as for [allowing a request](#post-apiv1connectionsrequestsidallow); at least one of
+them.
+
+- Any permission may be taken away, and those the session had may stay. One it did not have is given only by a session
+  that has it; otherwise the whole change is refused.
+
+**Errors:** `400 invalidBody`, `403 connectionsDisabled`, `403 permissionNotHeld`, `404 sessionNotFound`.
 
 ### `DELETE /api/v1/connections/sessions/{id}`
 
-Revokes a session. Its token lets in no more, and its event streams and uploads end. The response is an empty object.
+Revokes a session. Its token is no longer known, and its event streams and uploads end.
 
-Errors: `404 sessionNotFound`.
+**Errors:** `403 connectionsDisabled`, `404 sessionNotFound`.
 
 ### `DELETE /api/v1/connections/sessions`
 
-Ends every session, that of the request too, and drops every request for access: all devices ask again. The response is
-an empty object.
+Revokes every session, that of the request too, and drops every request for access: all devices have to ask again.
+
+**Errors:** `403 connectionsDisabled`.
 
 ## Events
 
 ### `GET /api/v1/events`
 
-A [Server-Sent Events](https://html.spec.whatwg.org/multipage/server-sent-events.html) stream (`text/event-stream`). The
-server sends `retry: 3000` first, so a browser `EventSource` reconnects three seconds after a drop, then one event per
-change; the payload is a JSON object.
+A stream of [Server-Sent Events](https://html.spec.whatwg.org/multipage/server-sent-events.html) (`text/event-stream`),
+one event per change, with a JSON object as `data`.
 
-| `event`          | When                                                                                                                                                                                                                                                                                       | `data`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `hello`          | right after connecting, and again when the player is renamed or its access mode changed in the plugin settings, or its update check finds another version                                                                                                                                  | `{"pluginVersion": "3.0.0.0", "aimpVersion": "v6.00.3090", "name": "DESKTOP-OFFICE", "pluginUpdate": {"version": "2.0.3", "published": "2026-12-03"}, "access": "open", "features": {"groupShuffle": true}}` — `name` is the one set in the plugin settings, else the computer's; `pluginUpdate` is the newer published release of the plugin its update check found, with the day it came out (`YYYY-MM-DD` in UTC, `null` where GitHub did not say), `null` for none (plugins before 3.0 leave it out); `access` is the [access mode](#access), `open` or `approval` (plugins before 3.0 leave it out too); `features.groupShuffle` tells whether the player has the group shuffles of the [sort](#post-apiv1playlistsidsort); compare `pluginVersion` with the previous connection's to learn that the plugin was updated while the page was open |
-| `player`         | playback state, track, a seek, volume, mute, repeat, shuffle, radio capture, or a change of the playing playlist that may have moved the track's index                                                                                                                                     | the same object as [`GET /api/v1/player`](#get-apiv1player)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| `playlists`      | a playlist was added, removed, renamed or its content changed                                                                                                                                                                                                                              | `{"playlists": [{"id": "{A1B2C3D4-...}", "revision": 7}, …]}` — every loaded playlist with its current revision                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| `queue`          | an entry was added, removed or moved, the player took the next track out, or the queue was suspended or resumed                                                                                                                                                                            | `{"revision": 12, "count": 3, "suspended": false}` — enough for a badge; the list itself is [`GET /api/v1/queue`](#get-apiv1queue)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| `timer`          | the sleep timer was set, cancelled or fired, or began to wait for the end of the playing track                                                                                                                                                                                             | the same object as [`GET /api/v1/timer`](#get-apiv1timer)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| `effects`        | the balance, speed, tempo, pitch, a sound effect or the equalizer changed, in the player's window or through the API                                                                                                                                                                       | the same object as [`GET /api/v1/effects`](#get-apiv1effects)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| `settings`       | what the stream's request may do changed: the permissions of its session, or the default ones on the plugin's options page                                                                                                                                                                 | the same object as [`GET /api/v1/settings`](#get-apiv1settings), with the permissions of the stream's own session                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| `accessRequests` | right after `hello`, and when the list of the requests that wait for an answer changes: a device asked to be let in, or its request was answered, withdrawn or grew too old. Only on the stream of a session that may manage [connections](#connections)                                   | `{"requests": […]}` — the rows that wait for an answer, as in [`GET /api/v1/connections`](#get-apiv1connections); empty while the plugin's setting to tell of the requests is off, so that a client shows no mark of them, and told empty once to a session that manages connections no more                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| `connections`    | the lists of [`GET /api/v1/connections`](#get-apiv1connections) changed: a request was made, answered, withdrawn or grew too old, a device came for its session, or a session was renamed, given other permissions or revoked. Only on the stream of a session that may manage connections | `{}` — the lists are asked for anew; a client that shows them needs to ask again by itself only for the time each device was last heard                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| `ping`           | after 30 s in which the stream sent nothing                                                                                                                                                                                                                                                | `{}` — nothing changed                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| `shutdown`       | the player is closing; the stream ends after it                                                                                                                                                                                                                                            | `{}` — tells a closed player from a lost connection, which ends the stream without a word                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `event`                             | When                                                                | `data`                                   |
+| ----------------------------------- | ------------------------------------------------------------------- | ---------------------------------------- |
+| [`hello`](#hello)                   | first, and when something in it changes                             | the player and the plugin                |
+| [`player`](#player-1)               | the playback, the track or its place, a seek, the volume or a mode  | as [`GET /player`](#get-apiv1player)     |
+| [`playlists`](#playlists-1)         | a playlist was added, removed or changed                            | the revisions of all playlists           |
+| [`queue`](#queue-1)                 | the queue changed, was suspended or resumed                         | its revision and length                  |
+| `effects`                           | a value of the sound or of the equalizer changed                    | as [`GET /effects`](#get-apiv1effects)   |
+| `timer`                             | the timer was set, cancelled or fired, or began to wait for a track | as [`GET /timer`](#get-apiv1timer)       |
+| `settings`                          | the permissions of the stream's request changed                     | as [`GET /settings`](#get-apiv1settings) |
+| [`accessRequests`](#accessrequests) | after `hello`, and when the waiting requests for access change      | the waiting requests                     |
+| [`connections`](#connections-1)     | a request for access or a session changed                           | `{}`                                     |
+| [`ping`](#keeping-the-stream)       | nothing was sent for 30 seconds                                     | `{}`                                     |
+| [`shutdown`](#keeping-the-stream)   | the player is closing; the stream ends after it                     | `{}`                                     |
 
-A stream ends when its session is revoked, and one let in without a session when the access mode turns to approval.
+**Errors:** `503` with `Retry-After: 3` and no body, when there are too many streams: see
+[Limits](#limits-of-the-streams).
 
-A track switch raises several player changes within a few milliseconds, with a stopped player in between, and a slider
-dragged in the player's window raises an effects change per step, as one queue request raises a queue change per item;
-the stream waits for a 100 ms lull, for a second at most, and sends one `player`, `queue` or `effects` event with the
-state after the burst.
+#### `hello`
 
-The `ping` keeps intermediaries from closing an idle connection, lets the server notice a client that went away, and
-lets a client notice a connection that died without a word, which a browser's `EventSource` goes on calling open: a
-stream silent for longer than two pings is dead. It is an event rather than a comment line because scripts never see
-comments. On player shutdown the stream sends `shutdown` and ends; while the player is down, a proxy in front of it
-answers the reconnection with an error status, on which a browser's `EventSource` gives up for good — a client that
-wants to outlive a restart reopens the stream itself.
+```json
+{
+  "pluginVersion": "3.0.0.0",
+  "aimpVersion": "v6.00.3105",
+  "name": "DESKTOP-OFFICE",
+  "pluginUpdate": { "version": "3.0.1", "published": "2026-12-03" },
+  "access": "open",
+  "features": { "groupShuffle": true, "thumbnailsSetting": true, "groupAutoCollapse": true, "playlistTempo": true }
+}
+```
 
-Each open stream occupies one worker thread of the HTTP server, like the long polls of the frozen protocol, so they are
-capped together: at most 16 per client address, and 56 for all clients of a network interface (of its 64 workers). A
-stream beyond that is answered `503` with `Retry-After: 3`, which a browser's `EventSource` takes as final; the web
-client reopens it itself, 3 s after a failure and twice as long after each further one in a row, up to 30 s. A stream
-whose client went away, or on an interface that goes away, ends within a second and gives its place back. Connections
-that find every worker busy wait in a queue of 64, beyond which they are closed.
+- `pluginVersion`: compare it with that of the previous connection to learn that the plugin was updated while the page
+  was open.
+- `name`: the name of the player: the one set in the plugin settings, else the computer's.
+- `pluginUpdate`: the newer release of the plugin its update check found; `null` for none. `published` is the day it
+  came out, `YYYY-MM-DD` in UTC, or `null` when it is not known.
+- `access`: the [access mode](#access), `open` or `approval`.
+- `features`: what the player that runs has:
+  - `groupShuffle`: the shuffles of groups in the [sort](#post-apiv1playlistsidsort);
+  - `thumbnailsSetting`: `showThumbnails` as a setting of its own;
+  - `groupAutoCollapse`: the setting `autoCollapse`;
+  - `playlistTempo`: a tempo of a playlist's own.
+
+Plugins before 3.0 leave out `pluginUpdate`, `access` and every feature but `groupShuffle`.
+
+#### `player`
+
+The same object as [`GET /api/v1/player`](#get-apiv1player). It also comes when a change of the playing playlist may
+have moved the index of the track.
+
+#### `playlists`
+
+```json
+{ "playlists": [{ "id": "{A1B2C3D4-...}", "revision": 7 }] }
+```
+
+Every loaded playlist with its current revision: those whose revision is new are to be reloaded.
+
+#### `queue`
+
+```json
+{ "revision": 12, "count": 3, "suspended": false }
+```
+
+Enough for a badge; the list itself is [`GET /api/v1/queue`](#get-apiv1queue).
+
+#### `accessRequests`
+
+Only for a session with the permission `manageConnections`.
+
+```json
+{ "requests": [] }
+```
+
+- `requests`: the requests nobody has answered yet, as in [`GET /api/v1/connections`](#get-apiv1connections). Always
+  empty while the plugin's setting to tell of the requests is off.
+
+A session that loses the permission is sent an empty list once.
+
+#### `connections`
+
+Only for a session with the permission `manageConnections`. The lists are to be asked for anew with
+[`GET /api/v1/connections`](#get-apiv1connections). The event does not come for a new `lastUsed` alone.
+
+#### Bursts
+
+A track switch, a dragged slider or a large addition to the queue raises many changes in a row. The stream waits until
+nothing has changed for 100 ms, but no longer than a second, and sends one event with the state after the burst.
+
+#### Keeping the stream
+
+- The server sends `retry: 3000` first, so a browser's `EventSource` reconnects three seconds after a loss.
+- A `ping` comes when nothing else was sent for 30 seconds. A stream silent for longer than two pings is dead, though an
+  `EventSource` goes on calling it open: open it again.
+- `shutdown` tells a closed player from a lost connection.
+- An `EventSource` gives up for good when it is answered with an error status, such as a proxy's while the player is
+  down, or `503`. A client that is to outlive that opens the stream again itself. The web client does so after 3
+  seconds, and after twice as long each further time, up to 30 seconds.
+- A stream ends when its session is revoked, and one without a session when the access mode turns to `approval`.
+
+#### Limits of the streams
+
+At most 16 streams are open for one client address, and 56 for one network interface of the player's computer, the long
+polls of the frozen protocol included. One beyond that is answered `503`. The place of a client that went away is free
+again within a second.

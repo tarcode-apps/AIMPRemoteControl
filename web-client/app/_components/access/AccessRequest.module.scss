@@ -110,6 +110,11 @@
     width: 64px;
     height: 64px;
 
+    // Room for the rings, clear of the card's edge and the title.
+    .card & {
+        margin: 12px 0;
+    }
+
     .split & {
         width: 96px;
         height: 96px;
@@ -167,7 +172,6 @@
     align-self: stretch;
     gap: 8px;
     margin-top: 24px;
-    user-select: none;
 
     .split & {
         flex-direction: row;
@@ -276,24 +280,29 @@
     font-weight: var(--font-weight-medium);
 }
 
-// Before the request, the name in the card is a field: the device names itself.
+// Before the request, the name in the card is a field: the device names itself. The pencil lies over its end.
 .deviceNameLine {
     --icon-size: 18px;
+    --text-field-end: 26px;
 
-    display: flex;
+    display: grid;
     align-items: center;
-    gap: 6px;
     font-size: 16px;
     font-weight: var(--font-weight-medium);
 
+    > * {
+        grid-area: 1 / 1;
+    }
+
     > span {
+        justify-self: end;
         color: var(--color-text-secondary);
+        pointer-events: none;
     }
 }
 
 .deviceNameField {
-    flex: 1;
-    min-width: 0;
+    width: 100%;
 }
 
 .deviceAddress {

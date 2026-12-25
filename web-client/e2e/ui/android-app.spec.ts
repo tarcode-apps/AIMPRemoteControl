@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import { allPermissions, noPermissions, type SeededSession } from '../lib/aimp';
+import type { Api } from '../lib/api';
 import { expect, test, withPluginSettings } from './fixtures';
 import type { App } from './pages/app';
 import type { ListScreen } from './pages/list-screen';
@@ -566,6 +567,7 @@ test.describe('in the Android app', () => {
         await favorites.rowAction('Bravo', t('favorites.remove'));
         await expect.poll(lastTold).toEqual(change(14, { change: 'remove', fileUris: [playlist.files[1]] }));
         await favorites.more(t('favorites.clear'));
+        await app.dialogButton(t('actions.clear')).click();
         await expect(favorites.list.getByText(t('favorites.empty'))).toBeVisible();
         await expect.poll(lastTold).toEqual(change(15, { change: 'clear' }));
     });
@@ -758,6 +760,85 @@ test.describe('in the Android app of a device that manages connections', () => {
         await app.dialogButton(t('actions.close')).click();
         await expect(connections).toBeHidden();
         await appTells(page, { type: 'showConnections' });
+        await expect(connections).toBeVisible();
+    });
+
+    // A device that asks to be let in, and what takes its request back.
+    async function askForAccess(api: Api, name: string) {
+        const asked = await api.post<{ id: string; secret: string }>('/access/requests', { name, kind: 'app' });
+        expect(asked.status).toBe(200);
+        const { id, secret } = asked.body!;
+        return { id, withdraw: () => api.post('/access/requests/withdraw', { secret }) };
+    }
+
+    test('show the request the app asks for, in place of another device', async ({ api, app, page }) => {
+        const names = ['first', 'second'].map(name => `rc-e2e ${name} ${test.info().project.name}`);
+        const first = await askForAccess(api, names[0]);
+        await page.addInitScript(token => Object.assign(window, { appToken: token }), manager.token);
+        await standInForApp(page, ['api']);
+        await appTellsAtHello(page, [{ type: 'showConnections', requestId: first.id }]);
+        await app.goto('/');
+        const connections = page.getByRole('dialog', { name: t('connections.title') });
+        const [firstDialog, secondDialog] = names.map(name => page.getByRole('dialog', { name }));
+        const leaverDialog = page.getByRole('dialog', { name: leaver.name });
+        const nameOf = (dialog: typeof firstDialog) => dialog.getByRole('textbox', { name: t('access.deviceName') });
+        await expect(firstDialog).toBeVisible();
+        await expect(firstDialog).toContainText(t('connections.waitsSince', { time: t('connections.justNow') }));
+
+        // Asked for once more, it keeps what was typed.
+        await nameOf(firstDialog).fill('Typed before');
+        await appTells(page, { type: 'showConnections', requestId: first.id });
+        await page.waitForResponse('**/api/v1/connections');
+        await expect(nameOf(firstDialog)).toHaveValue('Typed before');
+        // Back closes it alone.
+        await page.goBack();
+        await expect(firstDialog).toBeHidden();
+        await expect(connections).toBeVisible();
+
+        // Over the question about another device, whose dialog goes with it.
+        await connections.getByTestId('session').filter({ hasText: leaver.name }).click();
+        await leaverDialog.getByRole('button', { name: t('connections.revoke') }).click();
+        const question = page.getByRole('dialog', { name: t('connections.revoke') });
+        await expect(question).toBeVisible();
+        const second = await askForAccess(api, names[1]);
+        await appTells(page, { type: 'showConnections', requestId: second.id });
+        await expect(secondDialog).toBeVisible();
+        await expect(question).toBeHidden();
+        await expect(leaverDialog).toBeHidden();
+        await page.goBack();
+        await expect(secondDialog).toBeHidden();
+        await expect(connections).toBeVisible();
+
+        // Over an open menu, whose own step back goes with it: the next one closes the list.
+        await connections.getByRole('button', { name: t('connections.more') }).click();
+        await expect(page.getByRole('menuitem', { name: t('connections.endAll') })).toBeVisible();
+        await appTells(page, { type: 'showConnections', requestId: second.id });
+        await expect(secondDialog).toBeVisible();
+        await expect(page.getByRole('menuitem', { name: t('connections.endAll') })).toBeHidden();
+        await page.goBack();
+        await expect(secondDialog).toBeHidden();
+        await expect(connections).toBeVisible();
+        await page.goBack();
+        await expect(connections).toBeHidden();
+
+        // Declined there, it is gone from the list, and the other one waits on.
+        await appTells(page, { type: 'showConnections', requestId: second.id });
+        await secondDialog.getByRole('button', { name: t('connections.decline') }).click();
+        await expect(secondDialog).toBeHidden();
+        await expect(connections.getByTestId('access-request')).toHaveText([new RegExp(names[0])]);
+
+        // An app that names no request brings the list back.
+        await connections.getByTestId('session').filter({ hasText: leaver.name }).click();
+        await expect(leaverDialog).toBeVisible();
+        await appTells(page, { type: 'showConnections' });
+        await expect(leaverDialog).toBeHidden();
+        await expect(connections).toBeVisible();
+
+        // One taken back meanwhile is told of.
+        await first.withdraw();
+        await appTells(page, { type: 'showConnections', requestId: first.id });
+        await expect(app.toast).toHaveText(t('connections.requestGone'));
+        await expect(firstDialog).toBeHidden();
         await expect(connections).toBeVisible();
     });
 

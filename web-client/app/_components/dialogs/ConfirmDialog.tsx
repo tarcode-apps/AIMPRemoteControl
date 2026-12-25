@@ -3,8 +3,8 @@
 import { errorMessage } from '@/app/_api/helpers/errors';
 import { useTranslation } from 'react-i18next';
 import { TextButton } from '../buttons';
-import { Dialog } from '../dialogs';
 import styles from './ConfirmDialog.module.scss';
+import { Dialog } from './Dialog';
 
 // Asks before something is done that the page does not undo: Cancel, and the
 // action by its name, which is the title's unless another is given.

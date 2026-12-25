@@ -32,9 +32,9 @@ What a run needs:
 
 The run starts a **throwaway copy** of the installed AIMP: its binaries are copied into `e2e/runtime/aimp/`, the built
 plugin is linked into its `Plugins`, and a clean profile is seeded with every permission of the plugin on, the open
-access mode, the old app let in without a password and the sound muted. Nothing of your own profile is read or written.
-The copy is closed when the run ends and rebuilt from scratch on the next one; it stays in `runtime/` for a look in
-between.
+access mode, the old app let in without a password, the sound muted and the player's English as its language: the tests
+read its names of the macro categories. Nothing of your own profile is read or written. The copy is closed when the run
+ends and rebuilt from scratch on the next one; it stays in `runtime/` for a look in between.
 
 Everything a run creates is under `e2e/runtime/` (ignored by git): `aimp/` the throwaway player and its profile
 (`aimp.pid` its process), `media/` the generated tracks (a passed test's are removed after it, a failed test's stay for
@@ -49,9 +49,9 @@ usual ones afterwards (`withPluginSettings` in `fixtures.ts`); `ui/events.spec.t
 event stream back. They are skipped with `E2E_PLAYER_URL`, since a player the run did not start cannot be restarted.
 
 To test a player that is already running instead, set `E2E_PLAYER_URL` (e.g. `http://127.0.0.1:3333`); it must have
-every permission on, the open access mode and the old app let in without a password, and the tests will change its
-state: playback, queue, timer, equalizer. `E2E_CLIENT_URL` points the UI tests at another client, such as the dev server
-on `http://localhost:3334`.
+every permission on, the open access mode, the old app let in without a password and English as its language, and the
+tests will change its state: playback, queue, timer, equalizer. `E2E_CLIENT_URL` points the UI tests at another client,
+such as the dev server on `http://localhost:3334`.
 
 ## Layout
 

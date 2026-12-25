@@ -6,10 +6,11 @@ import { media } from '@/app/_styles/media';
 import ArrowBackIcon from '@iconify-icons/material-symbols/arrow-back';
 import MenuIcon from '@iconify-icons/material-symbols/menu';
 import clsx from 'clsx';
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { IconButton } from '../buttons';
+import { DialogHostContext } from '../dialogs';
 import { Icon, type IconSvg } from '../icons';
 import { usePlayerPanel } from '../player';
 import { useDrawer } from '../sidenav';
@@ -62,6 +63,27 @@ export function Screen({
     const barMerged = useMediaQuery(media.barMerged);
     const toolbarInPlayer = toolbar != null && withPlayer && barMerged && toolbarSlot !== null;
     const hasToolbar = toolbar != null && !toolbarInPlayer;
+
+    // The toolbar keeps one place in the tree wherever it shows, so that what it
+    // has open, such as a dialog with what was typed in it, outlives a turn of the
+    // phone: it is drawn in an element of its own, which goes from the one bar to
+    // the other. Its dialogs stand in the screen, as moving one would close it.
+    const [places, setPlaces] = useState<{ toolbar: HTMLElement; dialogs: HTMLElement } | null>(null);
+    const footer = useRef<HTMLElement>(null);
+    const takePlaces = useCallback((dialogs: HTMLElement | null) => {
+        if (!dialogs) return;
+        const place = document.createElement('div');
+        place.className = styles.place;
+        setPlaces({ toolbar: place, dialogs });
+        return () => place.remove();
+    }, []);
+    useLayoutEffect(() => {
+        const bar = toolbarInPlayer ? toolbarSlot : footer.current;
+        if (!places || !bar || places.toolbar.parentElement === bar) return;
+        // A menu closes without a word when its element is moved; closed first, it tells.
+        places.toolbar.querySelectorAll<HTMLElement>(':popover-open').forEach(shown => shown.hidePopover());
+        bar.append(places.toolbar);
+    }, [places, toolbarInPlayer, toolbarSlot]);
 
     // The focus asked for this screen goes to its list, else to the screen itself;
     // checked after each render, as the asking may come before the screen shows.
@@ -123,14 +145,18 @@ export function Screen({
                 </div>
             )}
             <div className={styles.body}>{children}</div>
-            {hasToolbar && <footer className={styles.toolbar}>{toolbar}</footer>}
-            {toolbarInPlayer &&
+            {toolbar != null && (
+                <footer ref={footer} className={clsx(styles.toolbar, toolbarInPlayer && styles.away)} />
+            )}
+            {toolbar != null &&
+                places &&
                 createPortal(
-                    <div className={styles.toolbarInPlayer} {...toolbarGesture}>
-                        {toolbar}
+                    <div className={styles.place} {...(toolbarInPlayer ? toolbarGesture : undefined)}>
+                        <DialogHostContext value={places.dialogs}>{toolbar}</DialogHostContext>
                     </div>,
-                    toolbarSlot,
+                    places.toolbar,
                 )}
+            <div ref={takePlaces} className={styles.place} />
         </div>
     );
 }

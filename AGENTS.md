@@ -114,16 +114,14 @@ Things that bite:
 
 - **The old app is one folder.** Everything only the old Android app needs is in `plugin/src/oldApp/`: one command class
   per RPC method / HTTP endpoint in `rpcApi/` (namespace `rpcapi`; they implement `rpcapi::ICommand`), the JSON-RPC
-  dispatch, the Digest login (`digestAuthenticator.*`), the UDP discovery responder (`serviceDiscoveryServer.*`) and the
-  tab of the options page (`oldAppTab.*`). The rest of the plugin comes there in two places: `plugin.cpp` for the class
-  `OldApp` and `ui/optionsFrame.cpp` for the tab; removing the old app is removing the folder, those two places,
-  `Settings::OldApp` and the tests of the folder's code. The server knows nothing of it: `OldApp` maps its routes, all
-  outside `/api`, and gives the server an `IRequestGuard` that lets their requests in — `404` while the app is turned
-  off, Digest while it has a password, anyone otherwise — and whose revision changes with the switch and the login,
-  which ends the long polls let in before. The switch (`OldApp\Enabled` of the profile) is decided at the first start
-  with it: on for a profile the plugin has run with, which 2.0 left its nonce key in and 1.3 the switch of the password
-  once its options were applied, off for a new one. So is the access mode (`Access\Mode`): approval for a new profile,
-  and for one that had a password, open otherwise. A password opens nothing of `/api`.
+  dispatch, the Digest login, the UDP discovery responder and the tab of the options page. The rest of the plugin comes
+  there in two places: `plugin.cpp` for the class `OldApp` and `ui/optionsFrame.cpp` for the tab; removing the old app
+  is removing the folder, those two places, `Settings::OldApp` and the tests of the folder's code. The server knows
+  nothing of it: `OldApp` maps its routes, all outside `/api`, and gives the server the `IRequestGuard` that lets their
+  requests in. A password opens nothing of `/api`. Whether the old app is on (`OldApp\Enabled`) and the access mode
+  (`Access\Mode`) are decided once, at the first start with a profile: the old app is on for a profile an earlier plugin
+  ran with and off for a new one; the mode is approval for a new profile and for one that had a password, open
+  otherwise.
 
 - **Thread affinity.** HTTP requests run on httplib worker threads, but AIMP SDK objects must be used on the player's
   main thread. Marshal with the helpers in `plugin/src/helpers/mainThreadRunner.h`: blocking `RunOnMainThread` for
@@ -131,6 +129,14 @@ Things that bite:
   deadlock against `Finalize`).
 - **AIMP SDK style.** COM-like: `QueryInterface`/`AddRef`/`Release`, `HRESULT` returns, `IAIMPString` for strings. Use
   the RAII/helper wrappers in `plugin/src/helpers/aimpHelper.h` rather than manual reference counting.
+- **A playlist's settings are written by the group.** Its view, grouping and formatting are each the playlist's own or
+  the player's general ones (`*_OVERRIDEN`). The player keeps what a playlist was given while a group is not its own,
+  and brings it back with the group, so `player::SetPlaylistSettings` writes a group whole, never one value of it. The
+  words of the menu of macros (`player/templateMacros.*`) are the player's, in its language, never the client's
+  translations.
+- **The ranges of the sound are told in one place**, `PlayerFeatures::Sound`, filled in `player/playerFeatures.cpp` by
+  the player's build until the player tells them itself. The web API checks by it and hands it out
+  (`GET /api/v1/effects/ranges`), the old app's percents are scaled by it, and the web client keeps no range of its own.
 - **Long polling.** The app keeps up to four `SubscribeOnAIMPStateUpdateEvent` requests pending (~10 min each) and opens
   a new TCP connection per request. Related: the digest-auth nonce lifetime (15 min) is deliberately longer than the
   long-poll timeout. Long polls and SSE streams each hold a worker, so they take a `requestScope::LongRequestSlot`
@@ -146,40 +152,28 @@ Things that bite:
   everything else in the open access mode. It does so before authentication, so that no challenge makes a browser ask
   for the password. In the approval mode no name is refused, so that a proxy with a domain of its own works; a request
   for access, the one thing done there without a token, carries the foreign name it came through
-  (`requestScope::ForeignHost`), and whoever allows it is shown the name and asked again. The names are the computer's
-  own and the PTR names the name servers give its addresses (`plugin/src/server/ownHostNames.*`), asked through the
-  system (`helpers/reverseDns.*`) so that it leaves out the computer's own name, which it answers with for the
-  computer's addresses: `DnsQueryEx` with `DNS_QUERY_WIRE_ONLY` on Windows, and on Linux systemd-resolved over its own
-  socket with `NO_SYNTHESIZE`, or `res_nquery` where it does not run. They are asked on a thread of their own and for
-  three seconds at most, the query cancelled after that and when the plugin stops: Windows itself waits twelve for a
-  name server that is not there. Each address is asked about on its own; no answer, which is not the name servers'
-  answer that there is no such name, leaves it the names it had. A request by an unknown name waits two. The rules are
-  in `plugin/src/server/requestOrigin.*`, which reads the headers with httplib's own URL parser; both have unit tests.
+  (`requestScope::ForeignHost`), and whoever allows it is shown the name and asked again. The names of the computer are
+  its own and the PTR names of its addresses (`plugin/src/server/ownHostNames.*`, `helpers/reverseDns.*`), asked on a
+  thread of their own and for three seconds at most. The rules are in `plugin/src/server/requestOrigin.*`; both have
+  unit tests.
 - **The API answers by the access mode.** `plugin/src/access/` holds who may use `/api`: the sessions of the devices
-  (bearer tokens, of which the profile keeps hashes, once the device has used its token: an unused one is closed in ten
-  minutes), the requests of devices to be let in (in memory, eight rows, ten minutes) and the tickets that stand in for
-  a token on a request without headers; `AccessControl` is the one door to them, for the server, the controllers and the
-  options page, and has unit tests. Over plain HTTP another player may have the address, as in another network: a device
-  that sends its token by itself asks first for a proof that the player has its session (`POST /api/v1/access/proof`, an
-  HMAC by the hash the player keeps of the token; `HmacSha256Hex` is the system's on Windows and made of the library's
-  hash on Linux, which has none without one more library). The Android app does so (`SessionProof`, `PlayerHttp`); a
-  browser cannot, its page being the address's own. In the open mode a request needs no session and has the default
-  permissions, which are the permissions of the options page; in the approval mode it is answered `401` with
-  `WWW-Authenticate: Bearer`, on which no browser asks for a password. A handler asks `requestScope::Permissions()` what
-  its request may do, never the settings: the answer is the session's. A revoked session ends its streams and uploads
-  through `requestScope::Cancelled`. The routes a device uses before it has a session are mapped with `MapPublicApi` and
-  take 4 KB. The first device is let in at the player: the options page has a tab of the devices
-  (`plugin/src/ui/optionsConnectionsTab.*`), two plain lists whose rows open a window of one device
-  (`plugin/src/ui/optionsDeviceDialog.*`, a form of the player's own over the options) where it is allowed or given its
-  permissions and renamed, and whose questions are the player's own message dialog (`plugin/src/ui/optionsDialog.*`):
-  Yes and No, with No for Enter; the one about a request that came through another site is asked after the window of the
-  device. A form of the player's lays out its labels on Linux only once it is shown, so the window of a device has its
-  heights in numbers and no text that wraps. What is done there is done at once, not when the options are applied, and
-  `plugin/src/ui/accessNotifier.*` shows an icon in the system tray while a request waits and a notification for each
-  new one; the player shows a notification only by a visible icon, and says it did even where the desktop has nothing to
-  show one with. A request that grew too old leaves the list only when the list is looked at, so the plugin looks every
-  half a minute; the buttons of the tab act on the row in focus, which a refresh never moves to another device. The icon
-  is `plugin/resources/trayIcon.png`, which CMake writes into a header; it is drawn from the client's icon by
+  (bearer tokens, of which the profile keeps hashes), the requests of devices to be let in and the tickets that stand in
+  for a token on a request without headers. `AccessControl` is the one door to them, for the server, the controllers and
+  the options page, and has unit tests. In the open mode a request needs no session and has the default permissions,
+  which are those of the options page; in the approval mode it is answered `401` with `WWW-Authenticate: Bearer`, on
+  which no browser asks for a password. A handler asks `requestScope::Permissions()` what its request may do, never the
+  settings: the answer is the session's. A revoked session ends its streams and uploads through
+  `requestScope::Cancelled`. The routes a device uses before it has a session are mapped with `MapPublicApi` and take 4
+  KB. Over plain HTTP another player may have the address, as in another network, so a device that sends its token by
+  itself asks first for a proof that the player has its session (`POST /api/v1/access/proof`). The Android app does so
+  (`SessionProof`, `PlayerHttp`); a browser cannot, its page being the address's own.
+- **The devices are let in at the player.** The tab of the devices on the options page
+  (`plugin/src/ui/optionsConnectionsTab.*`, with `optionsDeviceDialog.*` and `optionsDialog.*`) does what it is told at
+  once, not when the options are applied. A form of the player's lays out its labels on Linux only once it is shown, so
+  the window of a device has its heights in numbers and no text that wraps. `plugin/src/ui/accessNotifier.*` shows an
+  icon in the system tray while a request waits and a notification for each new one; the player shows a notification
+  only by a visible icon, and says it did even where the desktop has nothing to show one with. The icon is
+  `plugin/resources/trayIcon.png`, which CMake writes into a header; it is drawn from the client's icon by
   `web-client/render-app-icons.mjs`, with the browsers' pictures of it.
 - **Static is public, the API is not.** Any `GET`/`HEAD` that no explicit route claims skips authentication and falls
   through to the static handler, so a miss answers 404 instead of a challenge. Existence is deliberately not part of
@@ -201,43 +195,36 @@ Things that bite:
   under `/api` and is new — `/RPC_JSON` stays frozen for the old Android app. Licenses of the npm packages it bundles
   land in `out/_next/static/third-party-licenses.txt`; CI appends them to the `.aimppack`'s `THIRD-PARTY-NOTICES.txt`
   (the one in `plugin/dist/` covers `plugin/third_party/` only); the build fails on a package that ships no text of its
-  licence. Icons are Material Symbols, one module of SVG data each,
-  `import PlayArrowIcon from '@iconify-icons/material-symbols/play-arrow'` (the name of fonts.google.com with hyphens,
-  `-outline` for the unfilled one), passed to `<Icon icon={…} />` and to menus and tables as that data, never as
-  strings: only the imported ones reach the bundle. A wrong name is a type error. Every mutation call handles its
-  failure where it is made: a form or dialog shows `mutation.error`; an action without one passes
-  `{ onError: showError }` from `useErrorToast()` (`.catch(showError)` for an async helper), which shows it in the one
-  toast; a call that may fail unnoticed says why in a comment. There is no global error handler on purpose. A failure
-  for want of the player is the one exception: queries wait for the player instead of failing, and for the first opening
-  of the event stream, so that what changes while they are answered is told by it (the server takes the point it tells
-  changes from before it sends anything), and `useErrorToast` leaves such a failure to the connection banner at the top
-  (`app/_api/helpers/connection.ts`). Whatever reaches the API goes through `app/_api/helpers/transport.ts`, never a
-  `fetch`, an `EventSource` or an `<img src>` of its own: in the Android app the page has no login, and the API is
-  reached through the app ([docs/android-bridge.md](docs/android-bridge.md)). The screens ask the transport what it can
-  do — its optional members (`save`, `sendFiles`, `picker`, `access`, `leave`, `requestAccess`) and `direct` — and never
-  whether they run in the app; what the app cannot do yet is missing there. A browser's session is the transport's as
-  well (`app/_api/helpers/browserSession.ts`): the token the player gave the device goes as a header on what the page
-  asks, and what the browser asks by itself, the stream of events and a link to a file, takes a ticket first; the stream
-  is opened after a request the page can read, since an `EventSource` does not tell a refusal from a loss. The player
-  answers a token it does not know as it answers none, so the page never forgets its token by itself: the token goes
-  with every request until another takes its place or the user leaves, and the answer of `GET /api/v1/access`, asked
-  before the stream is opened, tells whether the page is a session; another player may have the address for a while, as
-  the one of the end-to-end tests does. A refusal puts `AccessGate` in place of the client, the screen that asks to be
-  let in and makes no request for access until the user says so; it asks the player again when the user comes back to
-  the page. The request of the device (`app/_api/accessRequest.ts`) is one for the page, whichever of the screen and the
-  dialog shows it. The token and the request under way are kept in `localStorage` by the browser's side of the transport
-  (`browserSession.ts`, `accessRequest.ts`), the one exception to the rule below: they are the browser's, and in the app
-  the app holds the access. The screens ask `useAccessState()`, which is undefined there. What a session that manages
-  connections does is in `app/_components/access/ConnectionsDialog.tsx`, one dialog for the page
-  (`ConnectionsDialogHost`), opened from what the card of the player shows and by the Android app from the notification
-  of a device that waits (`showConnections`); like the options page of the plugin, it asks again before it allows a
-  request that came through another name (`host`). What the client keeps of its own, the settings of its screens and the
-  favorites, goes the same way through `app/_storage/storage.ts` (`usePersistedState` for a setting), never
-  `localStorage`: in the app the app keeps them with the player, and a change of the favorites it refuses comes back to
-  the page. A class passed to a shared component never sets a property the component's own root class sets: which of two
-  rules of equal specificity wins depends on the order the bundler gives the stylesheets, which differs between dev and
-  build. The components take custom properties instead (`--icon-size`, `--icon-fill`, `--icon-button-size`,
-  `--icon-button-color`, …; each module names its own at the top).
+  licence. Its rules:
+  - **Icons** are Material Symbols, one module of SVG data each,
+    `import PlayArrowIcon from '@iconify-icons/material-symbols/play-arrow'` (the name of fonts.google.com with hyphens,
+    `-outline` for the unfilled one), passed to `<Icon icon={…} />` and to menus and tables as that data, never as
+    strings: only the imported ones reach the bundle.
+  - **Every mutation call handles its failure where it is made**: a form or dialog shows `mutation.error`; an action
+    without one passes `{ onError: showError }` from `useErrorToast()` (`.catch(showError)` for an async helper), which
+    shows it in the one toast; a call that may fail unnoticed says why in a comment. There is no global error handler on
+    purpose. A failure for want of the player is the one exception: queries wait for the player instead of failing, and
+    `useErrorToast` leaves such a failure to the connection banner at the top (`app/_api/helpers/connection.ts`).
+  - **Whatever reaches the API goes through `app/_api/helpers/transport.ts`**, never a `fetch`, an `EventSource` or an
+    `<img src>` of its own: in the Android app the page has no login, and the API is reached through the app
+    ([docs/android-bridge.md](docs/android-bridge.md)). The screens ask the transport what it can do — its optional
+    members (`save`, `sendFiles`, `picker`, `access`, `leave`, `requestAccess`) and `direct` — and never whether they
+    run in the app.
+  - **A browser's session is the transport's as well** (`app/_api/helpers/browserSession.ts`): the token the player gave
+    the device goes as a header on what the page asks, and what the browser asks by itself, the stream of events and a
+    link to a file, takes a ticket first. The player answers a token it does not know as it answers none, and another
+    player may have the address for a while, as the one of the end-to-end tests does, so the page never forgets its
+    token by itself: the token goes with every request until another takes its place or the user leaves. The stream is
+    opened after a request the page can read, since an `EventSource` does not tell a refusal from a loss, and the
+    queries wait for its first opening, so that what changes while they are answered is told by it.
+  - **What the client keeps of its own goes through `app/_storage/storage.ts`** (`usePersistedState` for a setting),
+    never `localStorage`: in the app the app keeps it with the player. The one exception is the browser's side of the
+    transport (`browserSession.ts`, `accessRequest.ts`): the token and the request under way are the browser's, and in
+    the app the app holds the access.
+  - **A class passed to a shared component never sets a property the component's own root class sets**: which of two
+    rules of equal specificity wins depends on the order the bundler gives the stylesheets, which differs between dev
+    and build. The components take custom properties instead (`--icon-size`, `--icon-fill`, `--icon-button-size`,
+    `--icon-button-color`, …; each module names its own at the top).
 - **Localization.** `plugin/Langs/*.lng` are UTF-16LE with BOM and CRLF line endings — preserve both, git treats them as
   binary. Keys used in code must exist in every language file; format placeholders (`{0}`) must survive translation.
   Error messages of both protocols share `[AIMPRemoteControlErrors]`, keyed by the `LocalizedRpcError` key or the

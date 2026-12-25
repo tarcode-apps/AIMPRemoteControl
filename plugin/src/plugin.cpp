@@ -197,7 +197,7 @@ HRESULT WINAPI AIMPPlugin::Initialize(IAIMPCore *Core)
 	commands.push_back(std::make_unique<webapi::PlayerController>(Core, FFeatures, FStateEvents, *FCoverIndex));
 	commands.push_back(std::make_unique<webapi::CoversController>(Core, FStateEvents, *FCoverIndex));
 	commands.push_back(std::make_unique<webapi::TimerController>(FSleepTimer));
-	commands.push_back(std::make_unique<webapi::EffectsController>(Core, FStateEvents));
+	commands.push_back(std::make_unique<webapi::EffectsController>(Core, FFeatures, FStateEvents));
 	commands.push_back(std::make_unique<webapi::ItemsController>(Core, FFeatures, FStateEvents));
 	commands.push_back(std::make_unique<webapi::AccessController>(FAccess));
 	commands.push_back(std::make_unique<webapi::ConnectionsController>(FAccess));

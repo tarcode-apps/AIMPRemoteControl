@@ -11,6 +11,7 @@
 #include "apiPlayer.h"
 #include "helpers/equalizerBands.h"
 #include "mainThreadRunner.h"
+#include "player/playerFeatures.h"
 
 namespace
 {
@@ -19,7 +20,7 @@ namespace
 	{
 		StsVolume = 1,											 // 0..100
 		StsBalance = 2,											 // 0..100, 50 = center
-		StsSpeed = 3,											 // 0..100 over [0.5 .. 1.5]
+		StsSpeed = 3,											 // 0..100 over the player's range, 50 = 1.0
 		StsPlayer = 4,											 // AIMP_PLAYER_STATE_XXX
 		StsMute = 5,											 // 0/1
 		StsReverb = 6,											 // 0..100
@@ -27,7 +28,7 @@ namespace
 		StsChorus = 8,											 // 0..100
 		StsFlanger = 9,											 // 0..100
 		StsEqEnabled = 10,										 // 0/1
-		StsEqBandFirst = 11,									 // 18 bands, 0..100 over [-15 .. +15] dB, 50 = 0 dB
+		StsEqBandFirst = 11,									 // 18 bands, 0..100 over the player's range in dB, 50 = 0 dB
 		StsEqBandLast = StsEqBandFirst + EqualizerBandCount - 1, //
 		StsRepeat = 29,											 // 0/1
 		StsStopAfterTrack = 30,									 // 0/1
@@ -41,11 +42,11 @@ namespace
 		StsRadioCapture = 38,									 // 0/1
 		StsShuffle = 41,										 // 0/1
 		StsTray = 45,											 // 0/1, minimized to tray
-		StsTrueBass = 48,										 // 0..100 over [0 .. 2]
-		StsEnhancer = 49,										 // 0..100 over [1 .. 4]
-		StsTempo = 50,											 // 0..100 over [0.8 .. 1.5] (default 1.0 -> 28)
-		StsPitch = 51,											 // 0..100 over [-10 .. +10]
-		StsPreamp = 52,											 // 0..100 over [-15 .. +15] dB (the property reports dB, not the header's [0.5 .. 1.5])
+		StsTrueBass = 48,										 // 0..100 over the player's range
+		StsEnhancer = 49,										 // 0..100 over the player's range
+		StsTempo = 50,											 // 0..100 over the player's range, 28 = 1.0
+		StsPitch = 51,											 // 0..100 over the player's range, 50 = 0
+		StsPreamp = 52,											 // 0..100 over the player's range in dB (the property reports dB, not the header's [0.5 .. 1.5])
 	};
 
 	constexpr int ActionOnEndOfPlaylistRepeat = 1;
@@ -90,34 +91,42 @@ namespace
 		float PivotValue = Min;
 	};
 
-	std::optional<RangeProperty> RangeFor(int id)
+	// The ends of a slider of the app reach the limits of the player that runs, which the
+	// SDK header understates for some values.
+	RangeProperty Scaled(int property, const player::ValueRange &range, int pivotPercent = 0, float pivotValue = 0)
+	{
+		const float min = static_cast<float>(range.Min);
+		return {property, min, static_cast<float>(range.Max), pivotPercent, pivotPercent > 0 ? pivotValue : min};
+	}
+
+	std::optional<RangeProperty> RangeFor(int id, const player::SoundRanges &ranges)
 	{
 		switch (id)
 		{
 		case StsVolume:
 			return RangeProperty{AIMP_MSG_PROPERTY_VOLUME, 0.0f, 1.0f};
 		case StsBalance:
-			return RangeProperty{AIMP_MSG_PROPERTY_BALANCE, -1.0f, 1.0f};
-		case StsSpeed: // SDK header says [0.5 .. 1.5]; AIMP 6 accepts [0.5 .. 3.0]; client resets to 50
-			return RangeProperty{AIMP_MSG_PROPERTY_SPEED, 0.5f, 3.0f, 50, 1.0f};
+			return Scaled(AIMP_MSG_PROPERTY_BALANCE, ranges.Balance);
+		case StsSpeed: // the app resets to 50
+			return Scaled(AIMP_MSG_PROPERTY_SPEED, ranges.Speed, 50, 1.0f);
 		case StsReverb:
-			return RangeProperty{AIMP_MSG_PROPERTY_REVERB, 0.0f, 1.0f};
+			return Scaled(AIMP_MSG_PROPERTY_REVERB, ranges.Reverb);
 		case StsEcho:
-			return RangeProperty{AIMP_MSG_PROPERTY_ECHO, 0.0f, 1.0f};
+			return Scaled(AIMP_MSG_PROPERTY_ECHO, ranges.Echo);
 		case StsChorus:
-			return RangeProperty{AIMP_MSG_PROPERTY_CHORUS, 0.0f, 1.0f};
+			return Scaled(AIMP_MSG_PROPERTY_CHORUS, ranges.Chorus);
 		case StsFlanger:
-			return RangeProperty{AIMP_MSG_PROPERTY_FLANGER, 0.0f, 1.0f};
+			return Scaled(AIMP_MSG_PROPERTY_FLANGER, ranges.Flanger);
 		case StsTrueBass:
-			return RangeProperty{AIMP_MSG_PROPERTY_TRUEBASS, 0.0f, 2.0f};
-		case StsEnhancer: // header: [1 .. 4]; actual: [1 .. 5]; client resets to 0
-			return RangeProperty{AIMP_MSG_PROPERTY_ENHANCER, 1.0f, 5.0f};
-		case StsTempo: // header: [0.8 .. 1.5]; actual: [0.5 .. 3.0]; client resets to 28
-			return RangeProperty{AIMP_MSG_PROPERTY_TEMPO, 0.5f, 3.0f, 28, 1.0f};
+			return Scaled(AIMP_MSG_PROPERTY_TRUEBASS, ranges.TrueBass);
+		case StsEnhancer: // the app resets to 0
+			return Scaled(AIMP_MSG_PROPERTY_ENHANCER, ranges.Enhancer);
+		case StsTempo: // the app resets to 28
+			return Scaled(AIMP_MSG_PROPERTY_TEMPO, ranges.Tempo, 28, 1.0f);
 		case StsPitch:
-			return RangeProperty{AIMP_MSG_PROPERTY_PITCH, -10.0f, 10.0f};
+			return Scaled(AIMP_MSG_PROPERTY_PITCH, ranges.Pitch);
 		case StsPreamp:
-			return RangeProperty{AIMP_MSG_PROPERTY_PREAMP, -EqualizerBandRangeDb, EqualizerBandRangeDb};
+			return Scaled(AIMP_MSG_PROPERTY_PREAMP, ranges.Preamp);
 		default:
 			return std::nullopt;
 		}
@@ -180,11 +189,11 @@ namespace
 		return result;
 	}
 
-	std::optional<int> Access(IAIMPCore *core, int id, std::optional<int> value)
+	std::optional<int> Access(IAIMPCore *core, const player::PlayerFeatures &features, int id, std::optional<int> value)
 	{
 		const Dispatcher d(core);
 
-		if (const auto range = RangeFor(id))
+		if (const auto range = RangeFor(id, features.Sound))
 		{
 			if (value)
 				d.Set(range->Property, FromPercent(*value, *range));
@@ -200,8 +209,8 @@ namespace
 		{
 			const int band = id - StsEqBandFirst;
 			if (value)
-				d.Set(AIMP_MSG_PROPERTY_EQUALIZER_BAND, EqualizerPercentToDb(*value), band);
-			return EqualizerDbToPercent(d.Get<float>(AIMP_MSG_PROPERTY_EQUALIZER_BAND, band).value_or(0.0f));
+				d.Set(AIMP_MSG_PROPERTY_EQUALIZER_BAND, EqualizerPercentToDb(*value, features.Sound.BandGain), band);
+			return EqualizerDbToPercent(d.Get<float>(AIMP_MSG_PROPERTY_EQUALIZER_BAND, band).value_or(0.0f), features.Sound.BandGain);
 		}
 
 		switch (id)
@@ -231,7 +240,7 @@ namespace
 
 void rpcapi::StatusCommand::Register(ICommandRouteBuilder &endpoints)
 {
-	endpoints.MapRpc("Status", [core = FCore](const nlohmann::json &params) -> nlohmann::json
+	endpoints.MapRpc("Status", [core = FCore, &features = FFeatures](const nlohmann::json &params) -> nlohmann::json
 			{
 		if (!params.contains("status_id") || !params["status_id"].is_number_integer())
 			throw RpcError(-32602, "status_id is required");
@@ -246,7 +255,7 @@ void rpcapi::StatusCommand::Register(ICommandRouteBuilder &endpoints)
 			value = static_cast<int>(std::lround(raw));
 		}
 
-		const std::optional<int> result = RunOnMainThread(core, [&] { return Access(core, id, value); });
+		const std::optional<int> result = RunOnMainThread(core, [&] { return Access(core, features, id, value); });
 		if (!result)
 			throw RpcError(-32602, "unknown status_id " + std::to_string(id));
 		return {{"value", *result}}; });

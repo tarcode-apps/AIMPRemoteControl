@@ -1,3 +1,4 @@
+import type { Playlist } from '@/app/_api/types';
 import type { Locator } from '@playwright/test';
 import fs from 'node:fs';
 import type { TestPlaylist } from '../fixtures';
@@ -127,9 +128,12 @@ test.describe('playlist', () => {
         test.skip(!app.drawerDocked, 'a mobile row has neither');
         await page.route('**/api/v1/playlists', async route => {
             const response = await route.fetch();
-            const all: object[] = await response.json();
+            const all: Playlist[] = await response.json();
             const shown = { showNumbers: true, showSecondLine: true, showThumbnails: true, showSwitches: true };
-            await route.fulfill({ response, json: all.map(playlist => ({ ...playlist, ...shown })) });
+            await route.fulfill({
+                response,
+                json: all.map(playlist => ({ ...playlist, view: { ...playlist.view, ...shown } })),
+            });
         });
         await page.reload();
         await screen.show();
@@ -229,6 +233,15 @@ test.describe('playlist', () => {
         expect(await api.playlistItemCount(playlist.id)).toBe(2);
     });
 
+    test('a menu taller than the window scrolls its items from edge to edge', async ({ app, page }) => {
+        await page.setViewportSize({ width: app.width, height: 300 });
+        await screen.toolbarButton(t('playlist.more')).click();
+        const menu = page.locator('[role=menu]:popover-open');
+        const scroller = menu.locator('[data-menu-scroller]');
+        expect(await scroller.evaluate(items => items.scrollHeight > items.clientHeight)).toBe(true);
+        expect(await scroller.boundingBox()).toEqual(await menu.boundingBox());
+    });
+
     test('sorts by a mode chosen in the dialog', async ({ api, app }) => {
         await screen.toolbarButton(t('playlist.sort')).click();
         await screen.toolbarButton(t('playlist.sortBy')).click();
@@ -242,6 +255,20 @@ test.describe('playlist', () => {
         await screen.toolbarButton(t('playlist.closeSort')).click();
         await expect(screen.toolbarButton(t('playlist.sort'))).toBeVisible();
     });
+
+    test("offers the ready templates of the player's options to sort by", async ({ app }) => {
+        await screen.toolbarButton(t('playlist.sort')).click();
+        await screen.toolbarButton(t('playlist.sortBy')).click();
+        await app.dialog.getByRole('radio', { name: t('playlist.sortModes.template'), exact: true }).check();
+        await app.dialog.getByRole('button', { name: t('templates.sortTemplates') }).click();
+        await app.menuItem('%Artist - %Title').click();
+        await expect(app.dialog.getByRole('textbox', { name: t('playlist.sortModes.template') })).toHaveValue(
+            '%Artist - %Title',
+        );
+        await app.dialogButton(t('actions.ok')).click();
+        await expect(app.dialog).toBeHidden();
+        await screen.toolbarButton(t('playlist.closeSort')).click();
+    });
 });
 
 // With the column hidden the player plays every track, so the client shows
@@ -251,7 +278,7 @@ test.describe('without the switch column', () => {
 
     test('no switch, no dimming, no menu item', async ({ api, app, playlists }) => {
         const playlist = await playlists.create({ tracks: 2 });
-        expect((await api.playlist(playlist.id))!.showSwitches).toBe(false);
+        expect((await api.playlist(playlist.id))!.view.showSwitches).toBe(false);
         const screen = new PlaylistScreen(app, playlist.name);
         await screen.open();
         await expect(screen.rows).toHaveCount(2);

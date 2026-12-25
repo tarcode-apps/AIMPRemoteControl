@@ -28,4 +28,7 @@ std::string GetPropertyAsString(IAIMPPropertyList *props, INT32 propertyId);
 // The properties of a playlist, null when it gives none; released by the caller. Asked
 // for as IAIMPPropertyList: players before v5.40 do not give IAIMPPlaylistProperties.
 IAIMPPropertyList *PlaylistProperties(IAIMPPlaylist *playlist);
+// The properties of the playlist manager, null where the player's manager has none;
+// released by the caller.
+IAIMPPropertyList *PlaylistManagerProperties(IAIMPCore *core);
 std::string Localize(IAIMPCore *core, const std::string &keyPath, const std::string &fallback);

@@ -17,6 +17,8 @@ import {
 import { errorMessage } from '@/app/_api/helpers/errors';
 import { useSettings } from '@/app/_api/settings';
 import type { Permissions } from '@/app/_api/types';
+import { afterBacks } from '@/app/_hooks/useBackGesture';
+import BlockOutlineIcon from '@iconify-icons/material-symbols/block-outline';
 import ChevronRightIcon from '@iconify-icons/material-symbols/chevron-right';
 import ComputerOutlineIcon from '@iconify-icons/material-symbols/computer-outline';
 import InfoOutlineIcon from '@iconify-icons/material-symbols/info-outline';
@@ -26,16 +28,16 @@ import MoreVertIcon from '@iconify-icons/material-symbols/more-vert';
 import SmartphoneOutlineIcon from '@iconify-icons/material-symbols/smartphone-outline';
 import WarningOutlineIcon from '@iconify-icons/material-symbols/warning-outline';
 import type { TFunction } from 'i18next';
-import { useId, useState, type ReactNode } from 'react';
+import { useEffect, useEffectEvent, useId, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { TextButton } from '../buttons';
-import { Dialog } from '../dialogs';
+import { ConfirmDialog, Dialog } from '../dialogs';
 import { Icon, type IconSvg } from '../icons';
 import { Switch, TextField } from '../inputs';
 import { Menu } from '../menus';
-import { useErrorToast } from '../toast';
-import { ConfirmDialog } from './ConfirmDialog';
+import { useErrorToast, useToast } from '../toast';
 import styles from './ConnectionsDialog.module.scss';
+import type { AskedToShow } from './connectionsDialogState';
 import { addressThrough } from './deviceName';
 import { LeaveDialog } from './LeaveDialog';
 
@@ -172,16 +174,26 @@ function Note({ icon, hint, children }: { icon: IconSvg; hint: string; children:
 }
 
 // A device that asks to be let in. It is let in from a dialog of its own, where
-// its permissions are chosen. Once allowed, it waits for the device to come for
+// its permissions are chosen; the whole block opens it. Once allowed, it waits for the device to come for
 // its session, which the device does when it next asks: until then its icon
 // pulses, and there is nothing to answer.
-function RequestItem({ request, onAllow }: { request: AccessRequestRow; onAllow(): void }) {
+function RequestItem({ request, onOpen }: { request: AccessRequestRow; onOpen(): void }) {
     const { t, i18n } = useTranslation();
     const showError = useErrorToast();
     const decline = useDeclineRequest();
+    const opens = !request.allowed && !decline.isPending;
 
     return (
-        <li className={styles.request} data-testid="access-request" data-allowed={request.allowed || undefined}>
+        <li
+            className={styles.request}
+            data-testid="access-request"
+            data-allowed={request.allowed || undefined}
+            data-pressable={opens || undefined}
+            // For the pointer alone: from the keyboard Allow opens the same.
+            onClick={event => {
+                if (opens && !(event.target as Element).closest('button')) onOpen();
+            }}
+        >
             <div className={styles.row}>
                 <span className={styles.kind} data-waiting={request.allowed || undefined}>
                     <KindIcon kind={request.kind} />
@@ -208,7 +220,7 @@ function RequestItem({ request, onAllow }: { request: AccessRequestRow; onAllow(
                     >
                         {t('connections.decline')}
                     </TextButton>
-                    <TextButton disabled={decline.isPending} onClick={onAllow}>
+                    <TextButton disabled={decline.isPending} onClick={onOpen}>
                         {t('connections.allow')}
                     </TextButton>
                 </div>
@@ -256,11 +268,13 @@ function RequestDialog({
 }) {
     const { t, i18n } = useTranslation();
     const allow = useAllowRequest();
+    const decline = useDeclineRequest();
+    const pending = allow.isPending || decline.isPending;
     const [permissions, setPermissions] = useState(() => heldOf(defaults, mine));
     const [name, setName] = useState(request.name);
     const trimmed = name.trim();
     const allowNow = () => {
-        if (allow.isPending || !trimmed) return;
+        if (pending || !trimmed) return;
         allow.mutate(
             { id: request.id, permissions, ...(trimmed !== request.name && { name: trimmed }) },
             { onSuccess: onClose },
@@ -271,14 +285,15 @@ function RequestDialog({
         <Dialog
             open
             compact
+            focusTitle
             className={styles.dialog}
             icon={<KindIcon kind={request.kind} />}
             title={request.name}
-            subtitle={details(
-                t(`connections.kind.${request.kind}`),
-                request.address,
-                ago(request.created, i18n.language, t),
-            )}
+            subtitle={[
+                details(t(`connections.kind.${request.kind}`), request.address),
+                t('connections.waitsSince', { time: ago(request.created, i18n.language, t) }),
+            ]}
+            subtitleBelow
             onClose={onClose}
             onSubmit={request.host ? undefined : allowNow}
             actions={
@@ -286,7 +301,7 @@ function RequestDialog({
                     <TextButton onClick={onClose}>{t('actions.cancel')}</TextButton>
                     <TextButton
                         type={request.host ? 'button' : 'submit'}
-                        disabled={allow.isPending || !trimmed}
+                        disabled={pending || !trimmed}
                         onClick={request.host ? allowNow : undefined}
                     >
                         {t('connections.allow')}
@@ -299,15 +314,26 @@ function RequestDialog({
                     {t('connections.viaHost', { host: request.host })}
                 </Note>
             )}
-            <NameField value={name} disabled={allow.isPending} onChange={setName} />
+            <NameField value={name} disabled={pending} onChange={setName} />
             <PermissionList
                 name={request.name}
                 permissions={permissions}
                 mine={mine}
-                disabled={allow.isPending}
+                disabled={pending}
                 onChange={setPermissions}
             />
-            {allow.error && <p className={styles.error}>{errorMessage(allow.error, t)}</p>}
+            <TextButton
+                variant="danger"
+                className={styles.apart}
+                disabled={pending}
+                onClick={() => decline.mutate(request.id, { onSuccess: onClose })}
+            >
+                <Icon icon={BlockOutlineIcon} />
+                {t('connections.decline')}
+            </TextButton>
+            {(allow.error || decline.error) && (
+                <p className={styles.error}>{errorMessage(allow.error ?? decline.error, t)}</p>
+            )}
         </Dialog>
     );
 }
@@ -344,6 +370,7 @@ function SessionDialog({ session, mine, onClose }: { session: SessionRow; mine: 
             <Dialog
                 open
                 compact
+                focusTitle
                 className={styles.dialog}
                 icon={<KindIcon kind={session.kind} />}
                 title={session.name}
@@ -351,6 +378,7 @@ function SessionDialog({ session, mine, onClose }: { session: SessionRow; mine: 
                     details(t(`connections.kind.${session.kind}`), session.address),
                     t('connections.lastUsed', { time: ago(session.lastUsed, i18n.language, t) }),
                 ]}
+                subtitleBelow
                 onClose={onClose}
                 onSubmit={save}
                 actions={
@@ -379,7 +407,7 @@ function SessionDialog({ session, mine, onClose }: { session: SessionRow; mine: 
                 {leaves ? (
                     <TextButton
                         variant="danger"
-                        className={styles.revoke}
+                        className={styles.apart}
                         disabled={pending}
                         onClick={() => setLeaving(true)}
                     >
@@ -389,7 +417,7 @@ function SessionDialog({ session, mine, onClose }: { session: SessionRow; mine: 
                 ) : (
                     <TextButton
                         variant="danger"
-                        className={styles.revoke}
+                        className={styles.apart}
                         disabled={pending}
                         onClick={() => setConfirming(true)}
                     >
@@ -418,6 +446,8 @@ function SessionDialog({ session, mine, onClose }: { session: SessionRow; mine: 
 }
 
 export type ConnectionsDialogProps = {
+    // What to show in place of whatever is open over the list.
+    asked?: AskedToShow;
     onClose(): void;
 };
 
@@ -426,12 +456,15 @@ type Opened = { request: string } | { session: string };
 // The devices: those that ask to be let in and those that were, as the player's
 // options page lists them. For a session that manages connections; what is done
 // here is done at once.
-export function ConnectionsDialog({ onClose }: ConnectionsDialogProps) {
+export function ConnectionsDialog({ asked, onClose }: ConnectionsDialogProps) {
     const { t } = useTranslation();
     const mode = useAccessMode();
-    const { data: connections, error } = useConnections({ live: true });
+    const { data: connections, error, refetch } = useConnections({ live: true });
     const mine = useSettings().data?.permissions;
     const endAll = useEndAllSessions();
+    const toast = useToast();
+    const showError = useErrorToast();
+    const requests = useRef<HTMLDivElement>(null);
     const [opened, setOpened] = useState<Opened>();
     const [confirming, setConfirming] = useState(false);
     const sessionsId = useId();
@@ -443,6 +476,41 @@ export function ConnectionsDialog({ onClose }: ConnectionsDialogProps) {
     const openedSession =
         opened && 'session' in opened ? connections?.sessions.find(row => row.id === opened.session) : undefined;
     const closeOpened = () => setOpened(undefined);
+
+    // Another device's dialog would pass for that of the one asked for. The dialog of
+    // that one stays, with what was typed in it.
+    const [answered, setAnswered] = useState(asked);
+    if (asked !== answered) {
+        setAnswered(asked);
+        setConfirming(false);
+        if (!openedRequest || openedRequest.id !== asked?.requestId) closeOpened();
+    }
+
+    const showRequest = useEffectEvent((id: string, { data, error }: Awaited<ReturnType<typeof refetch>>) => {
+        const row = data?.requests.find(request => request.id === id);
+        if (error) showError(error);
+        else if (!row) toast.show(t('connections.requestGone'));
+        else if (!row.allowed && !openedRequest && !openedSession && !confirming)
+            afterBacks(() => setOpened({ request: id }));
+    });
+
+    // The list at hand may be older than the request, so the player is asked anew.
+    useEffect(() => {
+        if (!asked) return;
+        requests.current?.scrollIntoView({ block: 'nearest' });
+        const { requestId } = asked;
+        if (!requestId) return;
+        let left = false;
+        void (async () => {
+            let result = await refetch();
+            // Another refetch took its place.
+            while (result.isFetching && !left) result = await refetch({ cancelRefetch: false });
+            if (!left) showRequest(requestId, result);
+        })();
+        return () => {
+            left = true;
+        };
+    }, [asked, refetch]);
 
     return (
         <>
@@ -465,19 +533,21 @@ export function ConnectionsDialog({ onClose }: ConnectionsDialogProps) {
                 {error && !connections && <p className={styles.error}>{errorMessage(error, t)}</p>}
                 {connections && mine && (
                     <>
-                        {connections.requests.length ? (
-                            <ul className={styles.requests} aria-label={t('connections.requests')}>
-                                {connections.requests.map(request => (
-                                    <RequestItem
-                                        key={request.id}
-                                        request={request}
-                                        onAllow={() => setOpened({ request: request.id })}
-                                    />
-                                ))}
-                            </ul>
-                        ) : (
-                            <p className={styles.empty}>{t('connections.noRequests')}</p>
-                        )}
+                        <div ref={requests}>
+                            {connections.requests.length ? (
+                                <ul className={styles.requests} aria-label={t('connections.requests')}>
+                                    {connections.requests.map(request => (
+                                        <RequestItem
+                                            key={request.id}
+                                            request={request}
+                                            onOpen={() => setOpened({ request: request.id })}
+                                        />
+                                    ))}
+                                </ul>
+                            ) : (
+                                <p className={styles.empty}>{t('connections.noRequests')}</p>
+                            )}
+                        </div>
                         <h3 id={sessionsId} className={styles.heading}>
                             {details(t('connections.sessions'), String(connections.sessions.length))}
                         </h3>

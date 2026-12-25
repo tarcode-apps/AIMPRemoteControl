@@ -161,6 +161,19 @@ html {
     height: 100%;
 }
 
+// Under a modal dialog the page is as tall as the window and stays where it is:
+// in a window too low for the page, such as over the on-screen keyboard, a
+// finger on the dialog would scroll it, and the scrollbar would show its length.
+html:has(dialog:modal) {
+    overflow: hidden;
+
+    body {
+        height: 100%;
+        min-height: 0;
+        overflow-y: clip;
+    }
+}
+
 body {
     font-family: var(--font-family);
     font-size: var(--font-size-body);
@@ -171,11 +184,19 @@ body {
     background: var(--color-bg);
     color: var(--color-text);
     -webkit-tap-highlight-color: transparent;
+    // The interface is not a document: nothing of it takes a text selection, on a
+    // hold or a drag, but what says so itself with `user-select: text`. That is
+    // the text of a field, the user's wherever the field sits, and lyrics. What
+    // else is worth copying is copied by a click (`_components/clipboard`). The
+    // controls say `none` again, for where they stand in such text.
+    user-select: none;
 }
 
-// The interface is not a document: its bars, lists and controls take no text
-// selection (each sets `user-select: none`), and the text meant to be read or
-// copied says so again. A field's text is the user's wherever the field sits.
+// A modal dialog is given `text` by the browser itself, whatever the page says.
+dialog {
+    user-select: none;
+}
+
 input,
 textarea {
     user-select: text;

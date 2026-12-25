@@ -8,23 +8,37 @@ import { useEffect, useId, useRef } from 'react';
 let pendingBacks = 0;
 const whenLanded: (() => void)[] = [];
 
+// The layers closed under another one, as a menu that a dialog opened by itself
+// closes: their entries lie under its own, and go as they come to the top.
+const closedBelow = new Set<string>();
+
+// Names the layer whose entry it is, beside the marks of the layers under it, which
+// the entry holds too; one of the marks itself, for whoever leaves them out.
+const topKey = 'back-top';
+
 if (typeof window !== 'undefined')
     window.addEventListener('popstate', () => {
-        if (pendingBacks === 0) return;
-        pendingBacks--;
+        const asked = pendingBacks > 0;
+        if (asked) pendingBacks--;
+        if (closedBelow.delete(window.history.state?.[topKey])) pendingBacks++;
         if (pendingBacks > 0) window.history.back();
-        else {
+        else if (asked) {
             const runs = whenLanded.splice(0);
             setTimeout(() => runs.forEach(run => run()));
         }
     });
 
-function takeBack() {
+function takeBack(key: string) {
+    if (window.history.state?.[topKey] !== key) {
+        closedBelow.add(key);
+        return;
+    }
     pendingBacks++;
     if (pendingBacks === 1) window.history.back();
 }
 
-function afterBacks(run: () => void) {
+// For a layer that opens in place of others: their entries going would take its own.
+export function afterBacks(run: () => void) {
     if (pendingBacks === 0) run();
     else whenLanded.push(run);
 }
@@ -61,7 +75,7 @@ export function useBackGesture(active: boolean, onBack: () => void) {
             queueMicrotask(() => {
                 if (mounted.current || !pushed.current || !window.history.state?.[key]) return;
                 pushed.current = false;
-                takeBack();
+                takeBack(key);
             });
         };
     }, [key]);
@@ -71,12 +85,12 @@ export function useBackGesture(active: boolean, onBack: () => void) {
         if (!active) {
             if (marked && pushed.current) {
                 pushed.current = false;
-                takeBack();
+                takeBack(key);
             } else if (marked) window.history.replaceState({ ...window.history.state, [key]: undefined }, '');
             return;
         }
         if (!marked) {
-            window.history.pushState({ ...window.history.state, [key]: true }, '');
+            window.history.pushState({ ...window.history.state, [key]: true, [topKey]: key }, '');
             pushed.current = true;
         }
         const onPopState = (event: PopStateEvent) => {
@@ -88,9 +102,9 @@ export function useBackGesture(active: boolean, onBack: () => void) {
 
     return {
         dismiss(after?: () => void) {
-            if (window.history.state?.[key] && pushed.current) {
+            if (window.history.state?.[topKey] === key && pushed.current) {
                 pushed.current = false;
-                takeBack();
+                takeBack(key);
             } else {
                 callback.current();
             }

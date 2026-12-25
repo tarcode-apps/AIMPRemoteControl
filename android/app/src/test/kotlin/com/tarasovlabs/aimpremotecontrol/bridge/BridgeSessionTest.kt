@@ -728,9 +728,12 @@ class BridgeSessionTest {
         tell("""{"type":"hello"}""")
         repeat(AfterGreeting.size + 1) { answer() }
 
-        shown.value = Shown.Connections
+        shown.value = Shown.Connections("5f0c3a9e2b7d4c18")
 
-        assertEquals("""{"type":"showConnections"}""", told.poll(Patience, TimeUnit.MILLISECONDS))
+        assertEquals(
+            """{"type":"showConnections","requestId":"5f0c3a9e2b7d4c18"}""",
+            told.poll(Patience, TimeUnit.MILLISECONDS)
+        )
         assertNull(runBlocking { withTimeout(Patience) { shown.first { it == null } } })
     }
 

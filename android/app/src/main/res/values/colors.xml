@@ -10,4 +10,6 @@
         wallpaper, so it is the dark grey the player's own app has there. One colour, whatever the theme.
     -->
     <color name="launcher_background">#1A1A1A</color>
+    <!-- The orange of ui/theme/Theme.kt, on the notifications. -->
+    <color name="notification_accent">#F98E00</color>
 </resources>

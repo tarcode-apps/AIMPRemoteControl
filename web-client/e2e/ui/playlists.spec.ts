@@ -1,4 +1,6 @@
+import type { Locator } from '@playwright/test';
 import { expect, test } from './fixtures';
+import { textBaseline } from './pages/app';
 import { PlayerPanel } from './pages/player-panel';
 import { PlaylistScreen } from './pages/playlist-screen';
 import { t } from './strings';
@@ -69,6 +71,81 @@ test.describe('playlists', () => {
         await app.dialog.getByRole('textbox').fill(renamed);
         await app.dialogButton(t('actions.ok')).click();
         await expect.poll(async () => (await api.playlist(playlist.id))?.name).toBe(renamed);
+    });
+
+    test('the rename dialog outlives a turn of the phone and stays whole over its keyboard', async ({
+        app,
+        page,
+        playlists,
+    }) => {
+        test.skip(app.drawerDocked, 'a phone is what is turned');
+        const playlist = await playlists.create();
+        const screen = new PlaylistScreen(app, playlist.name);
+        await screen.open();
+        await screen.more(t('playlists.rename'));
+        const field = app.dialog.getByRole('textbox');
+        await field.fill('Typed before the turn');
+        const whole = [app.dialog.getByRole('heading'), field, app.dialogButton(t('actions.ok'))];
+
+        await page.setViewportSize({ width: 850, height: 390 });
+        await expect(field).toHaveValue('Typed before the turn');
+        for (const part of whole) await expect(part).toBeInViewport({ ratio: 1 });
+        const bottom = async (of: Locator) => (await of.boundingBox())!.y + (await of.boundingBox())!.height;
+        expect((await bottom(app.dialog)) - (await bottom(field))).toBeGreaterThanOrEqual(16);
+        const heading = (await app.dialog.getByRole('heading').boundingBox())!;
+        expect(heading.y - (await app.dialog.boundingBox())!.y).toBeGreaterThanOrEqual(18);
+        expect(await textBaseline(app.dialogButton(t('actions.ok')))).toBeCloseTo(
+            await textBaseline(app.dialog.getByRole('heading')),
+            0,
+        );
+
+        // What the keyboard leaves of a phone held sideways, the status bar's room with it.
+        await page.setViewportSize({ width: 850, height: 144 });
+        for (const part of whole) await expect(part).toBeInViewport({ ratio: 1 });
+
+        // With less than the dialog needs, the field is what stays in view. The dialog keeps its height: the
+        // window scrolls the rest of it into view.
+        await page.setViewportSize({ width: 850, height: 100 });
+        await expect(field).toBeInViewport({ ratio: 1 });
+        await app.dialog.evaluate(dialog => dialog.scrollTo({ top: 0 }));
+        await expect(app.dialog.getByRole('heading')).toBeInViewport({ ratio: 1 });
+        // The page under it, taller than what is left of the window, has nothing to scroll by.
+        const pageHeight = () => page.evaluate(() => document.documentElement.scrollHeight);
+        expect(await pageHeight()).toBe(100);
+        await field.press('Escape');
+        await expect(app.dialog).toBeHidden();
+        expect(await pageHeight()).toBeGreaterThan(100);
+        await screen.more(t('playlists.rename'));
+        await field.fill('Typed before the turn');
+
+        await page.setViewportSize({ width: 400, height: 800 });
+        await expect(field).toHaveValue('Typed before the turn');
+    });
+
+    test('a click beside a dialog closes it, and one that began in it does not', async ({ app, page, playlists }) => {
+        const playlist = await playlists.create();
+        const screen = new PlaylistScreen(app, playlist.name);
+        await screen.open();
+        await screen.more(t('playlists.rename'));
+        const field = app.dialog.getByRole('textbox');
+        await field.fill('Typed before the click');
+
+        // Text selected with the mouse, let go beside the dialog.
+        await field.hover();
+        await page.mouse.down();
+        await page.mouse.move(5, 5);
+        await page.mouse.up();
+        await app.dialog.getByRole('heading').click();
+        await expect(field).toHaveValue('Typed before the click');
+        await page.mouse.click(5, 5);
+        await expect(app.dialog).toBeHidden();
+
+        // Over the keyboard of a phone held sideways the dialog fills the window, its form a card in it.
+        await screen.more(t('playlists.rename'));
+        await page.setViewportSize({ width: 850, height: 144 });
+        await expect(field).toBeInViewport({ ratio: 1 });
+        await page.mouse.click(20, 72);
+        await expect(app.dialog).toBeHidden();
     });
 
     test('the drawer finds a playlist by name and opens it', async ({ app, playlists }) => {

@@ -298,11 +298,16 @@ let in, which the app shows to a device that may manage the connections. The app
 another one, and tells its page once, as it greets the app or at once where it has:
 
 ```json
-{ "type": "showConnections" }
+{ "type": "showConnections", "requestId": "5f0c3a9e2b7d4c18" }
 ```
 
-The client opens its dialog of the connections, where the session of the page may manage them, as the player tells it in
-the settings; otherwise it opens nothing. A client that knows no such message leaves it unread.
+- `requestId`: the request of that device, its `id` in [`GET /api/v1/connections`](web-api.md#get-apiv1connections). An
+  older app leaves it out, and an older client leaves it unread.
+
+The client opens its dialog of the connections and the request over it, in place of whatever was open there, such as
+another device. Without `requestId`, or with the request answered or gone, it shows the list alone. It opens nothing
+where the session of the page may not manage the connections, as the player tells it in the settings. A client that
+knows no such message leaves it unread.
 
 ### `settings`
 

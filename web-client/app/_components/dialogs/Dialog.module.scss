@@ -1,13 +1,55 @@
 @use "../../_styles/mixins" as mixins;
 
 // Each of its custom properties, set from outside:
+// --dialog-width: how wide it is where the window leaves it the room, 480px by default;
+// --dialog-header-gap: the room between the title and the header, 8px by default;
 // --dialog-scrollbar-gutter: the room kept for the scrollbar of the content, `stable` by default; `auto` for one whose
 //   blocks span its width, which the room would leave off centre while nothing scrolls.
+// And one for what a dialog puts at the end of its title:
+// --dialog-title-drop: how far the line of the title stands under the middle of its bar.
+
+@mixin fills-window {
+    inset: 0;
+    margin: 0;
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    max-height: none;
+    border-radius: 0;
+}
+
+// Over the on-screen keyboard of a phone held sideways a floating dialog keeps
+// its height: it stands on the keyboard and goes on under the status bar where it
+// is taller than the room. It fills the window then, its form the card in it, and
+// scrolls the card out from under the bar.
+@mixin cramped-floating {
+    @include fills-window;
+
+    padding: var(--inset-top) var(--inset-right) var(--dialog-margin) var(--inset-left);
+    overflow-y: auto;
+    background: none;
+    box-shadow: none;
+    scroll-padding-block: calc(var(--inset-top) + 8px) 8px;
+
+    .form {
+        margin: auto auto 0;
+        width: min(var(--dialog-width, 480px), calc(100% - 32px));
+        border-radius: 12px;
+        background: var(--color-dialog);
+        box-shadow: 0 8px 32px var(--color-shadow);
+    }
+}
 
 // The dialog keeps clear of the cutouts and the system bars itself, so what it
 // holds needs no room for them. It covers the connection banner, which is no
 // inset of its own.
 .dialog {
+    --dialog-margin: 16px;
+    --dialog-title-drop: 16px;
+    // How far the content goes on into the insets, past the dialog's own edge of it.
+    --edge-left: 0px;
+    --edge-right: 0px;
+    --edge-bottom: 0px;
     --inset-top: env(safe-area-inset-top, 0px);
     --inset-right: env(safe-area-inset-right, 0px);
     --inset-bottom: env(safe-area-inset-bottom, 0px);
@@ -20,14 +62,16 @@
     // Centred in the room the insets leave.
     inset: var(--inset-top) var(--inset-right) var(--inset-bottom) var(--inset-left);
     margin: auto;
-    width: min(480px, calc(100% - 32px - var(--inset-left) - var(--inset-right)));
-    max-height: calc(100% - 32px - var(--inset-top) - var(--inset-bottom));
+    width: min(var(--dialog-width, 480px), calc(100% - 32px - var(--inset-left) - var(--inset-right)));
+    max-height: calc(100% - 2 * var(--dialog-margin) - var(--inset-top) - var(--inset-bottom));
     padding: 0;
     border: 0;
     border-radius: 12px;
     background: var(--color-dialog);
     color: var(--color-text);
     box-shadow: 0 8px 32px var(--color-shadow);
+    // What is brought into view keeps clear of the edge, as in the content.
+    scroll-padding-block: 8px;
 
     &[open] {
         display: flex;
@@ -38,17 +82,45 @@
         background: var(--color-backdrop);
     }
 
+    // Low and wide, the buttons stand at the end of the title, and the dialog
+    // ends a little under its content instead. One that floats keeps its title
+    // as far from its top as from its side.
+    @include mixins.low-and-wide {
+        --dialog-margin: 8px;
+        --dialog-head: 8px;
+        --dialog-foot: 16px;
+        --dialog-title-drop: 0px;
+    }
+
+    @include mixins.cramped {
+        &.compact {
+            @include cramped-floating;
+        }
+
+        @include mixins.drawer-docked {
+            @include cramped-floating;
+        }
+    }
+
     // A dialog of a list fills a phone's screen; a compact one, such as a question
     // or a single field, floats as on the desktop.
     @include mixins.drawer-modal {
         &:not(.compact) {
-            inset: 0;
+            --dialog-head: 0px;
+            --dialog-foot: 0px;
+            --edge-left: var(--inset-left);
+            --edge-right: var(--inset-right);
+
+            @include fills-window;
+
             padding: var(--inset-top) var(--inset-right) var(--inset-bottom) var(--inset-left);
-            width: 100%;
-            height: 100%;
-            max-width: none;
-            max-height: none;
-            border-radius: 0;
+
+            // With the buttons at the top, the content goes down to the edge of the screen.
+            @include mixins.low-and-wide {
+                --edge-bottom: var(--inset-bottom);
+
+                padding-bottom: 0;
+            }
         }
     }
 }
@@ -58,6 +130,20 @@
     min-height: 0;
     display: flex;
     flex-direction: column;
+
+    // A low window keeps its height for the content: the buttons stand at the
+    // end of the title, where it is wide enough for both.
+    @include mixins.low-and-wide {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        grid-template-rows: auto auto auto minmax(0, 1fr) auto;
+        padding-top: var(--dialog-head);
+    }
+
+    // With no room to scroll the content in, the dialog scrolls whole.
+    @include mixins.cramped {
+        flex: none;
+    }
 }
 
 // A button at the end of the title lines up with the radios and buttons at the
@@ -67,12 +153,16 @@
 // shrinkable otherwise.
 .titleBar {
     flex: none;
-    user-select: none;
     display: flex;
     align-items: center;
     padding-right: 10px;
     overflow: hidden;
     scrollbar-gutter: var(--dialog-scrollbar-gutter, stable);
+
+    @include mixins.low-and-wide {
+        grid-area: 1 / 1;
+        align-self: baseline;
+    }
 }
 
 // Centred on the title and the line under it.
@@ -82,6 +172,17 @@
     align-items: center;
     flex: none;
     padding: 24px 0 8px 24px;
+
+    @include mixins.low-and-wide {
+        padding-block: 4px;
+
+        // The bar tells the line of what it begins with: an empty text as large
+        // as the title, in the middle as the title is, gives it the title's.
+        &::before {
+            content: "\200b";
+            font-size: 20px;
+        }
+    }
 }
 
 .titleText {
@@ -91,6 +192,14 @@
 
     .titleIcon + & {
         padding-left: 16px;
+    }
+
+    // A low window has the lines under the title after it, in its line.
+    @include mixins.low-and-wide {
+        display: flex;
+        align-items: baseline;
+        gap: 12px;
+        padding-block: 10px;
     }
 }
 
@@ -102,43 +211,160 @@
     font-size: 20px;
     font-weight: var(--font-weight-medium);
     color: var(--color-accent);
+
+    // It takes the focus of a dialog that opens, and is nothing to press.
+    &:focus {
+        outline: none;
+    }
 }
 
 .subtitle {
     margin: 2px 0 0;
     font-size: 14px;
     color: var(--color-text-secondary);
+
+    // Its lines follow one another there, so that the bar stays as tall as the title.
+    @include mixins.low-and-wide {
+        flex: 1;
+        min-width: 0;
+        margin: 0;
+        display: flex;
+        gap: 12px;
+    }
+}
+
+// Lines too long to share the title's line stand under the title and the
+// buttons in a low window instead, across the dialog.
+.subtitleBelow {
+    @include mixins.low-and-wide {
+        grid-area: 2 / 1 / auto / -1;
+        flex-wrap: wrap;
+        gap: 0 16px;
+        padding: 0 24px 4px;
+    }
 }
 
 .subtitleLine {
     @include mixins.ellipsis;
 
     display: block;
+    max-width: 100%;
 }
 
+// A line across the dialog stands at each edge the content goes on under, so
+// that it is not cut off in mid-air; Dialog marks the edges as the content scrolls.
+// The lines of a dialog that fills the screen go on into the cutout's room.
 .body {
     flex: 1;
     min-height: 0;
     overflow-y: auto;
     scrollbar-gutter: var(--dialog-scrollbar-gutter, stable);
-    padding: 0 24px;
+    margin: 0 calc(-1 * var(--edge-right)) 0 calc(-1 * var(--edge-left));
+    padding: 0 calc(24px + var(--edge-right)) 0 calc(24px + var(--edge-left));
+    border-block: 1px solid transparent;
+    scroll-padding-block: 8px;
+
+    &[data-more-above] {
+        border-top-color: var(--color-divider);
+    }
+
+    &[data-more-below] {
+        border-bottom-color: var(--color-divider);
+    }
+
+    @include mixins.low-and-wide {
+        grid-area: 4 / 1 / auto / -1;
+
+        // Where the dialog scrolls whole, the content has no scroll of its own to show.
+        @include mixins.cramped {
+            overflow: visible;
+        }
+
+        // The last thing of the dialog, it goes on to the dialog's edge with no line there.
+        .form:not(:has(> .footer)) > & {
+            padding-bottom: calc(var(--dialog-foot) + var(--edge-bottom));
+            border-bottom-color: transparent;
+        }
+    }
 }
 
+// A layer of its own from the start. Without one the content gets it once it
+// scrolls, as when the on-screen keyboard takes the room, and the Android app's
+// web view shows the new layers for a frame before they are drawn: the dialog
+// vanished, its backdrop with it. Only on a touch screen, as text in such a layer
+// is not smoothed by subpixels.
+.content {
+    @media (pointer: coarse) {
+        will-change: transform;
+    }
+}
+
+// Clear of the line the content scrolls under.
 .header {
     flex: none;
-    padding: 8px 24px 0;
+    padding: var(--dialog-header-gap, 8px) 24px 8px;
+
+    @include mixins.low-and-wide {
+        grid-area: 3 / 1 / auto / -1;
+    }
 }
 
 .footer {
     padding: 8px 24px 0;
+
+    @include mixins.low-and-wide {
+        grid-area: 5 / 1 / auto / -1;
+        padding-bottom: calc(max(8px, var(--dialog-foot)) + var(--edge-bottom));
+    }
 }
 
 .actions {
     display: flex;
-    user-select: none;
     justify-content: flex-end;
     gap: 8px;
     padding: 16px;
+
+    @include mixins.low-and-wide {
+        grid-area: 1 / 2;
+        align-self: baseline;
+        padding: 0 16px 0 0;
+    }
+}
+
+// The header takes half of a low window and the content the other. The line
+// the content scrolls under goes on over the header, across the dialog.
+.headerBeside {
+    @include mixins.low-and-wide {
+        .form {
+            grid-template-columns: 50% minmax(0, 1fr) auto;
+        }
+
+        .titleBar {
+            grid-column: 1 / 3;
+        }
+
+        .actions {
+            grid-column: 3;
+        }
+
+        .header {
+            grid-area: 3 / 1 / 5 / 2;
+            margin-left: calc(-1 * var(--edge-left));
+            padding-left: calc(24px + var(--edge-left));
+            padding-right: 0;
+            border-top: 1px solid transparent;
+        }
+
+        .form:has(> .body[data-more-above]) > .header {
+            border-top-color: var(--color-divider);
+        }
+
+        .body {
+            grid-area: 3 / 2 / 5 / -1;
+            margin-left: 0;
+            padding-left: 24px;
+        }
+    }
 }
 
 // A row of the choices a dialog lists: a label and its radio or checkbox.
@@ -148,7 +374,6 @@
     gap: 16px;
     min-height: 44px;
     cursor: pointer;
-    user-select: none;
 }
 
 // As in the player's Android app: a checkbox stands before its label, a radio after.

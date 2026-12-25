@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <stdexcept>
 #include <string_view>
 
 #include "apiCore.h"
@@ -21,6 +22,57 @@ namespace
 		return a.size() == other.size() &&
 			   std::equal(a.begin(), a.end(), other.begin(), [](unsigned char x, unsigned char y)
 						  { return std::tolower(x) == std::tolower(y); });
+	}
+
+	// The player shows folder groups by the folder name alone, while the name it keeps
+	// of such a group, and what the template gives, is the full path.
+	bool IsFolderTemplate(const std::string &groupingTemplate)
+	{
+		return EqualsIgnoreCase(groupingTemplate, "%FileDir");
+	}
+
+	void KeepFolderName(std::string &path)
+	{
+		const std::size_t separator = path.find_last_of("\\/");
+		if (separator != std::string::npos && separator + 1 < path.size())
+			path.erase(0, separator + 1);
+	}
+
+	// A track made up to show templates by where a playlist has none, as the player's own
+	// options show theirs by "Artist - Title".
+	IAIMPFileInfo *SampleFileInfo(IAIMPCore *core, int number)
+	{
+		IAIMPFileInfo *info = nullptr;
+		if (Failed(core->CreateObject(IID_IAIMPFileInfo, reinterpret_cast<void **>(&info))) || !info)
+			return nullptr;
+		const auto setText = [&](int propId, const std::string &value)
+		{
+			if (IAIMPString *text = StringToIAIMPString(core, value))
+			{
+				info->SetValueAsObject(propId, text);
+				text->Release();
+			}
+		};
+		const std::string ordinal = std::to_string(number);
+#ifdef _WIN32
+		setText(AIMP_FILEINFO_PROPID_FILENAME, "C:\\Music\\Album\\0" + ordinal + " - Title " + ordinal + ".mp3");
+#else
+		setText(AIMP_FILEINFO_PROPID_FILENAME, "/music/Album/0" + ordinal + " - Title " + ordinal + ".mp3");
+#endif
+		setText(AIMP_FILEINFO_PROPID_ARTIST, "Artist");
+		setText(AIMP_FILEINFO_PROPID_TITLE, "Title " + ordinal);
+		setText(AIMP_FILEINFO_PROPID_ALBUM, "Album");
+		setText(AIMP_FILEINFO_PROPID_ALBUMARTIST, "Artist");
+		setText(AIMP_FILEINFO_PROPID_GENRE, "Genre");
+		setText(AIMP_FILEINFO_PROPID_DATE, "2000");
+		setText(AIMP_FILEINFO_PROPID_TRACKNUMBER, ordinal);
+		info->SetValueAsFloat(AIMP_FILEINFO_PROPID_DURATION, 200 + 60 * number);
+		info->SetValueAsInt64(AIMP_FILEINFO_PROPID_FILESIZE, static_cast<INT64>(200 + 60 * number) * 40000);
+		info->SetValueAsInt32(AIMP_FILEINFO_PROPID_BITRATE, 320);
+		info->SetValueAsInt32(AIMP_FILEINFO_PROPID_SAMPLERATE, 44100);
+		info->SetValueAsInt32(AIMP_FILEINFO_PROPID_CHANNELS, 2);
+		info->SetValueAsInt32(AIMP_FILEINFO_PROPID_BITDEPTH, 16);
+		return info;
 	}
 
 	bool ItemEnabled(IAIMPPlaylistItem *item)
@@ -256,13 +308,11 @@ std::optional<std::vector<player::PlaylistGroup>> player::GetPlaylistGroups(IAIM
 	IAIMPString *searchString = search.empty() ? nullptr : StringToIAIMPString(core, search);
 	INT32 matchedBefore = 0;
 
-	// The player shows folder groups by the folder name alone while the group's name
-	// property keeps the full path.
 	bool folderGroups = false;
 	IAIMPPropertyList *props = PlaylistProperties(playlist);
 	if (props)
 	{
-		folderGroups = EqualsIgnoreCase(GetPropertyAsString(props, AIMP_PLAYLIST_PROPID_GROUPPING_TEMPLATE), "%FileDir");
+		folderGroups = IsFolderTemplate(GetPropertyAsString(props, AIMP_PLAYLIST_PROPID_GROUPPING_TEMPLATE));
 		props->Release();
 	}
 
@@ -277,11 +327,7 @@ std::optional<std::vector<player::PlaylistGroup>> player::GetPlaylistGroups(IAIM
 		info.Index = i;
 		info.Name = GetPropertyAsString(group, AIMP_PLAYLISTGROUP_PROPID_NAME);
 		if (folderGroups)
-		{
-			const std::size_t separator = info.Name.find_last_of("\\/");
-			if (separator != std::string::npos && separator + 1 < info.Name.size())
-				info.Name.erase(0, separator + 1);
-		}
+			KeepFolderName(info.Name);
 		INT32 expanded = 1;
 		group->GetValueAsInt32(AIMP_PLAYLISTGROUP_PROPID_EXPANDED, &expanded);
 		info.Expanded = expanded != 0;
@@ -742,4 +788,72 @@ bool player::MoveFocus(IAIMPPlaylistItem *item, int delta)
 	}
 	playlist->Release();
 	return moved;
+}
+
+std::optional<std::vector<player::PreviewRow>> player::PreviewPlaylistRows(IAIMPCore *core, const std::string &playlistId,
+																			 const PreviewTemplates &templates, std::int32_t limit)
+{
+	IAIMPPlaylist *playlist = LoadedPlaylistByAIMPId(core, playlistId);
+	if (!playlist)
+		return std::nullopt;
+	IAIMPServiceFileInfoFormatter *formatter = AcquireService<IAIMPServiceFileInfoFormatter>(core, IID_IAIMPServiceFileInfoFormatter);
+	if (!formatter)
+	{
+		playlist->Release();
+		throw std::runtime_error("The player gave no formatter of templates");
+	}
+
+	std::string grouping, line1, line2;
+	if (IAIMPPropertyList *props = PlaylistProperties(playlist))
+	{
+		grouping = templates.Grouping.value_or(GetPropertyAsString(props, AIMP_PLAYLIST_PROPID_GROUPPING_TEMPLATE));
+		line1 = templates.Line1.value_or(GetPropertyAsString(props, AIMP_PLAYLIST_PROPID_FORMATING_LINE1_TEMPLATE));
+		line2 = templates.Line2.value_or(GetPropertyAsString(props, AIMP_PLAYLIST_PROPID_FORMATING_LINE2_TEMPLATE));
+		props->Release();
+	}
+
+	std::vector<PreviewRow> rows;
+	// The player has no error for a template it cannot read: the text comes back as written.
+	const auto format = [&](const std::string &pattern, IAIMPFileInfo *fileInfo) -> std::string
+	{
+		IAIMPString *source = StringToIAIMPString(core, pattern);
+		IAIMPString *result = nullptr;
+		std::string text;
+		if (source && Succeeded(formatter->Format(source, fileInfo, AIMP_FILEINFO_FORMATTER_ID_BASIC, nullptr, &result)) && result)
+			text = ToStringAndRelease(result);
+		if (source)
+			source->Release();
+		return text;
+	};
+	const auto preview = [&](IAIMPFileInfo *fileInfo)
+	{
+		PreviewRow row{format(grouping, fileInfo), format(line1, fileInfo), format(line2, fileInfo)};
+		if (IsFolderTemplate(grouping))
+			KeepFolderName(row.Group);
+		fileInfo->GetValueAsFloat(AIMP_FILEINFO_PROPID_DURATION, &row.Duration);
+		rows.push_back(std::move(row));
+	};
+	const INT32 count = std::min<INT32>(playlist->GetItemCount(), limit);
+	for (INT32 i = 0; i < count; ++i)
+	{
+		IAIMPPlaylistItem *item = nullptr;
+		if (Failed(playlist->GetItem(i, IID_IAIMPPlaylistItem, reinterpret_cast<void **>(&item))) || !item)
+			continue;
+		{
+			const PlaylistItemContext ctx(nullptr, item);
+			if (ctx.FileInfo)
+				preview(ctx.FileInfo);
+		}
+		item->Release();
+	}
+	// A playlist with fewer items than asked for has made-up tracks after them.
+	for (INT32 number = count + 1; number <= limit; ++number)
+		if (IAIMPFileInfo *sample = SampleFileInfo(core, number))
+		{
+			preview(sample);
+			sample->Release();
+		}
+	formatter->Release();
+	playlist->Release();
+	return rows;
 }

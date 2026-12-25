@@ -6,6 +6,32 @@ class IAIMPCore;
 
 namespace player
 {
+	// How far a value goes, and the step a control changes it by.
+	struct ValueRange
+	{
+		double Min = 0;
+		double Max = 0;
+		double Step = 0;
+	};
+
+	// The values of the player's sound, in the units of its properties: those of v5.00,
+	// which a later player may have changed.
+	struct SoundRanges
+	{
+		ValueRange Balance{-1, 1, 0.01}; // left to right
+		ValueRange Speed{0.5, 3, 0.01}; // 1 is the recorded one
+		ValueRange Tempo{0.5, 3, 0.01};
+		ValueRange Pitch{-10, 10, 0.1}; // semitones
+		ValueRange Echo{0, 1, 0.01};
+		ValueRange Reverb{0, 1, 0.01};
+		ValueRange Flanger{0, 1, 0.01};
+		ValueRange Chorus{0, 1, 0.01};
+		ValueRange TrueBass{0, 2, 0.02};
+		ValueRange Enhancer{1, 5, 0.04}; // 1 is off
+		ValueRange Preamp{-15, 15, 0.1}; // dB
+		ValueRange BandGain{-15, 15, 0.1}; // dB, of each band of the equalizer
+	};
+
 	// What the running player can do; an older one is worked around.
 	struct PlayerFeatures
 	{
@@ -22,6 +48,20 @@ namespace player
 		bool QueueClear = false;
 		// A playlist can shuffle its groups and the items inside them.
 		bool GroupShuffle = false;
+		// The options keep the lists of templates to group and to sort a playlist by.
+		bool TemplateLists = false;
+		// A playlist tells and takes its own shuffle and tempo.
+		bool PlaylistPlayback = false;
+		// The grouping of a playlist has the setting that folds the groups not in use.
+		bool GroupAutoCollapse = false;
+		// The playlist manager tells the settings all playlists share, and whether each
+		// playlist has a playback mode of its own.
+		bool ManagerSettings = false;
+		// The player lists the macros its templates may use.
+		bool MacroList = false;
+		// How far each value of the sound goes. The one place that tells it: the API checks
+		// by it and hands it to its clients, and the old app's percents are scaled by it.
+		SoundRanges Sound;
 		// Controls aligned to the same side of their parent line up in the order they were made.
 		bool SideAlignmentInOrder = false;
 	};

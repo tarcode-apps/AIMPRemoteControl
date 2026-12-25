@@ -666,7 +666,10 @@ private fun showMessage(shown: Shown): String = buildJsonObject {
             put("playlistId", shown.id)
         }
 
-        Shown.Connections -> put("type", "showConnections")
+        is Shown.Connections -> {
+            put("type", "showConnections")
+            put("requestId", shown.requestId)
+        }
     }
 }.toString()
 

@@ -12,7 +12,6 @@
     outline: none;
     overflow-y: auto;
     overscroll-behavior-y: contain;
-    user-select: none;
 }
 
 .list {
@@ -188,6 +187,13 @@
     color: var(--color-text-details);
 }
 
+// A text may be empty, as the template of its line may: a character of no width
+// keeps its height and its baseline, which the rest of the row stands by.
+.title::before,
+.details::before {
+    content: "\200b";
+}
+
 .duration {
     flex: none;
     font-variant-numeric: tabular-nums;
@@ -220,7 +226,6 @@
     gap: 12px;
     padding: 32px calc(16px + var(--safe-right)) 32px calc(16px + var(--safe-left));
     text-align: center;
-    user-select: text;
     color: var(--color-text-secondary);
 }
 

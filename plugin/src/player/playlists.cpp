@@ -1,17 +1,21 @@
 #include "playlists.h"
 
 #include <algorithm>
+#include <cmath>
 #include <initializer_list>
 #include <random>
 
 #include "apiCore.h"
 #include "apiPlaylists.h"
 #include "aimpHelper.h"
+#include "effects.h"
 #include "playerFeatures.h"
+#include "playerState.h"
+#include "playlistOptions.h"
 
 namespace
 {
-	std::optional<player::PlaylistInfo> Describe(IAIMPPlaylist *playlist, const player::PlayerFeatures &features)
+	std::optional<player::PlaylistInfo> Describe(IAIMPPlaylist *playlist, const player::PlayerFeatures &features, bool ownPlaybackModes)
 	{
 		IAIMPPropertyList *props = PlaylistProperties(playlist);
 		if (!props)
@@ -27,23 +31,41 @@ namespace
 		INT64 size = 0;
 		props->GetValueAsInt64(AIMP_PLAYLIST_PROPID_SIZE, &size);
 		info.Size = size;
-		const auto flag = [props](int propId)
+		// `untold` is the answer for a property the player does not have.
+		const auto flag = [props](int propId, bool untold = true)
 		{
-			INT32 value = 1;
+			INT32 value = untold;
 			props->GetValueAsInt32(propId, &value);
 			return value != 0;
 		};
-		info.ShowNumbers = flag(AIMP_PLAYLIST_PROPID_VIEW_NUMBERS);
-		info.AbsoluteNumbers = flag(AIMP_PLAYLIST_PROPID_VIEW_NUMBERS_ABSOLUTE);
-		info.ShowDuration = flag(AIMP_PLAYLIST_PROPID_VIEW_DURATION);
-		info.ShowSecondLine = flag(AIMP_PLAYLIST_PROPID_VIEW_SECOND_LINE);
+		info.View.Own = flag(AIMP_PLAYLIST_PROPID_VIEW_OVERRIDEN, false);
+		info.View.ShowNumbers = flag(AIMP_PLAYLIST_PROPID_VIEW_NUMBERS);
+		info.View.AbsoluteNumbers = flag(AIMP_PLAYLIST_PROPID_VIEW_NUMBERS_ABSOLUTE);
+		info.View.ShowDuration = flag(AIMP_PLAYLIST_PROPID_VIEW_DURATION);
+		info.View.ShowSecondLine = flag(AIMP_PLAYLIST_PROPID_VIEW_SECOND_LINE);
 		// An older player has no thumbnail setting; it shows them with the second line.
-		info.ShowThumbnails = features.ThumbnailsSetting ? flag(AIMP_PLAYLIST_PROPID_VIEW_THUMBNAILS) : info.ShowSecondLine;
-		info.ShowMarks = flag(AIMP_PLAYLIST_PROPID_VIEW_MARKS);
-		info.ShowSwitches = flag(AIMP_PLAYLIST_PROPID_VIEW_SWITCHES);
-		info.Grouped = flag(AIMP_PLAYLIST_PROPID_GROUPPING);
-		info.GroupingTemplate = GetPropertyAsString(props, AIMP_PLAYLIST_PROPID_GROUPPING_TEMPLATE);
-		info.GroupAutoMerge = flag(AIMP_PLAYLIST_PROPID_GROUPPING_AUTOMERGING);
+		info.View.ShowThumbnails = features.ThumbnailsSetting ? flag(AIMP_PLAYLIST_PROPID_VIEW_THUMBNAILS) : info.View.ShowSecondLine;
+		info.View.ShowMarks = flag(AIMP_PLAYLIST_PROPID_VIEW_MARKS);
+		info.View.ShowSwitches = flag(AIMP_PLAYLIST_PROPID_VIEW_SWITCHES);
+		info.View.ShowExpandButtons = flag(AIMP_PLAYLIST_PROPID_VIEW_EXPAND_BUTTONS);
+		info.Grouping.Own = flag(AIMP_PLAYLIST_PROPID_GROUPPING_OVERRIDEN, false);
+		info.Grouping.Enabled = flag(AIMP_PLAYLIST_PROPID_GROUPPING);
+		info.Grouping.Template = GetPropertyAsString(props, AIMP_PLAYLIST_PROPID_GROUPPING_TEMPLATE);
+		info.Grouping.AutoMerge = flag(AIMP_PLAYLIST_PROPID_GROUPPING_AUTOMERGING);
+		info.Grouping.AutoCollapse = features.GroupAutoCollapse && flag(AIMP_PLAYLIST_PROPID_GROUPPING_AUTOCOLLAPSE, false);
+		info.Formatting.Own = flag(AIMP_PLAYLIST_PROPID_FORMATING_OVERRIDEN, false);
+		info.Formatting.Line1 = GetPropertyAsString(props, AIMP_PLAYLIST_PROPID_FORMATING_LINE1_TEMPLATE);
+		info.Formatting.Line2 = GetPropertyAsString(props, AIMP_PLAYLIST_PROPID_FORMATING_LINE2_TEMPLATE);
+		if (features.PlaylistPlayback)
+		{
+			INT32 shuffle = 0;
+			if (ownPlaybackModes && Succeeded(props->GetValueAsInt32(AIMP_PLAYLIST_PROPID_SHUFFLE, &shuffle)))
+				info.Shuffle = shuffle != 0;
+			// In percent, zero while the playlist has none of its own.
+			double tempo = 0;
+			if (Succeeded(props->GetValueAsFloat(AIMP_PLAYLIST_PROPID_TEMPO, &tempo)) && tempo > 0)
+				info.Tempo = tempo / 100;
+		}
 		props->Release();
 
 		info.ItemCount = playlist->GetItemCount();
@@ -82,13 +104,14 @@ std::vector<player::PlaylistInfo> player::GetPlaylists(IAIMPCore *core, const Pl
 	if (Failed(core->QueryInterface(IID_IAIMPServicePlaylistManager, reinterpret_cast<void **>(&mgr))) || !mgr)
 		return result;
 
+	const bool ownPlaybackModes = OwnPlaybackModes(core, features);
 	const INT32 count = mgr->GetLoadedPlaylistCount();
 	for (INT32 i = 0; i < count; ++i)
 	{
 		IAIMPPlaylist *playlist = nullptr;
 		if (Succeeded(mgr->GetLoadedPlaylist(i, &playlist)) && playlist)
 		{
-			if (std::optional<PlaylistInfo> info = Describe(playlist, features))
+			if (std::optional<PlaylistInfo> info = Describe(playlist, features, ownPlaybackModes))
 				result.push_back(std::move(*info));
 			playlist->Release();
 		}
@@ -209,6 +232,102 @@ player::MutationResult player::AddFiles(IAIMPCore *core, const std::string &play
 	return Succeeded(hr) ? MutationResult::Ok : MutationResult::Failed;
 }
 
+player::MutationResult player::SetPlaylistSettings(IAIMPCore *core, const PlayerFeatures &features, const std::string &playlistId,
+												  const PlaylistSettingsPatch &patch)
+{
+	IAIMPPlaylist *playlist = LoadedPlaylistByAIMPId(core, playlistId);
+	if (!playlist)
+		return MutationResult::PlaylistNotFound;
+	IAIMPPropertyList *props = PlaylistProperties(playlist);
+	// A playlist has a shuffle only where the player keeps one for each.
+	if (!props || (patch.Shuffle && !OwnPlaybackModes(core, features)) || (patch.Tempo && !features.PlaylistPlayback))
+	{
+		if (props)
+			props->Release();
+		playlist->Release();
+		return MutationResult::Failed;
+	}
+
+	// The player keeps a playlist's tempo in whole percent, zero for none of its own.
+	const double tempo = patch.Tempo ? std::round(*patch.Tempo * 100) : 0;
+	double tempoBefore = 0;
+	if (patch.Tempo)
+		props->GetValueAsFloat(AIMP_PLAYLIST_PROPID_TEMPO, &tempoBefore);
+
+	bool ok = true;
+	const auto setFlag = [&](int propId, bool value)
+	{
+		ok = Succeeded(props->SetValueAsInt32(propId, value ? 1 : 0)) && ok;
+	};
+	const auto setText = [&](int propId, const std::string &value)
+	{
+		IAIMPString *text = StringToIAIMPString(core, value);
+		ok = text && Succeeded(props->SetValueAsObject(propId, text)) && ok;
+		if (text)
+			text->Release();
+	};
+
+	// In one update, so that the player regroups and reformats the playlist once.
+	playlist->BeginUpdate();
+	if (patch.View)
+	{
+		setFlag(AIMP_PLAYLIST_PROPID_VIEW_OVERRIDEN, patch.View->Own);
+		if (patch.View->Own)
+		{
+			setFlag(AIMP_PLAYLIST_PROPID_VIEW_NUMBERS, patch.View->ShowNumbers);
+			setFlag(AIMP_PLAYLIST_PROPID_VIEW_NUMBERS_ABSOLUTE, patch.View->AbsoluteNumbers);
+			setFlag(AIMP_PLAYLIST_PROPID_VIEW_DURATION, patch.View->ShowDuration);
+			setFlag(AIMP_PLAYLIST_PROPID_VIEW_SECOND_LINE, patch.View->ShowSecondLine);
+			// An older player has no thumbnail setting; it shows them with the second line.
+			if (features.ThumbnailsSetting)
+				setFlag(AIMP_PLAYLIST_PROPID_VIEW_THUMBNAILS, patch.View->ShowThumbnails);
+			setFlag(AIMP_PLAYLIST_PROPID_VIEW_MARKS, patch.View->ShowMarks);
+			setFlag(AIMP_PLAYLIST_PROPID_VIEW_SWITCHES, patch.View->ShowSwitches);
+			setFlag(AIMP_PLAYLIST_PROPID_VIEW_EXPAND_BUTTONS, patch.View->ShowExpandButtons);
+		}
+	}
+	if (patch.Grouping)
+	{
+		setFlag(AIMP_PLAYLIST_PROPID_GROUPPING_OVERRIDEN, patch.Grouping->Own);
+		if (patch.Grouping->Own)
+		{
+			setFlag(AIMP_PLAYLIST_PROPID_GROUPPING, patch.Grouping->Enabled);
+			setText(AIMP_PLAYLIST_PROPID_GROUPPING_TEMPLATE, patch.Grouping->Template);
+			setFlag(AIMP_PLAYLIST_PROPID_GROUPPING_AUTOMERGING, patch.Grouping->AutoMerge);
+			if (features.GroupAutoCollapse)
+				setFlag(AIMP_PLAYLIST_PROPID_GROUPPING_AUTOCOLLAPSE, patch.Grouping->AutoCollapse);
+		}
+	}
+	if (patch.Formatting)
+	{
+		setFlag(AIMP_PLAYLIST_PROPID_FORMATING_OVERRIDEN, patch.Formatting->Own);
+		if (patch.Formatting->Own)
+		{
+			setText(AIMP_PLAYLIST_PROPID_FORMATING_LINE1_TEMPLATE, patch.Formatting->Line1);
+			setText(AIMP_PLAYLIST_PROPID_FORMATING_LINE2_TEMPLATE, patch.Formatting->Line2);
+		}
+	}
+	if (patch.Shuffle)
+		setFlag(AIMP_PLAYLIST_PROPID_SHUFFLE, *patch.Shuffle);
+	if (patch.Tempo)
+		ok = Succeeded(props->SetValueAsFloat(AIMP_PLAYLIST_PROPID_TEMPO, tempo)) && ok;
+	playlist->EndUpdate();
+
+	// The player plays by a playlist's new tempo from its next track on, and a playlist
+	// that lost its own at the recorded one; the playlist that plays takes either at
+	// once, as it takes its shuffle.
+	if (ok && patch.Tempo && (tempo > 0 || tempoBefore > 0) && PlayingPlaylistId(core) == playlistId)
+	{
+		EffectsPatch playing;
+		playing.Tempo = tempo > 0 ? static_cast<float>(tempo / 100) : 1.0f;
+		ok = ApplyEffectsPatch(core, playing);
+	}
+
+	props->Release();
+	playlist->Release();
+	return ok ? MutationResult::Ok : MutationResult::Failed;
+}
+
 std::string player::SettingsSnapshot(IAIMPPlaylist *playlist)
 {
 	IAIMPPropertyList *props = PlaylistProperties(playlist);
@@ -216,10 +335,12 @@ std::string player::SettingsSnapshot(IAIMPPlaylist *playlist)
 		return {};
 
 	std::string settings;
-	for (const int propId : {AIMP_PLAYLIST_PROPID_VIEW_NUMBERS, AIMP_PLAYLIST_PROPID_VIEW_NUMBERS_ABSOLUTE,
-							 AIMP_PLAYLIST_PROPID_VIEW_DURATION, AIMP_PLAYLIST_PROPID_VIEW_SECOND_LINE,
-							 AIMP_PLAYLIST_PROPID_VIEW_MARKS, AIMP_PLAYLIST_PROPID_VIEW_SWITCHES,
-							 AIMP_PLAYLIST_PROPID_GROUPPING, AIMP_PLAYLIST_PROPID_GROUPPING_AUTOMERGING})
+	for (const int propId : {AIMP_PLAYLIST_PROPID_VIEW_OVERRIDEN, AIMP_PLAYLIST_PROPID_VIEW_NUMBERS,
+							 AIMP_PLAYLIST_PROPID_VIEW_NUMBERS_ABSOLUTE, AIMP_PLAYLIST_PROPID_VIEW_DURATION,
+							 AIMP_PLAYLIST_PROPID_VIEW_SECOND_LINE, AIMP_PLAYLIST_PROPID_VIEW_MARKS,
+							 AIMP_PLAYLIST_PROPID_VIEW_SWITCHES, AIMP_PLAYLIST_PROPID_VIEW_EXPAND_BUTTONS,
+							 AIMP_PLAYLIST_PROPID_GROUPPING_OVERRIDEN, AIMP_PLAYLIST_PROPID_GROUPPING,
+							 AIMP_PLAYLIST_PROPID_GROUPPING_AUTOMERGING, AIMP_PLAYLIST_PROPID_FORMATING_OVERRIDEN})
 	{
 		INT32 value = 0;
 		props->GetValueAsInt32(propId, &value);

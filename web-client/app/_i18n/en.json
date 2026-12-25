@@ -4,8 +4,14 @@
     "ok": "OK",
     "cancel": "Cancel",
     "delete": "Delete",
+    "clear": "Clear",
     "close": "Close",
     "save": "Save"
+  },
+  "clipboard": {
+    "copy": "Copy",
+    "copied": "Copied to the clipboard",
+    "failed": "Could not copy"
   },
   "errors": {
     "network": "The player is unreachable",
@@ -59,7 +65,7 @@
     "waitingRequests": "Devices waiting to be allowed: {{count}}",
     "connections": "Devices",
     "connected": "Connected: {{count}}",
-    "waitingBadge": "Requests: {{count}}",
+    "waitingBadge": "Waiting for approval: {{count}}",
     "askForAccess": "Request access",
     "leave": "Sign out",
     "leaveConfirm": {
@@ -80,7 +86,7 @@
     "waiting": "Waiting for approval",
     "whereToAllow": "The connection can be allowed on the computer with AIMP or on a connected device that may manage connections.",
     "remembered": "This browser keeps the permission until it is revoked.",
-    "inList": "In the list of requests this device looks like this:",
+    "inList": "This device in the list of requests:",
     "willBeInList": "In the list of requests at the player this device will look like this.\nThe name can be changed.",
     "browserAt": "Browser · {{address}}",
     "allowAtPlayer": "Allow the connection on the computer with AIMP.",
@@ -96,7 +102,9 @@
     "requests": "Waiting for approval",
     "noRequests": "No requests to connect.",
     "waits": "Waiting for approval",
+    "waitsSince": "Requested: {{time}}",
     "connecting": "Allowed, waiting for the device",
+    "requestGone": "This request is no longer waiting for an answer",
     "sessions": "Connected devices",
     "kind": {
       "browser": "Browser",
@@ -222,6 +230,7 @@
     "add": "Add to favorites",
     "remove": "Remove from favorites",
     "clear": "Clear favorites",
+    "clearConfirm": "Remove all tracks from favorites?\nThey stay in their playlists and on disk.",
     "groupBy": "Group by…",
     "groupings": {
       "playlist": "Playlist",
@@ -320,7 +329,6 @@
     "kilohertz": "{{value}} k",
     "decibels": "{{value}} dB",
     "percent": "{{value}}%",
-    "rate": "×{{value}}",
     "names": {
       "echo": "Echo",
       "reverb": "Reverb",
@@ -454,9 +462,6 @@
     "showLyrics": "Lyrics",
     "showTags": "Tags",
     "copy": "Copy the information",
-    "copied": "Copied to the clipboard",
-    "copyFailed": "Could not copy",
-    "copyValue": "Copy",
     "cover": "Cover",
     "fields": {
       "duration": "Duration",
@@ -476,5 +481,33 @@
       "lyrics": "Lyrics",
       "file": "File"
     }
+  },
+  "playlistSettings": {
+    "title": "Personal settings",
+    "grouping": "Grouping Settings",
+    "formatting": "Format Settings",
+    "view": "Layout Settings",
+    "groupMode": "Enable groups",
+    "groupTemplate": "Grouping template",
+    "mergeGroups": "Merge similar groups automatically",
+    "collapseGroups": "Collapse unused groups automatically",
+    "line1": "First line",
+    "line2": "Second line",
+    "showExpandButtons": "Show group expand buttons",
+    "showSwitches": "Show switches column",
+    "showDuration": "Show duration column",
+    "showNumbers": "Show track number",
+    "absoluteNumbers": "Absolute Numeration",
+    "showMarks": "Show rating",
+    "showSecondLine": "Show second line with info",
+    "showThumbnails": "Show item thumbnails",
+    "shuffle": "Shuffle playback mode",
+    "ownTempo": "Tempo of its own",
+    "preview": "Preview"
+  },
+  "templates": {
+    "macros": "Macros",
+    "groupingTemplates": "Grouping templates",
+    "sortTemplates": "Sorting templates"
   }
 }

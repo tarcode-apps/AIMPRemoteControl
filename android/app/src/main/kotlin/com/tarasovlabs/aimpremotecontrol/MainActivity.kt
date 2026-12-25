@@ -23,9 +23,13 @@ import kotlinx.coroutines.launch
 private const val Tag = "MainActivity"
 
 private const val ShowPlaylist = "com.tarasovlabs.aimpremotecontrol.SHOW_PLAYLIST"
-private const val ShowConnections = "com.tarasovlabs.aimpremotecontrol.SHOW_CONNECTIONS"
+private const val ShowRequest = "com.tarasovlabs.aimpremotecontrol.SHOW_REQUEST"
 private const val PlayerExtra = "player"
 private const val PlaylistExtra = "playlist"
+private const val RequestExtra = "request"
+
+// The ids of the requests are the player's, of 16 characters.
+private const val MaxRequestId = 64
 
 /**
  * Opens the app on [playlistId] of the player of [playerId], connecting it where another one or none is; one for each
@@ -40,17 +44,21 @@ internal fun Context.showingPlaylist(playerId: String, playlistId: String, reque
     return PendingIntent.getActivity(this, request, intent, PendingIntent.FLAG_IMMUTABLE)
 }
 
-/** Opens the app on the connections of the player of [playerId], connecting it where another one or none is. */
-internal fun Context.showingConnections(playerId: String): PendingIntent {
-    val intent = Intent(ShowConnections)
+/**
+ * Opens the app on the request of [requestId], of a device that waits to be let in by the player of [playerId],
+ * connecting it where another one or none is.
+ */
+internal fun Context.showingRequest(playerId: String, requestId: String): PendingIntent {
+    val intent = Intent(ShowRequest)
         .setClass(this, MainActivity::class.java)
         .putExtra(PlayerExtra, playerId)
+        .putExtra(RequestExtra, requestId)
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    // One for each player: the system takes two of one action for the same whatever their extras, unless their
+    // One for each request: the system takes two of one action for the same whatever their extras, unless their
     // request codes differ.
     return PendingIntent.getActivity(
         this,
-        playerId.hashCode(),
+        requestId.hashCode(),
         intent,
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
     )
@@ -105,7 +113,11 @@ class MainActivity : ComponentActivity() {
                 players.show(playerId, Shown.Playlist(playlistId))
             }
 
-            ShowConnections -> players.show(intent.getStringExtra(PlayerExtra) ?: return, Shown.Connections)
+            ShowRequest -> {
+                val playerId = intent.getStringExtra(PlayerExtra) ?: return
+                val requestId = intent.getStringExtra(RequestExtra)?.takeIf { it.length in 1..MaxRequestId } ?: return
+                players.show(playerId, Shown.Connections(requestId))
+            }
         }
     }
 

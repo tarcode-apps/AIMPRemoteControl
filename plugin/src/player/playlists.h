@@ -13,6 +13,37 @@ class IAIMPPlaylist;
 
 namespace player
 {
+	// A playlist's settings come in three groups, each the playlist's own (`Own`) or the
+	// player's general one; the values are those in effect either way.
+	struct PlaylistViewSettings
+	{
+		bool Own = false;
+		bool ShowNumbers = true;
+		bool AbsoluteNumbers = false; // numbering continues across groups instead of restarting
+		bool ShowDuration = true;
+		bool ShowSecondLine = true;
+		bool ShowThumbnails = true;
+		bool ShowMarks = false;
+		bool ShowSwitches = false; // the check boxes that take tracks out of playback
+		bool ShowExpandButtons = true; // the buttons that fold the groups
+	};
+
+	struct PlaylistGroupingSettings
+	{
+		bool Own = false;
+		bool Enabled = false;
+		std::string Template;
+		bool AutoMerge = false;
+		bool AutoCollapse = false; // folds the groups not in use; off where the player has no such setting
+	};
+
+	struct PlaylistFormattingSettings
+	{
+		bool Own = false;
+		std::string Line1;
+		std::string Line2;
+	};
+
 	struct PlaylistInfo
 	{
 		std::string Id;
@@ -21,16 +52,13 @@ namespace player
 		std::int32_t ItemCount = 0;
 		double Duration = 0; // seconds
 		std::int64_t Size = 0; // bytes
-		bool ShowNumbers = true;
-		bool AbsoluteNumbers = false; // numbering continues across groups instead of restarting
-		bool ShowDuration = true;
-		bool ShowSecondLine = true;
-		bool ShowThumbnails = true;
-		bool ShowMarks = false;
-		bool ShowSwitches = false; // the check boxes that take tracks out of playback
-		bool Grouped = false;
-		std::string GroupingTemplate;
-		bool GroupAutoMerge = false;
+		PlaylistViewSettings View;
+		PlaylistGroupingSettings Grouping;
+		PlaylistFormattingSettings Formatting;
+		// Its own shuffle; none where the player has one for all playlists, or cannot tell.
+		std::optional<bool> Shuffle;
+		// Its own tempo, 1 being the recorded one; none while it plays at the player's.
+		std::optional<double> Tempo;
 	};
 
 	std::vector<PlaylistInfo> GetPlaylists(IAIMPCore *core, const PlayerFeatures &features);
@@ -71,6 +99,25 @@ namespace player
 	// index of `At` is clamped to the playlist.
 	MutationResult AddFiles(IAIMPCore *core, const std::string &playlistId, const std::vector<std::string> &uris,
 							Placement placement = Placement::End, std::int32_t index = 0);
+
+	// The groups of settings to change. A group made the playlist's own is written whole:
+	// the player keeps what a playlist was once given and brings it back with the group.
+	// One handed back to the player's general settings takes nothing but that.
+	struct PlaylistSettingsPatch
+	{
+		std::optional<PlaylistViewSettings> View;
+		std::optional<PlaylistGroupingSettings> Grouping;
+		std::optional<PlaylistFormattingSettings> Formatting;
+		std::optional<bool> Shuffle;
+		// 1 being the recorded tempo; 0 hands the tempo back to the player.
+		std::optional<double> Tempo;
+	};
+
+	// A read-only playlist takes them too, as in the player. Fails where the player refuses
+	// a value, for a shuffle while the player has one for all playlists, and for a tempo
+	// where a playlist has none of its own.
+	MutationResult SetPlaylistSettings(IAIMPCore *core, const PlayerFeatures &features, const std::string &playlistId,
+									   const PlaylistSettingsPatch &patch);
 
 	// The playlist's view, formatting and grouping settings as one comparable string,
 	// for a player that does not notify of their changes.

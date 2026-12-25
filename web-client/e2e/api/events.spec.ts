@@ -9,7 +9,12 @@ const versions = {
     aimpVersion: expect.stringMatching(/\d/),
     pluginUpdate: null,
     access: 'open',
-    features: { groupShuffle: true },
+    features: {
+        groupShuffle: true,
+        thumbnailsSetting: expect.any(Boolean),
+        groupAutoCollapse: expect.any(Boolean),
+        playlistTempo: expect.any(Boolean),
+    },
 };
 
 test.describe('events', () => {

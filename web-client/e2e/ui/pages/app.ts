@@ -16,6 +16,20 @@ export async function waitForViewport(page: Page) {
         await page.waitForFunction(({ width, height }) => innerWidth === width && innerHeight === height, viewport);
 }
 
+// How far down the page the line stands that the text of an element is written on.
+export function textBaseline(element: Locator): Promise<number> {
+    return element.evaluate(node => {
+        const text = document.createTreeWalker(node, NodeFilter.SHOW_TEXT).nextNode()!;
+        const range = document.createRange();
+        range.selectNodeContents(text);
+        const box = range.getBoundingClientRect();
+        const canvas = document.createElement('canvas').getContext('2d')!;
+        canvas.font = getComputedStyle(text.parentElement!).font;
+        const { fontBoundingBoxAscent: ascent, fontBoundingBoxDescent: descent } = canvas.measureText('x');
+        return box.top + (box.height * ascent) / (ascent + descent);
+    });
+}
+
 // The shell around every screen: the drawer with its navigation and playlists,
 // the app bar, menus and dialogs.
 export class App {

@@ -487,9 +487,9 @@ the call the volume or the playback comes back unless the user changed it meanwh
 - A device whose session may manage the connections hears of the devices that wait to be let in, in the `accessRequests`
   event of its stream, which `PlayerConnection` keeps (`waitingRequests`; the player tells nothing while its own setting
   to tell of them is off). For as long as the app is connected to that player, each request has a notification of its
-  own in the channel "Requests for access", with the words of the plugin's own ("Pixel (192.168.1.7) asks for access to
-  the player") and the player's name; it goes as the request goes (allowed, declined, taken back, too old) and all of
-  them as the player is left. A tap opens the app on that player, connecting it, and its page shows the connections
+  own in the channel "Requests for access", with the words of the plugin's own ("Request for access", "Pixel ·
+  192.168.1.7") and the player's name; it goes as the request goes (allowed, declined, taken back, too old) and all of
+  them as the player is left. A tap opens the app on that player, connecting it, and its page shows the request
   (`showConnections`, see [android-bridge.md](android-bridge.md)). The notifications are asked for (Android 13+) as the
   app learns that the connected device may manage the connections, and the requests that wait when the user allows them
   are told of then: the app looks again each time a screen of it comes back. Refused, the web client's mark on the card

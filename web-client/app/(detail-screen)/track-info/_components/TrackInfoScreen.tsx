@@ -6,11 +6,11 @@ import { useTransport } from '@/app/_api/helpers/transport';
 import { useLyrics, useTrackInfo } from '@/app/_api/playlists';
 import type { Lyrics, TrackInfo } from '@/app/_api/types';
 import { ToolbarButton, useHoldGesture } from '@/app/_components/buttons';
+import { CopyValue, useCopy } from '@/app/_components/clipboard';
 import { ItemCover } from '@/app/_components/cover';
 import { useCoverLoad } from '@/app/_components/cover/useCoverLoad';
 import { Icon, type IconSvg } from '@/app/_components/icons';
 import { Screen } from '@/app/_components/pages';
-import { useToast } from '@/app/_components/toast';
 import { useMediaQuery } from '@/app/_hooks/useMediaQuery';
 import { media } from '@/app/_styles/media';
 import { formatKilobytes, formatPreciseDuration } from '@/app/_utils/format';
@@ -123,26 +123,6 @@ function informationText(info: TrackInfo, lyrics: string | undefined, t: TFuncti
     return lines.join('\n');
 }
 
-// The clipboard API needs a secure context, which a player reached by its
-// address on the network is not; the old command works there.
-async function copyText(text: string): Promise<boolean> {
-    if (navigator.clipboard) {
-        await navigator.clipboard.writeText(text);
-        return true;
-    }
-    const area = document.createElement('textarea');
-    area.value = text;
-    area.setAttribute('readonly', '');
-    area.className = styles.copyArea;
-    document.body.append(area);
-    area.select();
-    try {
-        return document.execCommand('copy');
-    } finally {
-        area.remove();
-    }
-}
-
 // The cover as found in the tags or the folder, under the name saving it offers:
 // the album, or the track, as the user would name the file.
 function originalCoverUrl(info: TrackInfo): string {
@@ -157,33 +137,32 @@ type InfoLineProps = {
     line: Line;
     // The label stands beside the value; otherwise a hold on the value shows it.
     labelled: boolean;
-    onCopy(text: string): void;
     className?: string;
 };
 
 // A click on the value copies it.
-function InfoLine({ line, labelled, onCopy, className }: InfoLineProps) {
+function InfoLine({ line, labelled, className }: InfoLineProps) {
     const { t } = useTranslation();
     const label = t(`trackInfo.fields.${line.key}`);
     const hold = useHoldGesture<HTMLButtonElement>(label);
+    const copyText = useCopy();
     const copy = () => {
-        if (line.value) onCopy(line.value);
+        if (line.value) copyText(line.value);
     };
     return (
         <div className={clsx(styles.line, className)} data-testid="track-info-line">
             {line.icon && <Icon className={styles.icon} icon={line.icon} />}
             <dt className={clsx(styles.label, !labelled && styles.heldLabel)}>{label}</dt>
             <dd className={clsx(styles.value, line.value === '' && styles.empty, line.multiline && styles.multiline)}>
-                <button
-                    type="button"
-                    className={styles.valueButton}
-                    title={labelled && line.value ? t('trackInfo.copyValue') : undefined}
+                <CopyValue
+                    idle={line.value === ''}
+                    title={labelled && line.value ? t('clipboard.copy') : undefined}
                     style={labelled ? undefined : hold.style()}
                     {...(labelled ? { onClick: copy } : hold.handlers({ onClick: copy }))}
                 >
                     {line.value ?? '\u00A0'}
                     {line.value === '' && t('trackInfo.notSet')}
-                </button>
+                </CopyValue>
             </dd>
             {!labelled && hold.tooltip}
         </div>
@@ -204,7 +183,6 @@ export function TrackInfoScreen() {
     const lyricsValue = foundText ?? (lyricsError ? errorMessage(lyricsError, t) : undefined);
     const docked = useMediaQuery(media.drawerDocked);
     const [page, setPage] = useState<Page>('tags');
-    const toast = useToast();
     const [hasCover, setHasCover] = useState(false);
     const [viewing, setViewing] = useState(false);
     // Shown from its address where that works, and then saved under the name the
@@ -215,12 +193,9 @@ export function TrackInfoScreen() {
     const coverButton = useRef<HTMLButtonElement>(null);
 
     const gone = error instanceof ApiError && error.code === 'itemNotFound';
-    const copy = async (text: string) => {
-        const done = await copyText(text).catch(() => false);
-        toast.show(t(done ? 'trackInfo.copied' : 'trackInfo.copyFailed'));
-    };
+    const copy = useCopy();
     const copyAll = () => {
-        if (info) void copy(informationText(info, foundText, t, i18n.language));
+        if (info) copy(informationText(info, foundText, t, i18n.language));
     };
 
     const toolbar = (
@@ -280,7 +255,6 @@ export function TrackInfoScreen() {
                                     key={line.key}
                                     line={line}
                                     labelled={docked}
-                                    onCopy={copy}
                                     className={clsx(
                                         line.key === 'duration' && styles.duration,
                                         line.key === 'playCount' && styles.statistics,
@@ -291,7 +265,7 @@ export function TrackInfoScreen() {
                     </section>
                     <dl className={styles.fields}>
                         {(page === 'tags' ? tagLines(info) : lyricsLines(info, lyricsValue)).map(line => (
-                            <InfoLine key={line.key} line={line} labelled={docked} onCopy={copy} />
+                            <InfoLine key={line.key} line={line} labelled={docked} />
                         ))}
                     </dl>
                     {page === 'tags' && (
@@ -300,7 +274,6 @@ export function TrackInfoScreen() {
                                 // On a mobile the path alone, its icon gone with the label.
                                 line={{ key: 'file', value: info.fileUri, icon: docked ? DraftIcon : undefined }}
                                 labelled={docked}
-                                onCopy={copy}
                                 className={styles.file}
                             />
                         </dl>

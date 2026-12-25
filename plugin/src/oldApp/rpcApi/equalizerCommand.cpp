@@ -14,7 +14,7 @@
 
 void rpcapi::EqualizerCommand::Register(ICommandRouteBuilder &endpoints)
 {
-	endpoints.MapRpc("Equalizer", [core = FCore](const nlohmann::json &params) -> nlohmann::json
+	endpoints.MapRpc("Equalizer", [core = FCore, &range = FFeatures.Sound.BandGain](const nlohmann::json &params) -> nlohmann::json
 			{
 		std::optional<bool> active;
 		if (params.contains("active") && params["active"].is_boolean())
@@ -39,7 +39,7 @@ void rpcapi::EqualizerCommand::Register(ICommandRouteBuilder &endpoints)
 			}
 			for (int band = 0; band < static_cast<int>(bands.size()); ++band)
 			{
-				float value = EqualizerPercentToDb(bands[band]);
+				float value = EqualizerPercentToDb(bands[band], range);
 				dispatcher->Send(AIMP_MSG_PROPERTY_EQUALIZER_BAND, AIMP_MSG_PROPVALUE_SET | (band << 16), &value);
 			}
 
@@ -50,7 +50,7 @@ void rpcapi::EqualizerCommand::Register(ICommandRouteBuilder &endpoints)
 			{
 				float value = 0.0f;
 				dispatcher->Send(AIMP_MSG_PROPERTY_EQUALIZER_BAND, AIMP_MSG_PROPVALUE_GET | (band << 16), &value);
-				result["bands"].push_back(EqualizerDbToPercent(value));
+				result["bands"].push_back(EqualizerDbToPercent(value, range));
 			}
 			dispatcher->Release();
 			return result;

@@ -14,7 +14,8 @@ export class ListScreen {
         // The list on screen; a mobile has a list per playlist side by side.
         readonly list: Locator,
     ) {
-        this.toolbar = app.main.getByTestId('list-toolbar');
+        // In the mini player's bar on a phone held sideways, outside the screen.
+        this.toolbar = app.page.getByTestId('list-toolbar');
         this.searchField = app.main.getByRole('searchbox');
     }
 

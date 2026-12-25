@@ -60,8 +60,6 @@
     <string name="access_channel_description">Devices that wait to be allowed to connect to the player</string>
     <!-- As the plugin's own notification has them. -->
     <string name="access_request_title">Request for access</string>
-    <string name="access_request_text">%1$s (%2$s) asks for access to the player</string>
-    <string name="access_request_via">%1$s (%2$s, through %3$s) asks for access to the player</string>
 
     <string name="edit_new_player">New player</string>
     <string name="edit_name">Name</string>

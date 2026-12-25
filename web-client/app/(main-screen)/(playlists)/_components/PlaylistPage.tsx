@@ -130,7 +130,7 @@ export function PlaylistPage({ playlist }: PlaylistPageProps) {
     const selecting = mine && mode.selecting;
     const sorting = mine && mode.mode === 'sort';
     const sortable = sorting && !playlist.readOnly;
-    const itemRowHeight = playlist.showSecondLine ? twoLineRowHeight : oneLineRowHeight;
+    const itemRowHeight = playlist.view.showSecondLine ? twoLineRowHeight : oneLineRowHeight;
 
     // While selecting, groups fold on the page alone, by index at the playlist's
     // revision: folding them in the player changes the revision, which clears the
@@ -276,7 +276,7 @@ export function PlaylistPage({ playlist }: PlaylistPageProps) {
     const numberOf = (row: PlaylistRow, item: PlaylistItem | undefined) => {
         if (row.kind !== 'item') return undefined;
         if (searching) return item && item.index + 1;
-        if (playlist.absoluteNumbers || !row.group) return row.position + 1;
+        if (playlist.view.absoluteNumbers || !row.group) return row.position + 1;
         return row.position - row.group.firstPosition + 1;
     };
 
@@ -306,7 +306,7 @@ export function PlaylistPage({ playlist }: PlaylistPageProps) {
     // The switches exist only while the playlist shows its column: hidden, the
     // player plays every track. Docked, the column is in the rows; a mobile
     // switches from the menu.
-    const switches = playlist.showSwitches;
+    const switches = playlist.view.showSwitches;
     const setItemEnabled = useSetItemEnabled();
     const setItemsEnabled = useSetItemsEnabled();
     const onSwitch = docked
@@ -617,7 +617,7 @@ export function PlaylistPage({ playlist }: PlaylistPageProps) {
 
     const rowId = (row: number) => `${listId}-${row}`;
     const rowProps = {
-        view: playlist,
+        view: playlist.view,
         playlistId: playlist.id,
         revision: playlist.revision,
         docked,
@@ -757,6 +757,7 @@ export function PlaylistPage({ playlist }: PlaylistPageProps) {
                                         )}
                                         <GroupRow
                                             group={row.group}
+                                            expandButtons={playlist.view.showExpandButtons}
                                             onToggle={searching || sorting ? undefined : () => toggleGroup(row.group)}
                                         />
                                         {hasMenu && (

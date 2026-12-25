@@ -1,6 +1,6 @@
 'use client';
 
-import type { EffectsPatch, EffectsState, EqualizerBand } from '@/app/_api/types';
+import type { EffectRanges, EffectsPatch, EffectsState, EqualizerBand, ValueRange } from '@/app/_api/types';
 import { Slider } from '@/app/_components/inputs';
 import { useElementSize } from '@/app/_hooks/useElementSize';
 import { useHoldInPlace } from '@/app/_hooks/useHold';
@@ -11,9 +11,6 @@ import { useTranslation } from 'react-i18next';
 import styles from './Effects.module.scss';
 import { formatBalance, formatDecibels, formatFrequency, formatGain } from './format';
 
-const gainRange = 15;
-const minGain = -gainRange;
-const gainStep = 0.1;
 const keyStep = 0.5;
 const pageStep = 3;
 const pointRadius = 4;
@@ -28,16 +25,17 @@ const horizontalFrom = 720;
 type BandChange = { index: number; gain: number };
 type BandPoint = BandChange;
 
-const roundGain = (gain: number) => clamp(Math.round(gain / gainStep) * gainStep, -gainRange, gainRange);
+// A gain the player takes: on its step, within its range.
+const roundGain = (gain: number, { min, max, step }: ValueRange) => clamp(Math.round(gain / step) * step, min, max);
 
 // The bands a stroke passed over between two readings get the gains in between,
 // so that a fast finger draws a line rather than steps.
-function stroke(from: BandPoint, to: BandPoint): BandChange[] {
+function stroke(from: BandPoint, to: BandPoint, range: ValueRange): BandChange[] {
     const changes: BandChange[] = [];
     const direction = Math.sign(to.index - from.index);
     for (let index = from.index + direction; index !== to.index; index += direction) {
         const fraction = (index - from.index) / (to.index - from.index);
-        changes.push({ index, gain: roundGain(from.gain + (to.gain - from.gain) * fraction) });
+        changes.push({ index, gain: roundGain(from.gain + (to.gain - from.gain) * fraction, range) });
     }
     changes.push(to);
     return changes;
@@ -45,12 +43,13 @@ function stroke(from: BandPoint, to: BandPoint): BandChange[] {
 
 export type EqualizerViewProps = {
     state: EffectsState;
+    ranges: EffectRanges;
     set(patch: EffectsPatch): void;
 };
 
 // The balance, the bands and the preamp, laid out as rows on a portrait screen
 // and as columns on a wide one.
-export function EqualizerView({ state, set }: EqualizerViewProps) {
+export function EqualizerView({ state, ranges, set }: EqualizerViewProps) {
     const { t, i18n } = useTranslation();
     const container = useRef<HTMLDivElement>(null);
     const { width, height } = useElementSize(container);
@@ -68,9 +67,7 @@ export function EqualizerView({ state, set }: EqualizerViewProps) {
                 area="balance"
                 label={t('effects.balance')}
                 value={state.balance}
-                min={-1}
-                max={1}
-                step={0.01}
+                range={ranges.balance}
                 ends={[t('effects.left'), t('effects.right')]}
                 text={formatBalance(state.balance, t)}
                 vertical={horizontal}
@@ -80,6 +77,7 @@ export function EqualizerView({ state, set }: EqualizerViewProps) {
             <BandPlot
                 bands={equalizer.bands}
                 preamp={equalizer.preamp}
+                range={ranges.bandGain}
                 horizontal={horizontal}
                 onChange={bands => set({ equalizer: { bands } })}
             />
@@ -87,10 +85,11 @@ export function EqualizerView({ state, set }: EqualizerViewProps) {
                 area="preamp"
                 label={t('effects.preamp')}
                 value={equalizer.preamp}
-                min={-gainRange}
-                max={gainRange}
-                step={gainStep}
-                ends={[formatDecibels(-gainRange, t, i18n.language), formatDecibels(gainRange, t, i18n.language)]}
+                range={ranges.preamp}
+                ends={[
+                    formatDecibels(ranges.preamp.min, t, i18n.language),
+                    formatDecibels(ranges.preamp.max, t, i18n.language),
+                ]}
                 text={formatDecibels(equalizer.preamp, t, i18n.language)}
                 vertical={horizontal}
                 onChange={preamp => set({ equalizer: { preamp } })}
@@ -105,9 +104,7 @@ type SideSliderProps = {
     area: 'balance' | 'preamp';
     label: string;
     value: number;
-    min: number;
-    max: number;
-    step: number;
+    range: ValueRange;
     // The texts at the low and the high end.
     ends: [ReactNode, ReactNode];
     text: string;
@@ -122,9 +119,7 @@ function SideSlider({
     area,
     label,
     value,
-    min,
-    max,
-    step,
+    range,
     ends: [low, high],
     text,
     vertical,
@@ -139,9 +134,9 @@ function SideSlider({
                 <Slider
                     title={label}
                     value={value}
-                    min={min}
-                    max={max}
-                    step={step}
+                    min={range.min}
+                    max={range.max}
+                    step={range.step}
                     origin={0}
                     vertical={vertical}
                     className={styles.sideSlider}
@@ -159,13 +154,15 @@ function SideSlider({
 type BandPlotProps = {
     bands: EqualizerBand[];
     preamp: number;
+    // How far the gain of a band goes.
+    range: ValueRange;
     horizontal: boolean;
     onChange(changes: BandChange[]): void;
 };
 
 // The curve of the bands: a point per band, dragged along the gain axis, or
 // drawn over several bands in one stroke. Each point is a slider to the keyboard.
-function BandPlot({ bands, preamp, horizontal, onChange }: BandPlotProps) {
+function BandPlot({ bands, preamp, range, horizontal, onChange }: BandPlotProps) {
     const { t, i18n } = useTranslation();
     const plot = useRef<HTMLDivElement>(null);
     const { width, height } = useElementSize(plot);
@@ -177,7 +174,8 @@ function BandPlot({ bands, preamp, horizontal, onChange }: BandPlotProps) {
     const along = horizontal ? width : height;
     const across = horizontal ? height : width;
     const slotAt = (index: number) => ((index + 0.5) * along) / count;
-    const fractionOf = (gain: number) => (horizontal ? gainRange - gain : gain + gainRange) / (2 * gainRange);
+    const span = range.max - range.min;
+    const fractionOf = (gain: number) => (horizontal ? range.max - gain : gain - range.min) / span;
     const gainAt = (gain: number) => plotPadding + fractionOf(gain) * (across - 2 * plotPadding);
     const pointOf = (index: number, gain: number): [number, number] =>
         horizontal ? [slotAt(index), gainAt(gain)] : [gainAt(gain), slotAt(index)];
@@ -188,8 +186,8 @@ function BandPlot({ bands, preamp, horizontal, onChange }: BandPlotProps) {
         const y = event.clientY - rect.top;
         const index = clamp(Math.floor(((horizontal ? x : y) / along) * count), 0, count - 1);
         const fraction = clamp(((horizontal ? y : x) - plotPadding) / (across - 2 * plotPadding), 0, 1);
-        const gain = horizontal ? gainRange - fraction * 2 * gainRange : fraction * 2 * gainRange - gainRange;
-        return { index, gain: roundGain(gain) };
+        const gain = horizontal ? range.max - fraction * span : range.min + fraction * span;
+        return { index, gain: roundGain(gain, range) };
     };
 
     const change = (changes: BandChange[]) => {
@@ -211,7 +209,7 @@ function BandPlot({ bands, preamp, horizontal, onChange }: BandPlotProps) {
     const onPointerMove = (event: PointerEvent<HTMLDivElement>) => {
         if (!last.current || last.current.pointerId !== event.pointerId || hold.move(event)) return;
         const at = read(event);
-        const changes = stroke(last.current, at);
+        const changes = stroke(last.current, at, range);
         last.current = { ...at, pointerId: event.pointerId };
         change(changes);
     };
@@ -230,16 +228,16 @@ function BandPlot({ bands, preamp, horizontal, onChange }: BandPlotProps) {
             PageDown: -pageStep,
         };
         let gain;
-        if (event.key === 'Home') gain = -gainRange;
-        else if (event.key === 'End') gain = gainRange;
+        if (event.key === 'Home') gain = range.min;
+        else if (event.key === 'End') gain = range.max;
         else if (event.key in steps) gain = bands[index].gain + steps[event.key];
         else return;
         event.preventDefault();
-        change([{ index, gain: roundGain(gain) }]);
+        change([{ index, gain: roundGain(gain, range) }]);
     };
 
     // The level the bands meet the preamp at: raising the preamp lowers it.
-    const zero = gainAt(clamp(-preamp, -gainRange, gainRange));
+    const zero = gainAt(clamp(-preamp, range.min, range.max));
     const labels = bands.map(band => formatFrequency(band.frequency, t, i18n.language));
     return (
         <>
@@ -286,8 +284,8 @@ function BandPlot({ bands, preamp, horizontal, onChange }: BandPlotProps) {
                             role="slider"
                             tabIndex={0}
                             aria-label={t('effects.band', { frequency: labels[index] })}
-                            aria-valuemin={minGain}
-                            aria-valuemax={gainRange}
+                            aria-valuemin={range.min}
+                            aria-valuemax={range.max}
                             aria-valuenow={band.gain}
                             aria-valuetext={formatDecibels(band.gain, t, i18n.language)}
                             className={styles.handle}

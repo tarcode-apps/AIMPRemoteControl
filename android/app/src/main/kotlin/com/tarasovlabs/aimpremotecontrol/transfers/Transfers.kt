@@ -20,6 +20,7 @@ import androidx.annotation.StringRes
 import androidx.core.app.NotificationCompat
 import com.tarasovlabs.aimpremotecontrol.R
 import com.tarasovlabs.aimpremotecontrol.network.PlayerHttp
+import com.tarasovlabs.aimpremotecontrol.notificationBuilder
 import com.tarasovlabs.aimpremotecontrol.players.PlayersStore
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
@@ -434,7 +435,7 @@ class Transfers(
 
     private fun progress(transfer: Transfer, done: Long, length: Long): Notification {
         val look = look(transfer)
-        return NotificationCompat.Builder(context, look.channel)
+        return context.notificationBuilder(look.channel)
             .setSmallIcon(look.icon)
             .setContentTitle(title(transfer))
             .setContentText(context.getString(look.running))
@@ -450,7 +451,7 @@ class Transfers(
     private fun waiting(transfer: Transfer, done: Long, length: Long): Notification {
         val look = look(transfer)
         val text = context.getString(look.waiting)
-        return NotificationCompat.Builder(context, look.channel)
+        return context.notificationBuilder(look.channel)
             .setSmallIcon(android.R.drawable.stat_sys_warning)
             .setContentTitle(title(transfer))
             .setContentText(text)
@@ -475,7 +476,7 @@ class Transfers(
     /** The notification of [transfer] done, titled [title]; [opened] opens its file. */
     internal fun finished(transfer: Transfer, title: String, opened: PendingIntent? = null): Notification {
         val look = look(transfer)
-        return NotificationCompat.Builder(context, look.channel)
+        return context.notificationBuilder(look.channel)
             .setSmallIcon(look.doneIcon)
             .setContentTitle(title)
             .setContentText(context.getString(look.done))
@@ -487,7 +488,7 @@ class Transfers(
     internal fun failed(transfer: Transfer, reason: String?): Notification {
         val look = look(transfer)
         val text = reason ?: context.getString(look.failed)
-        return NotificationCompat.Builder(context, look.channel)
+        return context.notificationBuilder(look.channel)
             .setSmallIcon(android.R.drawable.stat_notify_error)
             .setContentTitle(title(transfer))
             .setContentText(text)

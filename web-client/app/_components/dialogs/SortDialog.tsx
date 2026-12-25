@@ -1,12 +1,13 @@
 'use client';
 
 import { errorMessage } from '@/app/_api/helpers/errors';
-import { fieldSorts, type SortBy } from '@/app/_api/types';
+import { fieldSorts, type MacroCategory, type SortBy } from '@/app/_api/types';
 import clsx from 'clsx';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { TextButton } from '../buttons';
-import { Checkbox, Radio, TextField } from '../inputs';
+import { Checkbox, Radio } from '../inputs';
+import { TemplateField } from '../templates';
 import { Dialog } from './Dialog';
 import dialogStyles from './Dialog.module.scss';
 import styles from './SortDialog.module.scss';
@@ -23,6 +24,9 @@ export type SortDialogProps<By extends SortBy> = {
     // The modes offered, in this order.
     modes: readonly By[];
     onSubmit(choice: SortChoice<By>): void;
+    // The macros a template may use and the player's ready templates, for modes
+    // that have the one by a template.
+    templates?: { macros: readonly MacroCategory[]; items: readonly string[] };
     pending?: boolean;
     error?: Error | null;
 };
@@ -36,6 +40,7 @@ function OpenSortDialog<By extends SortBy>({
     onClose,
     modes,
     onSubmit,
+    templates,
     pending = false,
     error,
 }: Omit<SortDialogProps<By>, 'open'>) {
@@ -90,14 +95,16 @@ function OpenSortDialog<By extends SortBy>({
                             <span className={dialogStyles.label}>{modeLabel(mode)}</span>
                             <Radio name="by" value={mode} checked={by === mode} onChange={() => setBy(mode)} />
                         </label>
-                        {mode === 'template' && by === 'template' && (
-                            <TextField
+                        {mode === 'template' && by === 'template' && templates && (
+                            <TemplateField
                                 className={styles.template}
+                                label={t('playlist.sortModes.template')}
                                 value={template}
                                 placeholder={t('playlist.sortTemplateExample')}
-                                aria-label={t('playlist.sortModes.template')}
                                 autoFocus
-                                onChange={event => setTemplate(event.target.value)}
+                                macros={templates.macros}
+                                templates={{ title: t('templates.sortTemplates'), items: templates.items }}
+                                onChange={setTemplate}
                             />
                         )}
                     </div>

@@ -14,6 +14,17 @@ namespace
 		service->Release();
 		return build;
 	}
+
+	// The player has no way to tell how far its values go, so they are told by its build;
+	// once it has one, this is where it is asked.
+	player::SoundRanges SoundRangesOf(int build)
+	{
+		player::SoundRanges ranges;
+		// v6.00, whose builds are numbered from 3000, took the pitch from ten semitones to twelve.
+		if (build >= 3000)
+			ranges.Pitch = {-12, 12, 0.1};
+		return ranges;
+	}
 }
 
 bool player::IsSupportedPlayer(IAIMPCore *core)
@@ -36,6 +47,14 @@ player::PlayerFeatures player::DetectPlayerFeatures(IAIMPCore *core)
 		.QueueClear = build >= 3100,
 		// v5.10, built as 2418.
 		.GroupShuffle = build >= 2418,
+		// v5.10 too: before it there is no list to group by, and the one to sort by is written another way.
+		.TemplateLists = build >= 2418,
+		// v6.00 build 3105, of SDK 6.00 RC 3.
+		.PlaylistPlayback = build >= 3105,
+		.GroupAutoCollapse = build >= 3105,
+		.ManagerSettings = build >= 3105,
+		.MacroList = build >= 3105,
+		.Sound = SoundRangesOf(build),
 		// v5.11, built as 2436.
 		.SideAlignmentInOrder = build >= 2436,
 	};

@@ -8,9 +8,10 @@ import android.content.Context
 import android.os.Bundle
 import androidx.core.app.NotificationCompat
 import com.tarasovlabs.aimpremotecontrol.R
+import com.tarasovlabs.aimpremotecontrol.notificationBuilder
 import com.tarasovlabs.aimpremotecontrol.player.PlayerConnection
 import com.tarasovlabs.aimpremotecontrol.player.WaitingRequest
-import com.tarasovlabs.aimpremotecontrol.showingConnections
+import com.tarasovlabs.aimpremotecontrol.showingRequest
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 
@@ -23,7 +24,7 @@ private const val NotificationId = 1
 /**
  * The system's notifications of the devices that wait to be let in by the connected player, one for each, for as
  * long as the app is connected to it: the player tells of them only a device that may manage its connections, and
- * nothing while its own setting to tell of them is off. A tap opens the player on its connections. A notification
+ * nothing while its own setting to tell of them is off. A tap opens the player on the request. A notification
  * goes as its request goes, and all of them as the player is left. Without the user's leave to notify, the system
  * shows none; the requests that wait when the leave is given are told of then.
  */
@@ -74,19 +75,20 @@ class AccessNotifications(private val context: Context) {
         if (!notifications.areNotificationsEnabled()) return
         for (request in requests) {
             if (!shown.add(request.id)) continue
-            val text = if (request.host == null) {
-                context.getString(R.string.access_request_text, request.name, request.address)
+            val address = if (request.host == null) {
+                request.address
             } else {
-                context.getString(R.string.access_request_via, request.name, request.address, request.host)
+                context.getString(R.string.access_address_via, request.address, request.host)
             }
-            val notification = NotificationCompat.Builder(context, ChannelId)
+            val text = "${request.name} · $address"
+            val notification = context.notificationBuilder(ChannelId)
                 .setSmallIcon(R.drawable.ic_app_symbol)
                 .setContentTitle(context.getString(R.string.access_request_title))
                 .setContentText(text)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(text))
                 .setSubText(playerName)
                 .setCategory(NotificationCompat.CATEGORY_STATUS)
-                .setContentIntent(context.showingConnections(playerId))
+                .setContentIntent(context.showingRequest(playerId, request.id))
                 .setAutoCancel(true)
                 .build()
             notifications.notify(TagPrefix + request.id, NotificationId, notification)

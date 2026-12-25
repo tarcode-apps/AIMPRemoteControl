@@ -1,3 +1,5 @@
+import type { About } from '@/app/_api/about';
+
 export type ServerEvent<T = unknown> = { name: string; data: T };
 
 // The plugin's Server-Sent Events, collected from the moment the stream opened.
@@ -28,6 +30,11 @@ export class EventStream {
         void stream.read(response.body);
         await stream.next('hello');
         return stream;
+    }
+
+    // What the player said of itself as the stream opened.
+    get about(): About {
+        return this.received('hello')[0].data as About;
     }
 
     received(name: string): ServerEvent[] {

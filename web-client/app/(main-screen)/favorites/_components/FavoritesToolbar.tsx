@@ -2,7 +2,7 @@
 
 import { useEnqueue } from '@/app/_api/queue';
 import { ToolbarButton } from '@/app/_components/buttons';
-import { SortDialog } from '@/app/_components/dialogs';
+import { ConfirmDialog, SortDialog } from '@/app/_components/dialogs';
 import { Icon } from '@/app/_components/icons';
 import { ListToolbar } from '@/app/_components/lists';
 import toolbarStyles from '@/app/_components/lists/ListToolbar.module.scss';
@@ -32,7 +32,7 @@ export function FavoritesToolbar() {
     const favorites = useFavorites();
     const enqueue = useEnqueue();
     const removal = useItemRemoval();
-    const [dialog, setDialog] = useState<'grouping' | 'sort' | null>(null);
+    const [dialog, setDialog] = useState<'grouping' | 'sort' | 'clear' | null>(null);
     const closeDialog = () => setDialog(null);
     const empty = mode.entries.length === 0;
     const selected = mode.selectedEntries();
@@ -65,7 +65,7 @@ export function FavoritesToolbar() {
                         label: t('favorites.clear'),
                         icon: DeleteSweepIcon,
                         disabled: favorites.records.length === 0,
-                        onSelect: () => favorites.clear(),
+                        onSelect: () => setDialog('clear'),
                     },
                 ]}
                 selectedActions={[
@@ -118,6 +118,18 @@ export function FavoritesToolbar() {
                     closeDialog();
                 }}
             />
+            {dialog === 'clear' && (
+                <ConfirmDialog
+                    title={t('favorites.clear')}
+                    question={t('favorites.clearConfirm')}
+                    action={t('actions.clear')}
+                    onConfirm={() => {
+                        favorites.clear();
+                        closeDialog();
+                    }}
+                    onClose={closeDialog}
+                />
+            )}
         </>
     );
 }

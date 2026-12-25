@@ -12,6 +12,7 @@ import androidx.core.app.NotificationCompat
 import androidx.datastore.dataStoreFile
 import com.tarasovlabs.aimpremotecontrol.R
 import com.tarasovlabs.aimpremotecontrol.launcherIntent
+import com.tarasovlabs.aimpremotecontrol.notificationBuilder
 import com.tarasovlabs.aimpremotecontrol.player.Playback
 import com.tarasovlabs.aimpremotecontrol.player.PlayerApi
 import com.tarasovlabs.aimpremotecontrol.player.PlayerState
@@ -279,7 +280,7 @@ class Calls(private val context: Context, private val players: PlayersStore) {
             context.getString(R.string.call_paused)
         }
         val button = context.getString(if (lowered != null) R.string.call_restore else R.string.call_resume)
-        val notification = NotificationCompat.Builder(context, ChannelId)
+        val notification = context.notificationBuilder(ChannelId)
             .setSmallIcon(R.drawable.ic_app_symbol)
             .setContentTitle(player.title)
             .setContentText(text)

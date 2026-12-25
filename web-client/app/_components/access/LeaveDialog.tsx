@@ -3,7 +3,7 @@
 import { useAccessMode } from '@/app/_api/about';
 import { useLeave } from '@/app/_api/access';
 import { useTranslation } from 'react-i18next';
-import { ConfirmDialog } from './ConfirmDialog';
+import { ConfirmDialog } from '../dialogs';
 
 // Asks before the device ends its own session; `onLeft` once it has. A browser
 // then shows the screen that asks to be let in, and the app its list of players.

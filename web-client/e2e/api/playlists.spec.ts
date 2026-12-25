@@ -1,7 +1,15 @@
-import type { ItemDetailsResponse, LocateResponse, Lyrics, PlaylistItemsPage, TrackInfo } from '@/app/_api/types';
+import type {
+    ItemDetailsResponse,
+    LocateResponse,
+    Lyrics,
+    PlaylistItemsPage,
+    PlaylistOptions,
+    PlaylistPreview,
+    TrackInfo,
+} from '@/app/_api/types';
 import fs from 'node:fs';
 import path from 'node:path';
-import { expect, test } from '../fixtures';
+import { expect, test, withPluginSettings } from '../fixtures';
 import { unreachableStreamUrl } from '../lib/streams';
 
 const encode = encodeURIComponent;
@@ -25,8 +33,6 @@ test.describe('playlists', () => {
         expect(await api.playlist(id)).toBeUndefined();
     });
 
-    // The throwaway player has no language files, so its default name for a new
-    // playlist is empty until the content names it.
     test('lets the player name a playlist created or renamed without a name', async ({ api, media, playlists }) => {
         const created = await api.post<{ id: string }>('/playlists', {});
         const id = created.body!.id;
@@ -42,23 +48,75 @@ test.describe('playlists', () => {
         await expect.poll(async () => (await api.playlist(playlist.id))?.name).toBe('Other Album');
     });
 
-    test('reports the view settings and the grouping', async ({ api, playlists }) => {
+    test('reports the settings of a new playlist as the general ones', async ({ api, playlists }) => {
         const playlist = await playlists.create();
         const listed = await api.playlist(playlist.id);
-        for (const field of [
-            'showNumbers',
-            'absoluteNumbers',
-            'showDuration',
-            'showSecondLine',
-            'showThumbnails',
-            'showMarks',
-        ])
-            expect(typeof listed![field as keyof typeof listed], field).toBe('boolean');
+        expect(listed!.view).toEqual({
+            own: false,
+            showNumbers: expect.any(Boolean),
+            absoluteNumbers: expect.any(Boolean),
+            showDuration: expect.any(Boolean),
+            showSecondLine: expect.any(Boolean),
+            showThumbnails: expect.any(Boolean),
+            showMarks: expect.any(Boolean),
+            showSwitches: expect.any(Boolean),
+            showExpandButtons: expect.any(Boolean),
+        });
         expect(listed!.grouping).toEqual({
+            own: false,
             enabled: expect.any(Boolean),
             template: expect.any(String),
             autoMerge: expect.any(Boolean),
+            autoCollapse: expect.any(Boolean),
         });
+        // The lines come by templates, of which a new profile has the player's own.
+        expect(listed!.formatting.own).toBe(false);
+        expect(listed!.formatting.line1).toContain('%');
+        expect(listed!.formatting.line2).toContain('%');
+    });
+
+    test("tells the player's general settings, which a new playlist shows by", async ({ api, playlists }) => {
+        const playlist = (await api.playlist((await playlists.create()).id))!;
+        const options = await api.get<PlaylistOptions>('/playlists/options');
+        expect(options.body!.general).toEqual({
+            view: playlist.view,
+            grouping: playlist.grouping,
+            formatting: playlist.formatting,
+        });
+    });
+
+    test("lists the templates of the player's options", async ({ api }) => {
+        const options = await api.get<PlaylistOptions>('/playlists/options');
+        expect(options.status).toBe(200);
+        // A new profile has the lists the player starts with.
+        for (const templates of [options.body!.groupingTemplates, options.body!.sortTemplates]) {
+            expect(templates.length).toBeGreaterThan(0);
+            for (const template of templates) expect(template).toContain('%');
+        }
+        expect(options.body!.groupingTemplates).toContain('%FileDir');
+    });
+
+    test("lists the macros of templates by the categories of the player, in the words of the player's language", async ({
+        api,
+    }) => {
+        const menu = (await api.get<PlaylistOptions>('/playlists/options')).body!.macros;
+        expect(menu.map(listed => [listed.category, listed.title])).toEqual([
+            [0, 'General'],
+            [1, 'Case'],
+            [2, 'Conditions'],
+            [3, 'Strings'],
+            [10, 'Meta'],
+            [11, 'File'],
+            [20, 'Stats'],
+        ]);
+        const macros = menu.flatMap(listed => listed.macros);
+        const described = (text: string) => macros.find(macro => macro.text === text)?.description;
+        // Each as the player writes it after the macro, a macro with its arguments included.
+        expect(described('%Artist')).toMatch(/artist/i);
+        expect(described('%IF(A,B,C)')).toMatch(/\S/);
+        // The list is the player's own, which has more of the metadata than its menu, and describes each.
+        expect(described('%Conductor')).toMatch(/conductor/i);
+        expect(macros.filter(macro => !/\S/.test(macro.description)).map(macro => macro.text)).toEqual([]);
     });
 
     test('refuses bad requests and unknown playlists', async ({ api }) => {
@@ -205,7 +263,7 @@ test.describe('items', () => {
         const playlist = await playlists.create({
             tracks: [{ folder: 'Album A' }, { folder: 'Album A' }, { folder: 'Album B' }],
         });
-        expect((await api.playlist(playlist.id))!.showSwitches).toBe(true);
+        expect((await api.playlist(playlist.id))!.view.showSwitches).toBe(true);
         const enabled = async () => (await api.items(playlist.id)).items.map(item => item.enabled);
         const enabledCounts = async () => (await api.groups(playlist.id)).groups.map(group => group.enabledCount);
         const route = `/playlists/${encode(playlist.id)}/items`;
@@ -573,5 +631,256 @@ test.describe('groups', () => {
             [0, 'Album A', 1, 0],
             [2, 'Album C', 1, 1],
         ]);
+    });
+});
+
+test.describe('settings', () => {
+    const tracks = [
+        { title: 'One', artist: 'Xavier', folder: 'Album A' },
+        { title: 'Two', artist: 'Yvonne', folder: 'Album A' },
+        { title: 'Three', artist: 'Xavier', folder: 'Album B' },
+    ];
+
+    test("makes the view the playlist's own, whole, and hands it back", async ({ api, playlists }) => {
+        const playlist = await playlists.create({ tracks: 2 });
+        const route = `/playlists/${encode(playlist.id)}`;
+        const general = (await api.playlist(playlist.id))!.view;
+        const own = {
+            ...general,
+            own: true,
+            showDuration: !general.showDuration,
+            showMarks: !general.showMarks,
+            showExpandButtons: !general.showExpandButtons,
+        };
+        expect((await api.patch(route, { view: own })).status).toBe(200);
+        await expect.poll(async () => (await api.playlist(playlist.id))!.view).toEqual(own);
+
+        expect((await api.patch(route, { view: { own: false } })).status).toBe(200);
+        await expect.poll(async () => (await api.playlist(playlist.id))!.view).toEqual(general);
+
+        // The player keeps what the playlist was given and would bring it back: a
+        // group that is to be the playlist's own comes whole.
+        expect((await api.patch(route, { view: { own: true, showDuration: false } })).error?.code).toBe('invalidBody');
+        expect((await api.patch(route, { view: 5 })).error?.code).toBe('invalidBody');
+        expect((await api.patch(route, {})).error?.code).toBe('invalidBody');
+        expect((await api.patch(`/playlists/${encode(unknownId)}`, { view: { own: false } })).error?.code).toBe(
+            'playlistNotFound',
+        );
+    });
+
+    test('groups by a template of its own, not at all, and by the general one again', async ({ api, playlists }) => {
+        const playlist = await playlists.create({ tracks });
+        const route = `/playlists/${encode(playlist.id)}`;
+        const groupNames = async () => (await api.groups(playlist.id)).groups.map(group => group.name);
+        expect(await groupNames()).toEqual(['Album A', 'Album B']);
+
+        const own = { own: true, enabled: true, template: '%Artist', autoMerge: false, autoCollapse: false };
+        expect((await api.patch(route, { grouping: own })).status).toBe(200);
+        await expect.poll(groupNames).toEqual(['Xavier', 'Yvonne', 'Xavier']);
+        expect((await api.playlist(playlist.id))!.grouping).toEqual(own);
+
+        expect((await api.patch(route, { grouping: { ...own, enabled: false } })).status).toBe(200);
+        await expect.poll(groupNames).toEqual([]);
+
+        expect((await api.patch(route, { grouping: { own: false } })).status).toBe(200);
+        await expect.poll(groupNames).toEqual(['Album A', 'Album B']);
+        expect((await api.playlist(playlist.id))!.grouping.own).toBe(false);
+        expect((await api.patch(route, { grouping: { own: true, enabled: true } })).error?.code).toBe('invalidBody');
+    });
+
+    test('keeps the setting of a playlist that folds the groups not in use, where the player has one', async ({
+        api,
+        events,
+        playlists,
+    }) => {
+        test.skip(!events.about.features.groupAutoCollapse, 'the player has no such setting');
+        const playlist = await playlists.create({ tracks });
+        const route = `/playlists/${encode(playlist.id)}`;
+        const general = (await api.playlist(playlist.id))!.grouping;
+        const own = { ...general, own: true, autoCollapse: true };
+        expect((await api.patch(route, { grouping: own })).status).toBe(200);
+        await expect.poll(async () => (await api.playlist(playlist.id))!.grouping).toEqual(own);
+
+        expect((await api.patch(route, { grouping: { ...own, autoCollapse: false } })).status).toBe(200);
+        await expect.poll(async () => (await api.playlist(playlist.id))!.grouping.autoCollapse).toBe(false);
+        expect((await api.patch(route, { grouping: { ...own, autoCollapse: undefined } })).error?.code).toBe(
+            'invalidBody',
+        );
+        expect((await api.patch(route, { grouping: { own: false } })).status).toBe(200);
+        await expect.poll(async () => (await api.playlist(playlist.id))!.grouping).toEqual(general);
+    });
+
+    test('gives a playlist a tempo of its own, which the one that plays takes at once', async ({
+        api,
+        events,
+        playlists,
+    }) => {
+        test.skip(!events.about.features.playlistTempo, 'the player takes no tempo of a playlist');
+        await api.resetEffects();
+        const playlist = await playlists.create({ tracks });
+        const other = await playlists.create({ name: 'rc-e2e other tempo', tracks: 1 });
+        const route = `/playlists/${encode(playlist.id)}`;
+        const tempoOf = async (id: string) => (await api.playlist(id))!.playback.tempo;
+        const playerTempo = async () => (await api.effects()).tempo;
+        expect(await tempoOf(playlist.id)).toBeNull();
+
+        const before = (await api.playlist(playlist.id))!.revision;
+        expect((await api.patch(route, { playback: { tempo: 1.5 } })).status).toBe(200);
+        await expect.poll(() => tempoOf(playlist.id)).toBe(1.5);
+        await expect.poll(async () => (await api.playlist(playlist.id))!.revision).toBeGreaterThan(before);
+        expect(await tempoOf(other.id)).toBeNull();
+        // Nothing plays, so the player's own tempo is as it was.
+        expect(await playerTempo()).toBe(1);
+
+        for (const playback of [{ tempo: 0.4 }, { tempo: 3.1 }, { tempo: '1' }, {}, { shuffle: 1 }])
+            expect((await api.patch(route, { playback })).error?.code).toBe('invalidBody');
+
+        // The player plays a playlist by its tempo, and one without at the recorded tempo. Slowly here,
+        // so that the short tracks last.
+        const play = async (id: string) => {
+            await api.play(id, 0);
+            await expect.poll(async () => (await api.player()).track?.playlistId).toBe(id);
+        };
+        try {
+            expect((await api.patch(route, { playback: { tempo: 0.75 } })).status).toBe(200);
+            await play(playlist.id);
+            await expect.poll(playerTempo).toBe(0.75);
+            expect((await api.patch(route, { playback: { tempo: 0.5 } })).status).toBe(200);
+            await expect.poll(playerTempo).toBe(0.5);
+            await expect.poll(() => tempoOf(playlist.id)).toBe(0.5);
+            await play(other.id);
+            await expect.poll(playerTempo).toBe(1);
+
+            // Taken away from the playlist that plays, the tempo is the recorded one at once.
+            await play(playlist.id);
+            await expect.poll(playerTempo).toBe(0.5);
+            expect((await api.patch(route, { playback: { tempo: null } })).status).toBe(200);
+            await expect.poll(() => tempoOf(playlist.id)).toBeNull();
+            await expect.poll(playerTempo).toBe(1);
+        } finally {
+            await api.resetEffects();
+        }
+    });
+
+    test('writes the lines of the rows by templates of its own, with a new name in the same request', async ({
+        api,
+        playlists,
+    }) => {
+        const playlist = await playlists.create({ tracks });
+        const route = `/playlists/${encode(playlist.id)}`;
+        const general = (await api.playlist(playlist.id))!.formatting;
+        const lines = async () => (await api.items(playlist.id)).items.map(item => [item.displayText, item.secondLine]);
+
+        const own = { own: true, line1: '%Title!', line2: '%Artist' };
+        expect((await api.patch(route, { name: 'rc-e2e formatted', formatting: own })).status).toBe(200);
+        await expect.poll(lines).toEqual([
+            ['One!', 'Xavier'],
+            ['Two!', 'Yvonne'],
+            ['Three!', 'Xavier'],
+        ]);
+        expect(await api.playlist(playlist.id)).toMatchObject({ name: 'rc-e2e formatted', formatting: own });
+
+        expect((await api.patch(route, { formatting: { own: false } })).status).toBe(200);
+        await expect.poll(async () => (await api.playlist(playlist.id))!.formatting).toEqual(general);
+        await expect.poll(async () => (await lines())[0][0]).toBe('Xavier - One');
+    });
+
+    test('previews templates on the first items, with nothing changed', async ({ api, playlists }) => {
+        const playlist = await playlists.create({ tracks });
+        const route = `/playlists/${encode(playlist.id)}/preview`;
+        const before = await api.playlist(playlist.id);
+
+        const tried = await api.post<PlaylistPreview>(route, {
+            grouping: { template: '%Artist' },
+            formatting: { line1: '%Title?', line2: '%FileFormat' },
+            limit: 2,
+        });
+        expect(tried.body!.items).toEqual([
+            { group: 'Xavier', displayText: 'One?', secondLine: 'WAV', duration: expect.any(Number) },
+            { group: 'Yvonne', displayText: 'Two?', secondLine: 'WAV', duration: expect.any(Number) },
+        ]);
+        expect(tried.body!.items[0].duration).toBeGreaterThan(0);
+        // What is left out is as the playlist shows it: a folder group by the folder's name.
+        const own = await api.post<PlaylistPreview>(route, { formatting: { line2: '%Title' }, limit: 3 });
+        expect(own.body!.items.map(item => [item.group, item.displayText, item.secondLine])).toEqual([
+            ['Album A', 'Xavier - One', 'One'],
+            ['Album A', 'Yvonne - Two', 'Two'],
+            ['Album B', 'Xavier - Three', 'Three'],
+        ]);
+        // The player has no error for a template: it comes back as written.
+        const broken = await api.post<PlaylistPreview>(route, { formatting: { line1: '%IF(%Artist' }, limit: 1 });
+        expect(broken.body!.items[0].displayText).toBe('%IF(%Artist');
+
+        expect(await api.playlist(playlist.id)).toEqual(before);
+        expect((await api.post(route, { formatting: 5 })).error?.code).toBe('invalidBody');
+        expect((await api.post(`/playlists/${encode(unknownId)}/preview`, {})).error?.code).toBe('playlistNotFound');
+    });
+
+    test('fills the preview of a playlist that has too few tracks with ones made up for it', async ({
+        api,
+        playlists,
+    }) => {
+        const templates = {
+            grouping: { template: '%Album' },
+            formatting: { line1: '%Artist - %Title', line2: '%FileFormat' },
+            limit: 2,
+        };
+        const empty = await playlists.create({ name: 'rc-e2e empty', tracks: 0 });
+        const none = await api.post<PlaylistPreview>(`/playlists/${encode(empty.id)}/preview`, templates);
+        expect(none.body!.items.map(item => [item.group, item.displayText, item.secondLine])).toEqual([
+            ['Album', 'Artist - Title 1', 'MP3'],
+            ['Album', 'Artist - Title 2', 'MP3'],
+        ]);
+        expect((await api.playlist(empty.id))!.itemCount).toBe(0);
+
+        const single = await playlists.create({ name: 'rc-e2e single', tracks: [{ title: 'Only', artist: 'Xavier' }] });
+        const one = await api.post<PlaylistPreview>(`/playlists/${encode(single.id)}/preview`, templates);
+        expect(one.body!.items.map(item => item.displayText)).toEqual(['Xavier - Only', 'Artist - Title 2']);
+    });
+
+    test('has no shuffle of a playlist while the player has one for all', async ({ api, playlists }) => {
+        const playlist = await playlists.create({ tracks: 1 });
+        expect((await api.playlist(playlist.id))!.playback.shuffle).toBeNull();
+        expect(
+            (await api.patch(`/playlists/${encode(playlist.id)}`, { playback: { shuffle: true } })).error?.code,
+        ).toBe('playlistUpdateFailed');
+    });
+});
+
+test.describe('with a playback mode of its own in each playlist', () => {
+    withPluginSettings({}, { ownPlaybackModes: true });
+
+    test('sets the shuffle of a playlist that does not play', async ({ api, playlists }) => {
+        const first = await playlists.create({ name: 'rc-e2e shuffled', tracks: 2 });
+        const second = await playlists.create({ name: 'rc-e2e straight', tracks: 2 });
+        test.skip(
+            (await api.playlist(first.id))!.playback.shuffle === null,
+            'the player tells no shuffle of a playlist',
+        );
+        const shuffleOf = async (id: string) => (await api.playlist(id))!.playback.shuffle;
+        const playerShuffle = async () => (await api.player()).shuffle;
+        const setShuffle = async (id: string, shuffle: boolean) =>
+            expect((await api.patch(`/playlists/${encode(id)}`, { playback: { shuffle } })).status).toBe(200);
+
+        const revision = async (id: string) => (await api.playlist(id))!.revision;
+        const before = await revision(first.id);
+        await setShuffle(first.id, true);
+        // The player tells of the change, though the playlist does not play.
+        await expect.poll(() => revision(first.id)).toBeGreaterThan(before);
+        await expect.poll(() => shuffleOf(first.id)).toBe(true);
+        expect(await shuffleOf(second.id)).toBe(false);
+
+        // The player's own switch is that of the playlist it plays.
+        await api.play(second.id, 0);
+        await expect.poll(playerShuffle).toBe(false);
+        await api.play(first.id, 0);
+        await expect.poll(playerShuffle).toBe(true);
+        // And the player's switch changes the shuffle of that playlist alone.
+        await setShuffle(second.id, true);
+        const playing = await revision(first.id);
+        await api.setPlayer({ shuffle: false });
+        await expect.poll(() => shuffleOf(first.id)).toBe(false);
+        await expect.poll(() => revision(first.id)).toBeGreaterThan(playing);
+        expect(await shuffleOf(second.id)).toBe(true);
     });
 });

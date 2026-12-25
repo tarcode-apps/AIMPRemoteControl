@@ -1,4 +1,4 @@
-import type { Browser, Page, Route } from '@playwright/test';
+import type { Browser, Page } from '@playwright/test';
 import os from 'node:os';
 import {
     allPermissions,
@@ -10,10 +10,10 @@ import {
 } from '../lib/aimp';
 import { Api } from '../lib/api';
 import { test as base, expect, withPluginSettings } from './fixtures';
-import { App } from './pages/app';
+import { App, textBaseline } from './pages/app';
 import { PlayerPanel } from './pages/player-panel';
 import { PlaylistScreen } from './pages/playlist-screen';
-import { t } from './strings';
+import { t, textPattern } from './strings';
 
 // Let in before the player starts: the first device is allowed at the player's computer, which the tests cannot do.
 const owner: SeededSession = {
@@ -143,9 +143,14 @@ test.describe('a player that answers the devices it let in', () => {
         const dialog = connectionsDialog(manager.app);
         const request = dialog.getByTestId('access-request').filter({ hasText: name });
         await expect(request).toContainText('127.0.0.1');
-        // Its permissions are chosen in a dialog of its own.
-        await request.getByRole('button', { name: t('connections.allow') }).click();
+        // Its permissions are chosen in a dialog of its own, which the whole block opens, the room beside its
+        // buttons too.
         const device = manager.app.page.getByRole('dialog', { name });
+        const block = (await request.boundingBox())!;
+        await request.click({ position: { x: 12, y: block.height - 12 } });
+        await device.getByRole('button', { name: t('actions.cancel') }).click();
+        await expect(device).toBeHidden();
+        await request.getByRole('button', { name: t('connections.allow') }).click();
         // Offered what the options page gives a new device, which is not the managing of connections.
         const permission = (key: keyof SessionPermissions) =>
             device.getByRole('switch', { name: t(`connections.permission.${key}`) });
@@ -155,19 +160,22 @@ test.describe('a player that answers the devices it let in', () => {
         // Named there, as the list of the player will show it.
         const deviceName = device.getByRole('textbox', { name: t('access.deviceName') });
         await expect(deviceName).toHaveValue(name);
+        await expect(deviceName).not.toBeFocused();
         await deviceName.fill(`${name} laptop`);
         // The guest comes for its session when it next asks; held back here, so that what the row shows till then
         // is seen: the name it was given, and nothing to answer.
-        const asking = '**/api/v1/access/requests/state';
-        const held: Route[] = [];
-        await app.page.route(asking, route => void held.push(route));
+        let release = () => {};
+        const released = new Promise<void>(resolve => (release = resolve));
+        await app.page.route('**/api/v1/access/requests/state', async route => {
+            await released;
+            await route.continue();
+        });
         await device.getByRole('button', { name: t('connections.allow') }).click();
         await expect(device).toBeHidden();
         await expect(request).toContainText(t('connections.connecting'));
         await expect(request).toContainText(`${name} laptop`);
         await expect(request.getByRole('button')).toHaveCount(0);
-        await app.page.unroute(asking);
-        for (const route of held) await route.continue();
+        release();
         await expect(request).toHaveCount(0);
 
         // The guest is in, with the permissions it was given.
@@ -207,10 +215,37 @@ test.describe('a player that answers the devices it let in', () => {
         const own = dialog.getByTestId('session').filter({ hasText: owner.name });
         const ownDialog = manager.app.page.getByRole('dialog', { name: owner.name });
         await own.click();
+        // Opened to be looked at: the name is one Tab away.
+        const ownHeading = ownDialog.getByRole('heading', { level: 2 });
+        const ownName = ownDialog.getByRole('textbox', { name: t('access.deviceName') });
+        await expect(ownHeading).toBeFocused();
+        await manager.app.page.keyboard.press('Tab');
+        await expect(ownName).toBeFocused();
         await expect(ownDialog).toContainText(t('connections.thisDeviceHint.approval'));
         await expect(ownDialog.getByRole('button', { name: t('about.leave') })).toBeVisible();
         await expect(ownDialog.getByRole('button', { name: t('connections.revoke') })).toHaveCount(0);
         await ownDialog.getByRole('button', { name: t('actions.cancel') }).click();
+
+        // On a phone held sideways the dialog is too low for what it holds: the focus goes the same way, the
+        // buttons stand on the line of the title, and the lines under it go whole under both.
+        if (hasTouch) {
+            const upright = manager.app.page.viewportSize()!;
+            await manager.app.page.setViewportSize({ width: 850, height: 390 });
+            await own.click();
+            await expect(ownHeading).toBeFocused();
+            await manager.app.page.keyboard.press('Tab');
+            await expect(ownName).toBeFocused();
+            const save = ownDialog.getByRole('button', { name: t('actions.save') });
+            expect(await textBaseline(save)).toBeCloseTo(await textBaseline(ownHeading), 0);
+            const lastUsed = ownDialog.getByText(textPattern('connections.lastUsed'));
+            const under = Math.max(
+                ...[(await ownHeading.boundingBox())!, (await save.boundingBox())!].map(box => box.y + box.height),
+            );
+            expect((await lastUsed.boundingBox())!.y).toBeGreaterThanOrEqual(under);
+            expect(await lastUsed.evaluate(line => line.scrollWidth <= line.clientWidth)).toBe(true);
+            await ownDialog.getByRole('button', { name: t('actions.cancel') }).click();
+            await manager.app.page.setViewportSize(upright);
+        }
 
         // Its access is revoked apart from what the dialog saves.
         await session.click();

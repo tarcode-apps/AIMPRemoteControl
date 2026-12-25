@@ -1,3 +1,4 @@
+import type { EffectRanges } from '@/app/_api/types';
 import { expect, test } from '../../fixtures';
 import { legacyPlaylistId, legacyTrackIds } from '../../lib/legacy';
 
@@ -56,6 +57,15 @@ test.describe('frozen protocol: playback control', () => {
             expect((await api.effects()).balance).toBeCloseTo(0.5, 2);
             await api.rpcResult('Status', { status_id: 3, value: 50 });
             expect((await api.effects()).speed).toBeCloseTo(1, 2);
+
+            // The ends of the pitch are those of the player that runs.
+            const { pitch } = (await api.get<EffectRanges>('/effects/ranges')).body!;
+            expect(await api.rpcResult('Status', { status_id: 51, value: 100 })).toEqual({ value: 100 });
+            expect((await api.effects()).pitch).toBeCloseTo(pitch.max, 1);
+            await api.rpcResult('Status', { status_id: 51, value: 0 });
+            expect((await api.effects()).pitch).toBeCloseTo(pitch.min, 1);
+            expect(await api.rpcResult('Status', { status_id: 51, value: 50 })).toEqual({ value: 50 });
+            expect((await api.effects()).pitch).toBeCloseTo(0, 1);
         } finally {
             await api.setPlayer({ volume: before.volume });
             await api.resetEffects();

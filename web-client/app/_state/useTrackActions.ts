@@ -1,7 +1,7 @@
 'use client';
 
 import { selectionOfTracks, type TrackRef } from '@/app/_api/items';
-import { usePlayTrack } from '@/app/_api/player';
+import { usePlayer, usePlayTrack } from '@/app/_api/player';
 import { useEnqueue } from '@/app/_api/queue';
 import type { MenuItem } from '@/app/_components/menus';
 import { useErrorToast } from '@/app/_components/toast';
@@ -21,6 +21,21 @@ type TrackFile = {
 
 function trackInfoHref({ playlistId, fileUri }: TrackFile): string {
     return `/track-info/?playlist=${encodeURIComponent(playlistId)}&uri=${encodeURIComponent(fileUri)}`;
+}
+
+// The way back to the track that plays, in its playlist, for the menu of a list.
+export function usePlayingTrackItem(): MenuItem {
+    const { t } = useTranslation();
+    const playing = usePlayer().data?.track;
+    const { showTrack } = usePlaylistSelection();
+    return {
+        label: t('playlist.goToPlaying'),
+        icon: MyLocationIcon,
+        disabled: !playing,
+        onSelect: () => {
+            if (playing) showTrack(playing);
+        },
+    };
 }
 
 export function useTrackActions() {

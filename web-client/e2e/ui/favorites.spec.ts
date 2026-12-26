@@ -36,6 +36,13 @@ test.describe('favorites', () => {
         expect((await api.player()).track?.playlistId).toBe(playlist.id);
     });
 
+    test('Go to the playing track opens it in its playlist', async ({ api, app }) => {
+        await api.play(playlist.id, 0);
+        const favorites = await openFavorites(app);
+        await favorites.more(t('playlist.goToPlaying'));
+        await expect(screen.row('Alpha')).toHaveAttribute('aria-selected', 'true');
+    });
+
     test('a track removed from its playlist stays, dimmed', async ({ api, app }) => {
         await api.post('/items/remove', { playlists: [{ playlistId: playlist.id, indexes: [1] }] });
         const favorites = await openFavorites(app);

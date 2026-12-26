@@ -1,6 +1,7 @@
 import type { TestPlaylist } from '../fixtures';
 import { expect, test } from './fixtures';
 import type { ListScreen } from './pages/list-screen';
+import { PlaylistScreen } from './pages/playlist-screen';
 import { t, withBadge } from './strings';
 
 test.describe('queue', () => {
@@ -34,6 +35,12 @@ test.describe('queue', () => {
         await queue.play('Alpha');
         await expect(queue.row('Alpha')).toBeVisible();
         expect((await api.player()).state).toBe('stopped');
+    });
+
+    test('Go to the playing track leaves the queue for its playlist', async ({ api, app }) => {
+        await api.play(playlist.id, 1);
+        await queue.more(t('playlist.goToPlaying'));
+        await expect(new PlaylistScreen(app, playlist.name).row('Bravo')).toHaveAttribute('aria-selected', 'true');
     });
 
     test('the queue is suspended and resumed', async ({ api, app }) => {

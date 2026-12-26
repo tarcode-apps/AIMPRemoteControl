@@ -10,6 +10,7 @@ import { useItemRemoval } from '@/app/_components/playlists';
 import { useErrorToast } from '@/app/_components/toast';
 import { useMediaQuery } from '@/app/_hooks/useMediaQuery';
 import { favoritesSortModes, useFavorites } from '@/app/_state/Favorites';
+import { usePlayingTrackItem } from '@/app/_state/useTrackActions';
 import { media } from '@/app/_styles/media';
 import ChecklistIcon from '@iconify-icons/material-symbols/checklist';
 import DeleteSweepIcon from '@iconify-icons/material-symbols/delete-sweep';
@@ -32,6 +33,7 @@ export function FavoritesToolbar() {
     const favorites = useFavorites();
     const enqueue = useEnqueue();
     const removal = useItemRemoval();
+    const playingTrackItem = usePlayingTrackItem();
     const [dialog, setDialog] = useState<'grouping' | 'sort' | 'clear' | null>(null);
     const closeDialog = () => setDialog(null);
     const empty = mode.entries.length === 0;
@@ -60,6 +62,7 @@ export function FavoritesToolbar() {
                     </>
                 }
                 moreActions={[
+                    playingTrackItem,
                     { label: t('favorites.groupBy'), icon: ViewListIcon, onSelect: () => setDialog('grouping') },
                     {
                         label: t('favorites.clear'),

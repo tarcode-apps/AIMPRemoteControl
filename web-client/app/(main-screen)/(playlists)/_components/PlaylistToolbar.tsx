@@ -3,7 +3,6 @@
 import { useFormats } from '@/app/_api/files';
 import { useTransport, type PickSource } from '@/app/_api/helpers/transport';
 import { useSetItemsEnabled } from '@/app/_api/items';
-import { usePlayer } from '@/app/_api/player';
 import { useRemoveNonExistent } from '@/app/_api/playlists';
 import { useEnqueue } from '@/app/_api/queue';
 import { useSettings } from '@/app/_api/settings';
@@ -19,6 +18,7 @@ import { useMediaQuery } from '@/app/_hooks/useMediaQuery';
 import { useNavigation } from '@/app/_state/Navigation';
 import { usePlaylistSelection } from '@/app/_state/PlaylistSelection';
 import { useFavoriteActions } from '@/app/_state/useFavoriteActions';
+import { usePlayingTrackItem } from '@/app/_state/useTrackActions';
 import { media } from '@/app/_styles/media';
 import { canPickFolders, pickedFiles, pickedFolder } from '@/app/_utils/droppedFiles';
 import AddIcon from '@iconify-icons/material-symbols/add';
@@ -31,7 +31,6 @@ import DriveFolderUploadIcon from '@iconify-icons/material-symbols/drive-folder-
 import HeartPlusIcon from '@iconify-icons/material-symbols/heart-plus';
 import LinkIcon from '@iconify-icons/material-symbols/link';
 import ManageSearchIcon from '@iconify-icons/material-symbols/manage-search';
-import MyLocationIcon from '@iconify-icons/material-symbols/my-location';
 import PlaylistAddIcon from '@iconify-icons/material-symbols/playlist-add';
 import PlaylistPlayIcon from '@iconify-icons/material-symbols/playlist-play';
 import QueueMusicIcon from '@iconify-icons/material-symbols/queue-music';
@@ -53,8 +52,8 @@ export function PlaylistToolbar() {
     const showError = useErrorToast();
     const { openSecondScreen } = useNavigation();
     const docked = useMediaQuery(media.drawerDocked);
-    const { selected, showTrack } = usePlaylistSelection();
-    const playing = usePlayer().data?.track;
+    const { selected } = usePlaylistSelection();
+    const playingTrackItem = usePlayingTrackItem();
     const mode = usePlaylistMode();
     const enqueue = useEnqueue();
     const favoriteActions = useFavoriteActions();
@@ -217,18 +216,7 @@ export function PlaylistToolbar() {
                         </ToolbarButton>
                     </>
                 }
-                moreActions={[
-                    {
-                        label: t('playlist.goToPlaying'),
-                        icon: MyLocationIcon,
-                        disabled: !playing,
-                        onSelect: () => {
-                            if (playing) showTrack({ playlistId: playing.playlistId, index: playing.index });
-                        },
-                    },
-                    extendedSearch,
-                    ...playlistEntries,
-                ]}
+                moreActions={[playingTrackItem, extendedSearch, ...playlistEntries]}
                 selectedActions={[
                     {
                         label: t('playlist.enqueue'),

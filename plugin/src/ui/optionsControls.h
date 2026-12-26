@@ -38,7 +38,7 @@ namespace optionsUi
 	constexpr int CheckRowHeight = 17;  // natural height of an autosized checkbox row
 	constexpr int GroupBottomPad = 6; // space under the last row of a group
 	constexpr int ButtonWidth = 140;	  // wide enough for the Russian "Check now"
-	constexpr int AccessHintHeight = 16; // one line of the note under the access modes
+	constexpr int AccessNoteHeight = 16; // one line of the note under the access modes
 	constexpr int ButtonRowGap = 10;  // vertical space above a row with a button, which is not a setting of the rows before it
 
 	constexpr const char *FormName = "AIMPRemoteControlOptionsForm";

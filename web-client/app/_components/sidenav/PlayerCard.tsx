@@ -43,6 +43,7 @@ import { CopyValue, useCopy } from '../clipboard';
 import { Dialog } from '../dialogs';
 import { appSymbolPlay, appSymbolWaves, Icon, type IconSvg } from '../icons';
 import { Menu, type MenuItem } from '../menus';
+import { useDrawer } from './Drawer';
 import styles from './PlayerCard.module.scss';
 
 const sourceUrl = 'https://github.com/tarcode-apps/AIMPRemoteControl';
@@ -89,6 +90,7 @@ export function PlayerCard() {
     const waitingRequests = useWaitingRequests();
     // What the stream told a session that has since lost the permission is not shown.
     const waiting = managesConnections ? waitingRequests.length : 0;
+    const badge = clsx(styles.badge, useDrawer().opened && styles.shown);
 
     return (
         <div className={styles.header} data-row>
@@ -104,12 +106,15 @@ export function PlayerCard() {
                         {playerIcon ? <Icon icon={playerIcon} /> : <LogoIcon />}
                         {waiting > 0 ? (
                             <span
-                                className={styles.badge}
+                                key="waiting"
+                                className={badge}
                                 role="img"
                                 title={t('about.waitingRequests', { count: waiting })}
                             />
                         ) : (
-                            update && <span className={styles.badge} role="img" title={t('about.updateAvailable')} />
+                            update && (
+                                <span key="update" className={badge} role="img" title={t('about.updateAvailable')} />
+                            )
                         )}
                     </span>
                     <span className={styles.text}>

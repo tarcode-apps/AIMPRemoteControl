@@ -69,7 +69,7 @@ private:
 	void SaveToSettings();
 	void OnControlChanged();
 	void OnBrowseUploadFolder();
-	void UpdateEnabledStates();
+	void ShowChosenState();
 
 	IAIMPCore *FCore;
 	const player::PlayerFeatures &FFeatures;
@@ -117,6 +117,7 @@ private:
 	// Access mode group
 	IAIMPUIRadioBox *FOpenRadio = nullptr;
 	IAIMPUIRadioBox *FApprovalRadio = nullptr;
+	IAIMPUIControl *FAccessNote = nullptr;
 
 	// Features group
 	IAIMPUICheckBox *FPhysicalDeletionCheck = nullptr;

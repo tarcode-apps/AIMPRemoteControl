@@ -1,3 +1,4 @@
+@use "sass:math";
 @use "breakpoints";
 
 @mixin drawer-modal() {
@@ -101,37 +102,43 @@
     }
 }
 
-// Rings that go out of a round element while a device waits to be let in, to
-// $scale of its size; the element is to be positioned. The module that uses it
-// includes waiting-ring-keyframes once, at its top level.
-@mixin waiting-rings($scale) {
+// Two rings that go out of a round element one after the other, to $scale of its
+// size, as while a device waits to be let in; the element is to be positioned.
+// $line is their width at the end, which grows with them, $opacity theirs at the
+// start; each goes $count times. The module that uses it includes
+// waiting-ring-keyframes once, at its top level.
+@mixin waiting-rings($scale, $line: math.round(2px * $scale), $opacity: 0.6, $count: infinite, $delay: 0s) {
     &::before,
     &::after {
-        --ring-scale: #{$scale};
+        --ring-from: #{math.div(1, $scale)};
+        --ring-opacity: #{$opacity};
 
         content: "";
         position: absolute;
-        inset: 0;
-        border: 2px solid var(--color-accent);
+        inset: -50% * ($scale - 1);
+        border: $line solid var(--color-accent);
         border-radius: 50%;
         opacity: 0;
-        animation: waiting-ring 2.4s ease-out infinite;
+        pointer-events: none;
+        animation: waiting-ring 2.4s ease-out $delay $count;
     }
 
     &::after {
-        animation-delay: 1.2s;
+        animation-delay: $delay + 1.2s;
     }
 
-    // One ring that stands halfway.
     @media (prefers-reduced-motion: reduce) {
-        &::before {
+        &::before,
+        &::after {
             animation: none;
-            opacity: 0.35;
-            transform: scale(#{1 + ($scale - 1) * 0.5});
         }
 
-        &::after {
-            display: none;
+        // One ring that stands halfway, for as long as the rings would go.
+        @if $count == infinite {
+            &::before {
+                opacity: 0.35;
+                transform: scale(math.div(1 + $scale, 2 * $scale));
+            }
         }
     }
 }
@@ -139,13 +146,13 @@
 @mixin waiting-ring-keyframes() {
     @keyframes waiting-ring {
         from {
-            opacity: 0.6;
-            transform: scale(1);
+            opacity: var(--ring-opacity);
+            transform: scale(var(--ring-from));
         }
 
         to {
             opacity: 0;
-            transform: scale(var(--ring-scale));
+            transform: scale(1);
         }
     }
 }

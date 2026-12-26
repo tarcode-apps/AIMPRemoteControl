@@ -407,7 +407,7 @@ void OptionsFrame::ShowTakenAddresses()
 	}
 }
 
-// The mode is one of two, each with what it means beside it; the note under them is for both.
+// The mode is one of two, each with what it means beside it; the note under them is for the chosen one.
 void OptionsFrame::BuildAccessGroup(IAIMPServiceUI *svc, IAIMPUIWinControl *page)
 {
 	auto *group = CreateGroup(FCore, svc, FForm, page, nullptr, "gbAccess", AIMPUI_CHECKMODE_NONE, GroupGap);
@@ -422,8 +422,7 @@ void OptionsFrame::BuildAccessGroup(IAIMPServiceUI *svc, IAIMPUIWinControl *page
 	};
 	FApprovalRadio = radio("rbAccessApproval");
 	FOpenRadio = radio("rbAccessOpen");
-	if (auto *hint = CreateNote(FCore, svc, FForm, group, "lbAccessHint", AccessHintHeight, {RowIndent, RowGap, 0, GroupBottomPad}))
-		hint->Release();
+	FAccessNote = CreateNote(FCore, svc, FForm, group, "lbAccessNote", AccessNoteHeight, {RowIndent, RowGap, 0, GroupBottomPad});
 	group->Release();
 }
 
@@ -532,10 +531,15 @@ void OptionsFrame::ShowUpdateStatus()
 		FCheckNowButton->SetValueAsInt32(AIMPUI_CONTROL_PROPID_ENABLED, status.Is == UpdateCheck::State::Checking ? 0 : 1);
 }
 
-void OptionsFrame::UpdateEnabledStates()
+void OptionsFrame::ShowChosenState()
 {
+	const bool approval = IsChecked(FApprovalRadio, AIMPUI_CHECKBOX_PROPID_STATE);
 	SetEnabled(FUploadChildren, IsChecked(FUploadTracksCheck, AIMPUI_CHECKBOX_PROPID_STATE));
-	FOldApp->Update(IsChecked(FApprovalRadio, AIMPUI_CHECKBOX_PROPID_STATE));
+	if (FAccessNote)
+		SetString(FCore, FAccessNote, AIMPUI_LABEL_PROPID_TEXT,
+				  approval ? FormText(FCore, "AccessNoteApproval", "The traffic is not encrypted and can be intercepted in the network.")
+						   : FormText(FCore, "AccessNoteOpen", "To give a device more permissions, request access from it."));
+	FOldApp->Update(approval);
 }
 
 void OptionsFrame::LoadFromSettings()
@@ -566,7 +570,7 @@ void OptionsFrame::LoadFromSettings()
 				   std::find(excluded.begin(), excluded.end(), c.Id) == excluded.end());
 	FLoading = false;
 
-	UpdateEnabledStates();
+	ShowChosenState();
 	FConnections->Refresh();
 }
 
@@ -614,7 +618,7 @@ void OptionsFrame::SaveToSettings()
 	if (FPlayerNameEdit)
 		SetString(FCore, FPlayerNameEdit, AIMPUI_BASEEDIT_PROPID_TEXT, FSettings.PlayerName);
 	FLoading = false;
-	UpdateEnabledStates();
+	ShowChosenState();
 
 	if (FOnSettingsChanged)
 		FOnSettingsChanged(FSettings);
@@ -625,7 +629,7 @@ void OptionsFrame::OnControlChanged()
 	if (FLoading)
 		return;
 
-	UpdateEnabledStates();
+	ShowChosenState();
 
 	IAIMPServiceOptionsDialog *dlg = nullptr;
 	if (Succeeded(FCore->QueryInterface(IID_IAIMPServiceOptionsDialog, reinterpret_cast<void **>(&dlg))))
@@ -676,6 +680,7 @@ void WINAPI OptionsFrame::DestroyFrame()
 	Drop(FPages);
 	Drop(FOpenRadio);
 	Drop(FApprovalRadio);
+	Drop(FAccessNote);
 	ReleaseAll(FConnectionChildren);
 	Drop(FPlayerNameEdit);
 	ReleaseAll(FUploadChildren);

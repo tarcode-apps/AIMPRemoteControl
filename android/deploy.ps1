@@ -96,9 +96,12 @@ Write-Step "Building and installing on $Device"
 # in the session that ran it, and name the device in every later run, after it is gone too.
 $keptSerial = $env:ANDROID_SERIAL
 $env:ANDROID_SERIAL = $Device
+# Daemons of the script's own: Gradle would take a running one of the same Java version, and that of the Kotlin
+# extension of VS Code runs on a Java without jlink, which the build needs.
+$daemons = Join-Path $PSScriptRoot '.gradle\daemon'
 try
 {
-    & (Join-Path $PSScriptRoot 'gradlew.bat') -p $PSScriptRoot installDebug
+    & (Join-Path $PSScriptRoot 'gradlew.bat') -p $PSScriptRoot "-Dorg.gradle.daemon.registry.base=$daemons" installDebug
     if ($LASTEXITCODE -ne 0) { throw "Gradle failed with exit code $LASTEXITCODE." }
 }
 finally

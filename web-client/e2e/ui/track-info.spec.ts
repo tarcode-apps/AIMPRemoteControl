@@ -1,5 +1,5 @@
+import type { TestPlaylist } from '@plugin-tests/fixtures';
 import path from 'node:path';
-import type { TestPlaylist } from '../fixtures';
 import { expect, test } from './fixtures';
 import { ListScreen } from './pages/list-screen';
 import { PlaylistScreen } from './pages/playlist-screen';
@@ -31,7 +31,7 @@ test.describe('track information', () => {
                     lyrics,
                     seconds,
                 },
-                { title: 'Bravo', seconds, lrc: '[00:01.00] Sung line\n[00:03.00] Second sung line\n' },
+                { title: 'Bravo', seconds, lrc: '[00:01.00]Sung line\n[00:03.00]Second sung line\n' },
             ],
         });
         screen = new PlaylistScreen(app, playlist.name);
@@ -150,7 +150,6 @@ test.describe('track information', () => {
         expect(await info.imageScale()).toBe(1);
         await info.flick(-60);
         expect(await info.imageOffset()).toBe(0);
-        // The wheel zooms too.
         await info.viewer.getByRole('img').hover();
         await page.mouse.wheel(0, -200);
         await expect.poll(() => info.imageScale()).toBeGreaterThan(1);

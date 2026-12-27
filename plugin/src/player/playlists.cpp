@@ -44,7 +44,7 @@ namespace
 		info.View.ShowDuration = flag(AIMP_PLAYLIST_PROPID_VIEW_DURATION);
 		info.View.ShowSecondLine = flag(AIMP_PLAYLIST_PROPID_VIEW_SECOND_LINE);
 		// An older player has no thumbnail setting; it shows them with the second line.
-		info.View.ShowThumbnails = features.ThumbnailsSetting ? flag(AIMP_PLAYLIST_PROPID_VIEW_THUMBNAILS) : info.View.ShowSecondLine;
+		info.View.ShowThumbnails = features.Playlist.ThumbnailsSetting ? flag(AIMP_PLAYLIST_PROPID_VIEW_THUMBNAILS) : info.View.ShowSecondLine;
 		info.View.ShowMarks = flag(AIMP_PLAYLIST_PROPID_VIEW_MARKS);
 		info.View.ShowSwitches = flag(AIMP_PLAYLIST_PROPID_VIEW_SWITCHES);
 		info.View.ShowExpandButtons = flag(AIMP_PLAYLIST_PROPID_VIEW_EXPAND_BUTTONS);
@@ -52,11 +52,11 @@ namespace
 		info.Grouping.Enabled = flag(AIMP_PLAYLIST_PROPID_GROUPPING);
 		info.Grouping.Template = GetPropertyAsString(props, AIMP_PLAYLIST_PROPID_GROUPPING_TEMPLATE);
 		info.Grouping.AutoMerge = flag(AIMP_PLAYLIST_PROPID_GROUPPING_AUTOMERGING);
-		info.Grouping.AutoCollapse = features.GroupAutoCollapse && flag(AIMP_PLAYLIST_PROPID_GROUPPING_AUTOCOLLAPSE, false);
+		info.Grouping.AutoCollapse = features.Playlist.GroupAutoCollapse && flag(AIMP_PLAYLIST_PROPID_GROUPPING_AUTOCOLLAPSE, false);
 		info.Formatting.Own = flag(AIMP_PLAYLIST_PROPID_FORMATING_OVERRIDEN, false);
 		info.Formatting.Line1 = GetPropertyAsString(props, AIMP_PLAYLIST_PROPID_FORMATING_LINE1_TEMPLATE);
 		info.Formatting.Line2 = GetPropertyAsString(props, AIMP_PLAYLIST_PROPID_FORMATING_LINE2_TEMPLATE);
-		if (features.PlaylistPlayback)
+		if (features.Playlist.OwnPlayback)
 		{
 			INT32 shuffle = 0;
 			if (ownPlaybackModes && Succeeded(props->GetValueAsInt32(AIMP_PLAYLIST_PROPID_SHUFFLE, &shuffle)))
@@ -232,6 +232,23 @@ player::MutationResult player::AddFiles(IAIMPCore *core, const std::string &play
 	return Succeeded(hr) ? MutationResult::Ok : MutationResult::Failed;
 }
 
+namespace
+{
+	// Whether the player can keep all that is asked. A setting it does not have is told by a
+	// fixed value, and only that one is taken back.
+	bool KeepsSettings(IAIMPCore *core, const player::PlayerFeatures &features, const player::PlaylistSettingsPatch &patch)
+	{
+		if (patch.View && patch.View->Own && !features.Playlist.ThumbnailsSetting && patch.View->ShowThumbnails != patch.View->ShowSecondLine)
+			return false;
+		if (patch.Grouping && patch.Grouping->Own && !features.Playlist.GroupAutoCollapse && patch.Grouping->AutoCollapse)
+			return false;
+		// A playlist has a shuffle only where the player keeps one for each.
+		if (patch.Shuffle && !player::OwnPlaybackModes(core, features))
+			return false;
+		return !patch.Tempo || features.Playlist.OwnPlayback;
+	}
+}
+
 player::MutationResult player::SetPlaylistSettings(IAIMPCore *core, const PlayerFeatures &features, const std::string &playlistId,
 												  const PlaylistSettingsPatch &patch)
 {
@@ -239,8 +256,7 @@ player::MutationResult player::SetPlaylistSettings(IAIMPCore *core, const Player
 	if (!playlist)
 		return MutationResult::PlaylistNotFound;
 	IAIMPPropertyList *props = PlaylistProperties(playlist);
-	// A playlist has a shuffle only where the player keeps one for each.
-	if (!props || (patch.Shuffle && !OwnPlaybackModes(core, features)) || (patch.Tempo && !features.PlaylistPlayback))
+	if (!props || !KeepsSettings(core, features, patch))
 	{
 		if (props)
 			props->Release();
@@ -279,7 +295,7 @@ player::MutationResult player::SetPlaylistSettings(IAIMPCore *core, const Player
 			setFlag(AIMP_PLAYLIST_PROPID_VIEW_DURATION, patch.View->ShowDuration);
 			setFlag(AIMP_PLAYLIST_PROPID_VIEW_SECOND_LINE, patch.View->ShowSecondLine);
 			// An older player has no thumbnail setting; it shows them with the second line.
-			if (features.ThumbnailsSetting)
+			if (features.Playlist.ThumbnailsSetting)
 				setFlag(AIMP_PLAYLIST_PROPID_VIEW_THUMBNAILS, patch.View->ShowThumbnails);
 			setFlag(AIMP_PLAYLIST_PROPID_VIEW_MARKS, patch.View->ShowMarks);
 			setFlag(AIMP_PLAYLIST_PROPID_VIEW_SWITCHES, patch.View->ShowSwitches);
@@ -294,7 +310,7 @@ player::MutationResult player::SetPlaylistSettings(IAIMPCore *core, const Player
 			setFlag(AIMP_PLAYLIST_PROPID_GROUPPING, patch.Grouping->Enabled);
 			setText(AIMP_PLAYLIST_PROPID_GROUPPING_TEMPLATE, patch.Grouping->Template);
 			setFlag(AIMP_PLAYLIST_PROPID_GROUPPING_AUTOMERGING, patch.Grouping->AutoMerge);
-			if (features.GroupAutoCollapse)
+			if (features.Playlist.GroupAutoCollapse)
 				setFlag(AIMP_PLAYLIST_PROPID_GROUPPING_AUTOCOLLAPSE, patch.Grouping->AutoCollapse);
 		}
 	}

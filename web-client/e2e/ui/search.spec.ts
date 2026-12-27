@@ -1,10 +1,9 @@
-import type { TestPlaylist } from '../fixtures';
+import type { TestPlaylist } from '@plugin-tests/fixtures';
 import { expect, test } from './fixtures';
 import { ListScreen } from './pages/list-screen';
 import { PlaylistScreen } from './pages/playlist-screen';
 import { t } from './strings';
 
-// The extended search over every playlist, reached from a playlist's More menu.
 test.describe('extended search', () => {
     let first: TestPlaylist;
     let second: TestPlaylist;

@@ -45,17 +45,8 @@ namespace
 			return savedUtf8;
 		// The extension is part of what is cleaned: "NUL.mp3" is a device on Windows.
 		const std::string name = player::SanitizeFileName(tagName + PathToUtf8(saved.extension()));
-		// The file is moved over an empty one created for it, so that it never
-		// replaces a file another upload gave the same name.
-		const std::filesystem::path target = player::CreateUniqueFile(saved.parent_path(), PathFromUtf8(name));
-		if (target.empty())
-			return savedUtf8;
-		std::error_code ec;
-		std::filesystem::rename(saved, target, ec);
-		if (!ec)
-			return PathToUtf8(target);
-		std::filesystem::remove(target, ec);
-		return savedUtf8;
+		const std::filesystem::path renamed = player::RenameToUnique(saved, PathFromUtf8(name));
+		return renamed.empty() ? savedUtf8 : PathToUtf8(renamed);
 	}
 }
 

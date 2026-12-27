@@ -157,7 +157,6 @@ export class TrackInfoScreen {
         }, below);
     }
 
-    // How much the image is zoomed in.
     imageScale(): Promise<number> {
         return this.viewer.getByRole('img').evaluate(image => new DOMMatrix(getComputedStyle(image).transform).a);
     }

@@ -1,8 +1,8 @@
 import type { Page } from '@playwright/test';
+import { allPermissions, noPermissions, type SeededSession } from '@plugin-tests/lib/aimp';
+import type { Api } from '@plugin-tests/lib/api';
 import fs from 'node:fs';
 import os from 'node:os';
-import { allPermissions, noPermissions, type SeededSession } from '../lib/aimp';
-import type { Api } from '../lib/api';
 import { expect, test, withPluginSettings } from './fixtures';
 import type { App } from './pages/app';
 import type { ListScreen } from './pages/list-screen';
@@ -169,7 +169,7 @@ test.describe('in the Android app', () => {
         await player.collapse();
         await app.openDrawer();
 
-        // The button is inside the card of the player, which still opens what is known of it.
+        // The button stands in the card of the player, to the right of what still opens what is known of it.
         const card = app.navigation.getByRole('button').filter({ hasText: os.hostname() });
         const button = app.navigation.getByRole('button', { name: t('nav.disconnect'), exact: true });
         const [cardBox, buttonBox] = [await card.boundingBox(), await button.boundingBox()];
@@ -240,7 +240,6 @@ test.describe('in the Android app', () => {
         await screen.open();
         await expect(screen.row('Through')).toBeVisible();
 
-        // A command.
         await screen.play('Through');
         await expect.poll(async () => (await api.player()).track?.title).toBe('Through');
 
@@ -736,7 +735,6 @@ test.describe('in the Android app of a device that manages connections', () => {
         kind: 'app',
         permissions: allPermissions,
     };
-    // A device that leaves the player for good.
     const leaver: SeededSession = {
         id: 'b000000000000012',
         token: 'e2e-ui-app-leaver-token',
@@ -842,7 +840,7 @@ test.describe('in the Android app of a device that manages connections', () => {
         await expect(connections).toBeVisible();
     });
 
-    test('show no connections to a session that may not manage them', async ({ app, page }) => {
+    test('show no connections to a page that may not manage them', async ({ app, page }) => {
         // Without the token the page asks as anybody, whose permissions are the default ones.
         await standInForApp(page, ['api']);
         await app.goto('/');

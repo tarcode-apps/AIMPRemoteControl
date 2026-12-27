@@ -1,9 +1,9 @@
 import type { CDPSession, Locator } from '@playwright/test';
+import type { TestPlaylist } from '@plugin-tests/fixtures';
+import { uploadDir } from '@plugin-tests/lib/aimp';
+import type { Api } from '@plugin-tests/lib/api';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { TestPlaylist } from '../fixtures';
-import { uploadDir } from '../lib/aimp';
-import type { Api } from '../lib/api';
 import { expect, test, withPluginSettings } from './fixtures';
 import { FilesScreen } from './pages/files-screen';
 import { PlaylistScreen } from './pages/playlist-screen';
@@ -20,7 +20,6 @@ const throttle = (cdp: CDPSession, bytesPerSecond?: number) =>
         uploadThroughput: bytesPerSecond ?? -1,
     });
 
-// Adding to a playlist from its Add menu.
 test.describe('adding tracks', () => {
     let playlist: TestPlaylist;
     let screen: PlaylistScreen;
@@ -226,9 +225,7 @@ test.describe('adding tracks', () => {
     });
 });
 
-// Files and folders dragged in from outside.
 test.describe('dropping files', () => {
-    // Chrome hands a page no drag events at all while it emulates touch.
     test.beforeEach(({ app }) => test.skip(app.touch, 'no drag events under touch emulation'));
     const project = () => test.info().project.name;
     const fileNames = async (api: Api, playlistId: string) =>
@@ -420,7 +417,6 @@ test.describe('dropping files', () => {
 
 test.describe('dropping files with uploads disallowed', () => {
     withPluginSettings({ uploadTracks: false });
-    // Chrome hands a page no drag events at all while it emulates touch.
     test.beforeEach(({ app }) => test.skip(app.touch, 'no drag events under touch emulation'));
 
     test('the list tells why it takes no files', async ({ app, media, playlists }) => {

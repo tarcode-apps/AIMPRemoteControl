@@ -1,5 +1,5 @@
 # Unit tests of the plugin's code that needs no player; what talks to AIMP is
-# tested against a running player by web-client/e2e. Every *Tests.cpp here is a
+# tested against a running player by tests-api. Every *Tests.cpp here is a
 # test program of its own: it prints its checks and exits non-zero when one
 # fails. The programs link the plugin's code as a static library, from which
 # the linker takes only what a test calls, so a new test needs no line here.

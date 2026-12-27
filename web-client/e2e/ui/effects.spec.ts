@@ -32,8 +32,7 @@ test.describe('equalizer', () => {
         expect(shown).toBeLessThan(8);
         await expect.poll(() => api.effects().then(state => state.equalizer.bands[0].gain)).toBeCloseTo(shown, 1);
 
-        // From band 5 at -6 dB to band 9 at +6 dB in one movement: the bands between
-        // get the gains in between.
+        // In one movement: the bands between get the gains in between.
         await effects.stroke([await effects.pointAt(5, -6), await effects.pointAt(9, 6)]);
         await expect
             .poll(async () => (await api.effects()).equalizer.bands.slice(5, 10).map(band => band.gain))

@@ -452,10 +452,11 @@ void webapi::PlaylistsController::Register(IEndpointRouteBuilder &endpoints)
 			throw ApiError(400, "invalidBody");
 		ThrowUnlessOk(RunOnMainThread(core, [&]
 									  {
-			if (name)
-				if (const player::MutationResult renamed = player::RenamePlaylist(core, playlistId, *name); renamed != player::MutationResult::Ok)
-					return renamed;
-			return hasSettings ? player::SetPlaylistSettings(core, features, playlistId, settings) : player::MutationResult::Ok; }));
+			// The settings first: those the player has not are refused before anything changes.
+			if (hasSettings)
+				if (const player::MutationResult set = player::SetPlaylistSettings(core, features, playlistId, settings); set != player::MutationResult::Ok)
+					return set;
+			return name ? player::RenamePlaylist(core, playlistId, *name) : player::MutationResult::Ok; }));
 		return nlohmann::json::object(); });
 
 	endpoints.MapApi(HttpMethod::Post, R"(/api/v1/playlists/([^/]+)/preview)", [core = FCore](const ApiRequest &request) -> nlohmann::json

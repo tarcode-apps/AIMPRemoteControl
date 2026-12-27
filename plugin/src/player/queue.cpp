@@ -295,7 +295,7 @@ player::MutationResult player::MoveQueueItems(IAIMPCore *core, std::vector<std::
 // An older player deletes by playlist or by track, never the whole queue at once.
 player::MutationResult player::ClearQueue(IAIMPCore *core, const PlayerFeatures &features)
 {
-	if (features.QueueClear)
+	if (features.Playback.QueueClear)
 	{
 		IAIMPPlaylistQueue3 *queue3 = AcquireService<IAIMPPlaylistQueue3>(core, IID_IAIMPPlaylistQueue3);
 		if (!queue3)

@@ -185,6 +185,19 @@ player::PlayerState player::GetPlayerState(IAIMPCore *core)
 	return state;
 }
 
+bool player::PlaysUnnamedItem(IAIMPCore *core)
+{
+	IAIMPServicePlayer *player = PlayerService(core);
+	if (!player)
+		return false;
+	IAIMPPlaylistItem *item = nullptr;
+	const bool unnamed = ToPlaybackState(player->GetState()) != PlaybackState::Stopped && (Failed(player->GetPlaylistItem(&item)) || !item);
+	if (item)
+		item->Release();
+	player->Release();
+	return unnamed;
+}
+
 std::optional<player::Cursor> player::GetCursor(IAIMPCore *core)
 {
 	IAIMPPlaylistItem *item = nullptr;
@@ -297,7 +310,7 @@ bool player::ApplyPlayerPatch(IAIMPCore *core, const PlayerFeatures &features, c
 		IAIMPServiceMessageDispatcher *dispatcher = DispatcherService(core);
 		if (!dispatcher)
 			return false;
-		if (patch.Repeat && features.RepeatModeProperty)
+		if (patch.Repeat && features.Playback.RepeatModeProperty)
 		{
 			INT32 mode = RepeatModeValue(*patch.Repeat);
 			ok = Succeeded(dispatcher->Send(AIMP_MSG_PROPERTY_REPEAT_MODE, AIMP_MSG_PROPVALUE_SET, &mode)) && ok;

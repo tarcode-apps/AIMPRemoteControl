@@ -256,6 +256,14 @@ export function PlaylistSettingsDialog({ playlist, onClose }: PlaylistSettingsDi
     // A group handed back shows the player's general settings again.
     const setOwn = (group: Group, own: boolean) => change(group, { ...(!own && options?.general[group]), own });
 
+    // An older player has no setting for the thumbnails: it shows them with the second line.
+    const thumbnailsFollow = about?.features.thumbnailsSetting === false;
+    const setViewFlag = (name: ViewFlag, checked: boolean) =>
+        change('view', {
+            [name]: checked,
+            ...(thumbnailsFollow && name === 'showSecondLine' && { showThumbnails: checked }),
+        });
+
     const submit = () => {
         if (save.isPending) return;
         const settings: PlaylistSettings = { id: playlist.id };
@@ -373,8 +381,7 @@ export function PlaylistSettingsDialog({ playlist, onClose }: PlaylistSettingsDi
                     onOwn={own => setOwn('view', own)}
                 >
                     {viewFlags
-                        // An older player has no such setting: it shows the thumbnails with the second line.
-                        .filter(flag => flag.name !== 'showThumbnails' || about?.features.thumbnailsSetting !== false)
+                        .filter(flag => flag.name !== 'showThumbnails' || !thumbnailsFollow)
                         .map(({ name, under }) => (
                             <Flag
                                 key={name}
@@ -382,7 +389,7 @@ export function PlaylistSettingsDialog({ playlist, onClose }: PlaylistSettingsDi
                                 label={t(`playlistSettings.${name}`)}
                                 checked={view[name]}
                                 disabled={!view.own || (under !== undefined && !view[under])}
-                                onChange={checked => change('view', { [name]: checked })}
+                                onChange={checked => setViewFlag(name, checked)}
                             />
                         ))}
                 </Section>

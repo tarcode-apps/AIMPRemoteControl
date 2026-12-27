@@ -1,5 +1,4 @@
 import type { Browser, Page } from '@playwright/test';
-import os from 'node:os';
 import {
     allPermissions,
     defaultPluginSettings,
@@ -7,8 +6,9 @@ import {
     restartThrowawayPlayer,
     type SeededSession,
     type SessionPermissions,
-} from '../lib/aimp';
-import { Api } from '../lib/api';
+} from '@plugin-tests/lib/aimp';
+import { Api } from '@plugin-tests/lib/api';
+import os from 'node:os';
 import { test as base, expect, withPluginSettings } from './fixtures';
 import { App, textBaseline } from './pages/app';
 import { PlayerPanel } from './pages/player-panel';
@@ -23,7 +23,6 @@ const owner: SeededSession = {
     kind: 'browser',
     permissions: allPermissions,
 };
-// A device that leaves by itself.
 const leaver: SeededSession = {
     id: 'b000000000000002',
     token: 'e2e-ui-leaver-token',
@@ -67,7 +66,6 @@ async function enter(page: Page, { token }: SeededSession) {
     }, token);
 }
 
-// The client on another device, in a session of its own.
 async function anotherDevice(browser: Browser, session: SeededSession, touch: boolean) {
     const context = await browser.newContext();
     const page = await context.newPage();
@@ -86,7 +84,6 @@ const accessScreen = (page: Page) => ({
     facts: page.getByRole('definition'),
 });
 
-// The card of the player in the drawer.
 async function playerCard(app: App) {
     await app.openDrawer();
     return app.navigation.getByRole('button').filter({ hasText: os.hostname() });

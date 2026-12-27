@@ -211,7 +211,7 @@ StateUpdateEvents::~StateUpdateEvents()
 void StateUpdateEvents::Start(IAIMPCore *core, const player::PlayerFeatures &features)
 {
 	FCore = core;
-	FPlaylistPlayback = features.PlaylistPlayback;
+	FPlaylistPlayback = features.Playlist.OwnPlayback;
 	FStopped = false;
 	FChangeFilter = std::make_unique<PlaylistChangeFilter>([this](const std::string &playlistId, bool tagsWritten)
 														   { PlaylistChanged(playlistId, tagsWritten); });
@@ -258,7 +258,7 @@ void StateUpdateEvents::Start(IAIMPCore *core, const player::PlayerFeatures &fea
 		mgr->Release();
 	}
 
-	if (!features.SettingsNotifications)
+	if (!features.Playlist.SettingsNotifications)
 		// An error, such as a task the player did not complete, ends the polling, not the player.
 		FSettingsPoller = std::thread([this]
 									  {

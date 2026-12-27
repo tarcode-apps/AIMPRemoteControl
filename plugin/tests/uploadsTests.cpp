@@ -88,6 +88,16 @@ int main()
 	Check("a name without an extension is numbered too",
 		  SaveOne(folder, "notes") == folder / "notes" && SaveOne(folder, "notes") == folder / "notes (2)");
 
+	const fs::path tagged = SaveOne(folder, "_____.wav", "tagged");
+	Check("a file is renamed to a free name", player::RenameToUnique(tagged, "Artist - Title.wav") == folder / "Artist - Title.wav" &&
+												  Read(folder / "Artist - Title.wav") == "tagged" && !fs::exists(tagged));
+	const fs::path another = SaveOne(folder, "_____.wav", "another");
+	Check("a renamed file never replaces one of the same name",
+		  player::RenameToUnique(another, "Artist - Title.wav") == folder / "Artist - Title (2).wav" &&
+			  Read(folder / "Artist - Title.wav") == "tagged" && Read(folder / "Artist - Title (2).wav") == "another");
+	Check("a rename that fails leaves nothing under the new name",
+		  player::RenameToUnique(folder / "missing.wav", "Renamed.wav").empty() && !fs::exists(folder / "Renamed.wav"));
+
 #ifdef _WIN32
 	Check("characters Windows refuses become underscores, a backslash among them",
 		  SaveOne(folder, "a:b*c?d\"e<f>g|h\\i.wav") == folder / "a_b_c_d_e_f_g_h_i.wav");

@@ -13,7 +13,9 @@
 #include "connectionsController.h"
 #include "effectsController.h"
 #include "helpers/coverIndex.h"
+#include "mainThreadRunner.h"
 #include "player/playerFeatures.h"
+#include "player/playerState.h"
 #include "player/stateUpdateEvents.h"
 #include "playerController.h"
 #include "pluginInfo.h"
@@ -45,10 +47,10 @@ namespace
 			{"access", ToText(current.Access.Mode)},
 			{"features",
 			 {
-				 {"groupShuffle", features.GroupShuffle},
-				 {"thumbnailsSetting", features.ThumbnailsSetting},
-				 {"groupAutoCollapse", features.GroupAutoCollapse},
-				 {"playlistTempo", features.PlaylistPlayback},
+				 {"groupShuffle", features.Playlist.GroupShuffle},
+				 {"thumbnailsSetting", features.Playlist.ThumbnailsSetting},
+				 {"groupAutoCollapse", features.Playlist.GroupAutoCollapse},
+				 {"playlistTempo", features.Playlist.OwnPlayback},
 			 }},
 		}.dump();
 	}
@@ -175,7 +177,10 @@ void webapi::EventsController::Register(IEndpointRouteBuilder &endpoints)
 				   !events.IsStopped() && !requestScope::Cancelled() && Steady::now() < burstEnd)
 			{
 				const std::bitset<StateUpdateEvents::KindCount> more = events.WaitAny(seen, BurstInterval);
-				if (more.none())
+				// The start of a track is one burst with the item it is of, however late the player names it.
+				if (more.none() && !(!features.Playback.ItemAtStart && changed.test(StateUpdateEvents::ControlPanel) &&
+									 RunOnMainThread(core, [&]
+													 { return player::PlaysUnnamedItem(core); })))
 					break;
 				changed |= more;
 			}

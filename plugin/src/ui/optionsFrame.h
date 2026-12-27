@@ -54,12 +54,15 @@ public:
 private:
 	using ChangeEvents = optionsUi::ChangeEvents;
 	class ActionEvents;
+	class WheelEvents;
 
 	void BuildControls(IAIMPServiceUI *svc);
 	void ActivateConnectionsTab();
 	void BuildAccessGroup(IAIMPServiceUI *svc, IAIMPUIWinControl *page);
 	IAIMPUITabSheet *AddPage(IAIMPUIPageControl *pages, const char *name, const char *caption);
 	void BuildConnectionGroup(IAIMPServiceUI *svc, IAIMPUIWinControl *page);
+	void ShowAddressBoxBorder();
+	void ScrollAddressBox(bool down);
 	IAIMPUIControl *CreateLink(IAIMPServiceUI *svc, IAIMPUIWinControl *parent, const std::string &name, int width);
 	IAIMPUIPopupMenu *CreateCopyMenu(IAIMPServiceUI *svc, IAIMPUIControl *link);
 	void CopyToClipboard(const std::string &text);
@@ -109,6 +112,8 @@ private:
 		IAIMPUIPopupMenu *NameMenu = nullptr;
 	};
 	std::vector<AddressLabels> FAddressLabels;
+	// Holds the rows when there are too many to show at once.
+	IAIMPUIScrollBox *FAddressBox = nullptr;
 	// Of the links; held here, set on them.
 	std::vector<IAIMPUIPopupMenu *> FMenus;
 	// Out of sight: what copies a link.

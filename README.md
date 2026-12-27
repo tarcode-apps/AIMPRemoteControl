@@ -175,9 +175,17 @@ The unit tests cover the code that needs no player:
 ./plugin/test-linux.sh             # --debug
 ```
 
-The end-to-end tests drive the API and the client against a throwaway copy of the installed AIMP, so close your own
-first: `npm run e2e` in `web-client/`, `npm run e2e:api` for the API alone. See
-[web-client/e2e/README.md](web-client/e2e/README.md) for what they need.
+The other tests run against a throwaway copy of the installed AIMP, so close your own first. Those of the plugin's API:
+
+```bash
+cd plugin/tests-api
+npm ci
+npm test
+```
+
+[plugin/tests-api/README.md](plugin/tests-api/README.md) tells what they need, and
+[plugin/tests-matrix](plugin/tests-matrix/README.md) runs them against every version of AIMP the plugin supports. Those
+of the client in a browser are `npm run e2e` in `web-client/`, see [web-client/e2e/README.md](web-client/e2e/README.md).
 
 ## Debugging
 
@@ -213,9 +221,11 @@ only, so build with `--debug`.
 | `plugin/src/updates/`             | the check for a newer release of the plugin on GitHub                                                                                                                             |
 | `plugin/Langs/`                   | localization of the options page and of the messages                                                                                                                              |
 | `web-client/`                     | the web client (Next.js, static export); builds into `web-client/out/`                                                                                                            |
-| `web-client/e2e/`                 | end-to-end tests of the API and the client against a throwaway AIMP (Playwright)                                                                                                  |
+| `web-client/e2e/`                 | tests of the client in a browser against a throwaway AIMP (Playwright)                                                                                                            |
 | `android/`                        | the Android app (Kotlin, Jetpack Compose); `android/deploy.ps1` builds and installs it                                                                                            |
 | `plugin/tests/`                   | unit tests of the code that needs no player; `test-windows.ps1` / `test-linux.sh` run them                                                                                        |
+| `plugin/tests-api/`               | tests of the web API and of the old app's protocol against a throwaway AIMP (Playwright)                                                                                          |
+| `plugin/tests-matrix/`            | runs `plugin/tests-api/` against every supported version of AIMP                                                                                                                  |
 | `docs/remote-control-protocol.md` | the app's protocol, frozen                                                                                                                                                        |
 | `docs/web-api.md`                 | the web client's `/api/v1`                                                                                                                                                        |
 | `docs/android-app-plan.md`        | the Android app: features, architecture, stages                                                                                                                                   |

@@ -1,5 +1,5 @@
 import type { Locator } from '@playwright/test';
-import type { TestPlaylist } from '../fixtures';
+import type { TestPlaylist } from '@plugin-tests/fixtures';
 import { expect, test, withPluginSettings } from './fixtures';
 import { textBaseline, type App } from './pages/app';
 import { PlaylistScreen } from './pages/playlist-screen';
@@ -107,6 +107,48 @@ test.describe('personal settings of a playlist', () => {
         await expect
             .poll(async () => (await api.playlist(playlist.id))!.view)
             .toMatchObject({ own: false, showDuration: true });
+    });
+
+    test('keeps the thumbnails set while the second line they stand under is off', async ({ api, app, events }) => {
+        test.skip(!events.abilities.features.thumbnailsSetting, 'the player has no setting for the thumbnails');
+        const secondLine = app.dialog.getByRole('checkbox', { name: t('playlistSettings.showSecondLine') });
+        const thumbnails = app.dialog.getByRole('checkbox', { name: t('playlistSettings.showThumbnails') });
+        await own(app, 'view').check();
+        await secondLine.check();
+        await thumbnails.check();
+        await secondLine.uncheck();
+        await expect(thumbnails).toBeChecked();
+        await expect(thumbnails).toBeDisabled();
+        await save(app);
+        await expect
+            .poll(async () => (await api.playlist(playlist.id))!.view)
+            .toMatchObject({ own: true, showSecondLine: false, showThumbnails: true });
+
+        await screen.more(t('playlistSettings.title'));
+        await expect(thumbnails).toBeChecked();
+        await expect(thumbnails).toBeDisabled();
+        await secondLine.check();
+        await expect(thumbnails).toBeChecked();
+        await expect(thumbnails).toBeEnabled();
+    });
+
+    test('shows the thumbnails with the second line where the player has no setting for them', async ({
+        api,
+        app,
+        events,
+    }) => {
+        test.skip(events.abilities.features.thumbnailsSetting, 'the player has a setting for the thumbnails');
+        const secondLine = app.dialog.getByRole('checkbox', { name: t('playlistSettings.showSecondLine') });
+        await expect(app.dialog.getByRole('checkbox', { name: t('playlistSettings.showThumbnails') })).toHaveCount(0);
+        await own(app, 'view').check();
+        for (const shown of [false, true]) {
+            await secondLine.setChecked(shown);
+            await save(app);
+            await expect
+                .poll(async () => (await api.playlist(playlist.id))!.view)
+                .toMatchObject({ own: true, showSecondLine: shown, showThumbnails: shown });
+            await screen.more(t('playlistSettings.title'));
+        }
     });
 
     test('draws a line at each edge its settings go on under', async ({ app }) => {
@@ -262,7 +304,7 @@ test.describe('personal settings of a playlist', () => {
         app,
         events,
     }) => {
-        const { groupAutoCollapse, playlistTempo } = events.about.features;
+        const { groupAutoCollapse, playlistTempo } = events.abilities.features;
         test.skip(!groupAutoCollapse || !playlistTempo, 'the player lacks one of the two settings of a playlist');
         const ownTempo = app.dialog.getByRole('checkbox', { name: t('playlistSettings.ownTempo') });
         const tempo = app.dialog.getByRole('slider', { name: t('effects.names.tempo') });
@@ -299,10 +341,11 @@ test.describe('personal settings of a playlist', () => {
 test.describe('with a playback mode of its own in each playlist', () => {
     withPluginSettings({}, { ownPlaybackModes: true });
 
-    test('sets the shuffle of the playlist in its settings', async ({ api, app, playlists }) => {
+    test('sets the shuffle of the playlist in its settings', async ({ api, app, events, playlists }) => {
+        test.skip(!events.abilities.playlistShuffle, 'the player tells no shuffle of a playlist');
         const playlist = await playlists.create({ tracks: 1 });
         const before = (await api.playlist(playlist.id))!.playback.shuffle;
-        test.skip(before === null, 'the player tells no shuffle of a playlist');
+        expect(before).toBe(false);
         const screen = new PlaylistScreen(app, playlist.name);
         await screen.open();
         await screen.more(t('playlistSettings.title'));

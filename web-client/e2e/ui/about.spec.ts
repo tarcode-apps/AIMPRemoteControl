@@ -3,7 +3,6 @@ import { expect, test, withPluginSettings } from './fixtures';
 import { textBaseline } from './pages/app';
 import { t } from './strings';
 
-// The card of the player at the top of the drawer, and what it opens.
 test.describe('player card', () => {
     test('name the player and tell its versions', async ({ app, player }) => {
         // A mobile opens on the expanded player.
@@ -16,7 +15,6 @@ test.describe('player card', () => {
 
         await card.click();
         await expect(app.dialog.getByRole('heading')).toHaveText(os.hostname());
-        // The value after the term.
         const fact = (term: string) =>
             app.dialog.getByRole('term').filter({ hasText: term }).locator('xpath=following-sibling::dd[1]');
         await expect(fact('AIMP')).toHaveText(/v?[0-9]/);

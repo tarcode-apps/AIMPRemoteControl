@@ -18,7 +18,6 @@ export class FilesScreen {
         await app.page.addInitScript(path => localStorage.setItem('files.lastPath', JSON.stringify(path)), folder);
     }
 
-    // The checkbox that picks a file.
     file(name: string): Locator {
         return this.app.main.getByTestId('file-row').filter({ hasText: name }).getByRole('checkbox');
     }

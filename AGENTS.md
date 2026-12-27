@@ -31,7 +31,7 @@ project is; this file adds the constraints and conventions that are not obvious 
 
 ## Building
 
-The repository holds the plugin in `plugin/` (C++ sources, unit tests, build scripts), the web client in `web-client/`
+The repository holds the plugin in `plugin/` (C++ sources, its tests, build scripts), the web client in `web-client/`
 and the docs both share in `docs/`, with the AIMP addons catalog files in `docs/catalog/`.
 
 Clone with `--recurse-submodules`; without the submodules the build fails on a missing header. Then, from the repo root:
@@ -78,11 +78,22 @@ a failure; it links the plugin's code, of which the linker takes only what the t
 calls; what talks to the player is tested against a running one, as below. The toolchain discovery both script pairs
 share lives in `plugin/scripts/`.
 
-The test bench is a running AIMP: by hand, or through the end-to-end tests in `web-client/e2e/` (Playwright;
-`npm run e2e` in `web-client/`, `e2e:api` for the API alone). They start a throwaway copy of the installed AIMP with a
-clean profile and the built plugin, so your own AIMP must be closed first and nothing of your profile is touched;
-everything a run creates lands in `web-client/e2e/runtime/` (ignored). See `web-client/e2e/README.md` for what a run
-needs and how the tests are laid out. Quick smoke test by hand (port 3333, method names are in the protocol doc):
+The test bench is a running AIMP: by hand, or through the Playwright tests, each project's its own:
+
+- `plugin/tests-api/` tests the web API and the frozen protocol (`npm test` there). It knows nothing of the web client
+  and must not: its types of the API are its own (`lib/types.ts`), and the plugin serves a few pages of `wwwroot/`
+  there.
+- `plugin/tests-matrix/` runs `tests-api`, and nothing else, against every AIMP since 5.00, each a portable player made
+  of its installer. What an older player does otherwise the tests tell by its build (`tests-api/lib/abilities.ts`, the
+  one place of the tests that names builds), never by what the plugin says of the player: a plugin that takes a player
+  for a lesser one must fail them, not have them skipped.
+- `web-client/e2e/` tests the client in a browser (`npm run e2e` in `web-client/`), with the player and the fixtures of
+  `plugin/tests-api/` (`@plugin-tests/…`).
+
+Both start a throwaway copy of the installed AIMP with a clean profile and the built plugin, so your own AIMP must be
+closed first and nothing of your profile is touched; the copy and all it needs land in `plugin/tests-api/runtime/`
+(ignored). The README of each tells what a run needs and how the tests are laid out. Quick smoke test by hand (port
+3333, method names are in the protocol doc):
 
 ```bash
 curl -s -X POST http://localhost:3333/RPC_JSON \

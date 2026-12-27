@@ -5,7 +5,6 @@ import { PlayerPanel } from './pages/player-panel';
 import { PlaylistScreen } from './pages/playlist-screen';
 import { t } from './strings';
 
-// The playlists themselves, as the drawer manages them.
 test.describe('playlists', () => {
     test('text in the search puts the clear button where the create button was', async ({ app, playlists }) => {
         const playlist = await playlists.create();

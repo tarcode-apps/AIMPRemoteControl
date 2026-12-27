@@ -1,4 +1,4 @@
-import type { TestPlaylist } from '../fixtures';
+import type { TestPlaylist } from '@plugin-tests/fixtures';
 import { expect, test } from './fixtures';
 import type { ListScreen } from './pages/list-screen';
 import { PlaylistScreen } from './pages/playlist-screen';

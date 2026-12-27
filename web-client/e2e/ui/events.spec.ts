@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { defaultPluginSettings, restartThrowawayPlayer } from '../lib/aimp';
+import { defaultPluginSettings, restartThrowawayPlayer } from '@plugin-tests/lib/aimp';
 import { expect, test } from './fixtures';
 import { PlaylistScreen } from './pages/playlist-screen';
 import { t, textPattern } from './strings';

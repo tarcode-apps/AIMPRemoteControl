@@ -481,8 +481,8 @@ All values are integers; continuous properties are expressed as **0..100 %** of 
 | 52          | preamp                       | 0..100, 50 = 0 dB, range ±15 dB                               |
 
 The odd pivots for speed (50) and tempo (28) are the "reset" values the app sends; they map to 1.0× while the ends of
-the slider reach the limits of the player that runs, the same its web API tells: the pitch goes ±12 semitones from AIMP
-6.00 and ±10 before.
+the slider reach the limits of the player that runs, the same its web API tells: from AIMP 6.00 the pitch goes ±12
+semitones and the tempo down to 0.5×, before it ±10 and 0.8×.
 
 ```json
 // request

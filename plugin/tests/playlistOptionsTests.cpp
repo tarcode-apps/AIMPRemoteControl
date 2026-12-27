@@ -26,8 +26,8 @@ int main()
 	player::PlaylistViewSettings view;
 	player::PlaylistGroupingSettings grouping;
 	player::PlayerFeatures latest;
-	latest.ThumbnailsSetting = true;
-	latest.GroupAutoCollapse = true;
+	latest.Playlist.ThumbnailsSetting = true;
+	latest.Playlist.GroupAutoCollapse = true;
 	const player::PlayerFeatures older;
 	SettingsOfFlags(2047, latest, view, grouping);
 	Check("a new profile shows all but the thumbnails",

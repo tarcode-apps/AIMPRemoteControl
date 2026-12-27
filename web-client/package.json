@@ -10,8 +10,7 @@
     "build": "next build --webpack && node fix-build.mjs",
     "lint": "eslint",
     "e2e": "playwright test --config e2e/playwright.config.ts",
-    "e2e:api": "playwright test --config e2e/playwright.config.ts --project api",
-    "e2e:ui": "playwright test --config e2e/playwright.config.ts --project ui-mobile --project ui-desktop --project ui-desktop-wide",
+    "e2e:check": "tsc -p e2e",
     "e2e:report": "playwright show-report e2e/runtime/report",
     "render-app-icons": "node render-app-icons.mjs"
   },

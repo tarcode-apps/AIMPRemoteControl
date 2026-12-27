@@ -140,7 +140,7 @@ player::PlaylistItem player::ReadPlaylistItem(const PlaylistItemContext &ctx, st
 	}
 	item.Marks = ReadMarks(ctx.FileInfo);
 	item.Enabled = ItemEnabled(ctx.Item);
-	item.Dead = features.DeadState && ItemDead(ctx.Item);
+	item.Dead = features.Playlist.ItemDeadState && ItemDead(ctx.Item);
 	item.IsUrl = ItemIsUrl(ctx);
 	item.InContainer = ItemInContainer(ctx);
 	if (ctx.FileInfo)

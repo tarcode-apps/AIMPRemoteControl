@@ -1,7 +1,7 @@
 import type { Playlist } from '@/app/_api/types';
 import type { Locator } from '@playwright/test';
+import type { TestPlaylist } from '@plugin-tests/fixtures';
 import fs from 'node:fs';
-import type { TestPlaylist } from '../fixtures';
 import { expect, test, withPluginSettings } from './fixtures';
 import { PlaylistScreen } from './pages/playlist-screen';
 import { t } from './strings';
@@ -125,7 +125,7 @@ test.describe('playlist', () => {
     });
 
     test('the number, the switch and the drag handle stand on the first line of a row', async ({ app, page }) => {
-        test.skip(!app.drawerDocked, 'a mobile row has neither');
+        test.skip(!app.drawerDocked, 'a mobile row has none of the three');
         await page.route('**/api/v1/playlists', async route => {
             const response = await route.fetch();
             const all: Playlist[] = await response.json();

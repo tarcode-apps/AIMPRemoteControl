@@ -39,7 +39,7 @@ namespace
 
 std::vector<player::MacroCategory> player::TemplateMacros(IAIMPCore *core, const PlayerFeatures &features)
 {
-	if (!features.MacroList)
+	if (!features.Templates.Macros)
 		return {};
 	std::vector<MacroCategory> menu = ListedMacros(core);
 	for (MacroCategory &category : menu)

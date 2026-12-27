@@ -6,6 +6,7 @@
 
 #include "access/accessControl.h"
 #include "aimpHelper.h"
+#include "mainThreadRunner.h"
 #include "networkInterfaces.h"
 #include "optionsControls.h"
 #include "player/playerFeatures.h"
@@ -27,7 +28,27 @@ namespace
 	// scrollable.
 	constexpr std::size_t MaxAddressRows = 4;
 	constexpr int AddressRowGap = 2;
+	// Of the scroll box, and of the rows within it from there.
+	constexpr int AddressBoxBorder = 2;
+	constexpr int AddressBoxIndent = 4;
 }
+
+class OptionsFrame::WheelEvents : public IUnknownImpl<IAIMPUIMouseWheelEvents>
+{
+public:
+	explicit WheelEvents(OptionsFrame &frame) : FFrame(frame) {}
+
+	BOOL isOurRIID(REFIID riid) override { return EqualGUID(riid, IID_IAIMPUIMouseWheelEvents); }
+
+	BOOL WINAPI OnMouseWheel(IUnknown *, INT32 WheelDelta, INT32, INT32, WORD) override
+	{
+		FFrame.ScrollAddressBox(WheelDelta < 0);
+		return TRUE;
+	}
+
+private:
+	OptionsFrame &FFrame;
+};
 
 class OptionsFrame::ActionEvents : public IUnknownImpl<IAIMPActionEvent>
 {
@@ -240,24 +261,45 @@ void OptionsFrame::BuildConnectionGroup(IAIMPServiceUI *svc, IAIMPUIWinControl *
 			interfaces.push_back({a, {a.Address}});
 	}
 
-	auto *box = CreateControl<IAIMPUIScrollBox>(FCore, svc, FForm, group, nullptr, "sbAddresses", IID_IAIMPUIScrollBox);
-	if (!box)
+	const int inset = FFeatures.Ui.PanelInset;
+	// Only rows that do not fit get a scroll box: players up to v5.11 paint it in the window's colour, over that of
+	// the tab, and it has no transparency to set. The border makes a list of it. Before v5.40 what stands
+	// beside a scroll box is laid out anew as it scrolls, and jumps: a panel of its own stops that from v5.11 on.
+	IAIMPUIScrollBox *box = nullptr;
+	if (addresses.size() > MaxAddressRows)
 	{
-		group->Release();
-		return;
+		auto *holder = CreateRow(FCore, svc, FForm, group, "pnAddresses");
+		if (!holder)
+		{
+			group->Release();
+			return;
+		}
+		constexpr int boxHeight = static_cast<int>(MaxAddressRows) * (CheckRowHeight + AddressRowGap) + AddressRowGap + CheckRowHeight / 2;
+		// The rows line up with the rest of the group, not the border.
+		Align(holder, ualTop, boxHeight, {RowIndent - AddressBoxBorder - AddressBoxIndent, 0, 0, GroupBottomPad});
+		WheelEvents *wheel = FFeatures.Ui.ScrollBoxWheel ? nullptr : new WheelEvents(*this);
+		if (wheel)
+			wheel->AddRef();
+		box = CreateControl<IAIMPUIScrollBox>(FCore, svc, FForm, holder, wheel, "sbAddresses", IID_IAIMPUIScrollBox);
+		Drop(wheel);
+		holder->Release();
+		if (!box)
+		{
+			group->Release();
+			return;
+		}
+		// The inset of the panel stays on the right, where the edit of the name has it too.
+		Align(box, ualClient, 0, {-inset, -inset, 0, -inset});
+		FAddressBox = box;
+		ShowAddressBoxBorder();
 	}
-	box->SetValueAsInt32(AIMPUI_SCROLLBOX_PROPID_BORDERS, 0);
-	const int rowStep = CheckRowHeight + AddressRowGap;
-	const int boxHeight = addresses.size() <= MaxAddressRows
-							  ? static_cast<int>(addresses.size()) * rowStep
-							  : static_cast<int>(MaxAddressRows) * rowStep + AddressRowGap + CheckRowHeight / 2;
-	Align(box, ualTop, boxHeight, {RowIndent, 0, 0, GroupBottomPad});
+	IAIMPUIWinControl *rows = box ? static_cast<IAIMPUIWinControl *>(box) : group;
 
 	const std::string port = std::to_string(AIMPRemoteControlServer::DefaultPort);
 	const std::string taken = FormText(FCore, "PortInUse", "port is in use");
 	const std::string takenHint = Localize(FCore, "AIMPRemoteControlMessages\\PortInUse",
 										   "Remote Control: cannot listen on {0} - the port is in use by another program");
-	int rowCount = 0;
+	std::size_t rowCount = 0;
 	for (const auto &[a, interfaceAddresses] : interfaces)
 	{
 		const std::string label = a.IsLoopback ? "localhost" : (a.InterfaceName.empty() ? a.InterfaceId : a.InterfaceName);
@@ -265,19 +307,23 @@ void OptionsFrame::BuildConnectionGroup(IAIMPServiceUI *svc, IAIMPUIWinControl *
 		for (const std::string &address : interfaceAddresses)
 		{
 			const std::string index = std::to_string(rowCount++);
-			auto *row = CreateRow(FCore, svc, FForm, box, ("pnAddress" + index).c_str());
+			auto *row = CreateRow(FCore, svc, FForm, rows, ("pnAddress" + index).c_str());
 			if (!row)
 				continue;
-			Align(row, ualTop, CheckRowHeight, {0, AddressRowGap, 0, 0});
+			if (box)
+				Align(row, ualTop, CheckRowHeight, {AddressBoxIndent, AddressRowGap, 0, 0});
+			else
+				Align(row, ualTop, CheckRowHeight, {RowIndent, AddressRowGap, 0, rowCount == addresses.size() ? GroupBottomPad : 0});
 
 			// A cell of its own: a box sizes itself to its caption.
 			if (auto *cell = CreateRow(FCore, svc, FForm, row, ("pnNetwork" + index).c_str()))
 			{
-				Align(cell, ualLeft, NetworkColumnWidth);
+				// The row is no higher than the box, which the insets of two panels would cut.
+				Align(cell, ualLeft, NetworkColumnWidth, {0, -inset, 0, -inset});
 				const std::string name = "cbInterface" + std::to_string(FInterfaceChecks.size());
 				if (IAIMPUICheckBox *check = first ? CreateCheckBox(FCore, svc, FForm, cell, FEvents, name.c_str()) : nullptr)
 				{
-					Align(check, ualClient);
+					Align(check, ualClient, 0, {-inset, -inset, -inset, -inset});
 					SetString(FCore, check, AIMPUI_CHECKBOX_PROPID_CAPTION, label);
 					SetString(FCore, check, AIMPUI_CONTROL_PROPID_HINT, label);
 					FInterfaceChecks.push_back({a.InterfaceId, check});
@@ -315,10 +361,55 @@ void OptionsFrame::BuildConnectionGroup(IAIMPServiceUI *svc, IAIMPUIWinControl *
 			row->Release();
 		}
 	}
-	box->Release();
 	group->Release();
 	ShowTakenAddresses();
 	ShowHostNames();
+}
+
+// Player v5.00 works out the bar and the border of a scroll box before the page has its size, and not again: a border
+// set once the page is there has it do so.
+void OptionsFrame::ShowAddressBoxBorder()
+{
+	FAddressBox->SetValueAsInt32(AIMPUI_SCROLLBOX_PROPID_BORDERS, AIMPUI_FLAGS_BORDERS_NONE);
+	AddRef();
+	const std::shared_ptr<OptionsFrame> self(this, [](OptionsFrame *f)
+											 { f->Release(); });
+	PostToMainThread(FCore, [self]
+					 {
+		if (self->FAddressBox)
+			self->FAddressBox->SetValueAsInt32(AIMPUI_SCROLLBOX_PROPID_BORDERS,
+											   self->FFeatures.Ui.ScrollBoxBorderWhole ? 1 : AIMPUI_FLAGS_BORDERS_ALL); });
+}
+
+// By a row, for the players whose scroll box does not heed the wheel: brings in the nearest row that is out of sight.
+void OptionsFrame::ScrollAddressBox(bool down)
+{
+	if (!FAddressBox)
+		return;
+	TAIMPUIControlPlacement place = {};
+	FAddressBox->GetPlacement(&place);
+	const int height = place.Bounds.bottom - place.Bounds.top;
+
+	IAIMPUIControl *next = nullptr;
+	int nextTop = 0;
+	for (INT32 i = 0; i < FAddressBox->GetControlCount(); ++i)
+	{
+		IAIMPUIControl *row = nullptr;
+		if (Failed(FAddressBox->GetControl(i, IID_IAIMPUIControl, reinterpret_cast<void **>(&row))))
+			continue;
+		row->GetPlacement(&place);
+		const int top = place.Bounds.top;
+		const bool hidden = down ? place.Bounds.bottom > height : top < 0;
+		if (hidden && (!next || (down ? top < nextTop : top > nextTop)))
+		{
+			std::swap(next, row);
+			nextTop = top;
+		}
+		Drop(row);
+	}
+	if (next)
+		FAddressBox->MakeVisible(next);
+	Drop(next);
 }
 
 // A label for a link, of a column's width or, with none, of the rest of the row.
@@ -433,8 +524,8 @@ void OptionsFrame::BuildFeaturesGroup(IAIMPServiceUI *svc, IAIMPUIWinControl *pa
 		return;
 
 	FSchedulerCheck = CreateCheckBox(FCore, svc, FForm, group, FEvents, "cbScheduler");
-	FPhysicalDeletionCheck = CreateCheckBox(FCore, svc, FForm, group, FEvents, "cbPhysicalDeletion");
 	FDownloadTracksCheck = CreateCheckBox(FCore, svc, FForm, group, FEvents, "cbDownloadTracks");
+	FPhysicalDeletionCheck = CreateCheckBox(FCore, svc, FForm, group, FEvents, "cbPhysicalDeletion");
 	FBrowseFilesCheck = CreateCheckBox(FCore, svc, FForm, group, FEvents, "cbBrowseFiles");
 	FUploadTracksCheck = CreateCheckBox(FCore, svc, FForm, group, FEvents, "cbUploadTracks");
 
@@ -694,6 +785,7 @@ void WINAPI OptionsFrame::DestroyFrame()
 		Drop(labels.Name);
 	}
 	FAddressLabels.clear();
+	Drop(FAddressBox);
 	for (IAIMPUIPopupMenu *menu : FMenus)
 		menu->Release();
 	FMenus.clear();

@@ -100,7 +100,7 @@ std::optional<DeviceDialogAnswer> ShowDeviceDialog(IAIMPCore *core, const player
 							   subject.Request ? text("btnDeviceAllow", "Allow") : text("btnDeviceSave", "Save"));
 
 	std::optional<DeviceDialogAnswer> answer;
-	if (ShowDialog(form, owner, height))
+	if (ShowDialog(form, owner, height, features))
 	{
 		DeviceDialogAnswer given;
 		given.Name = nameEdit ? GetPropertyAsString(nameEdit, AIMPUI_BASEEDIT_PROPID_TEXT) : subject.Name;

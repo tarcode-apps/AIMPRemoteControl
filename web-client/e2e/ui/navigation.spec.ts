@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
+import type { TestPlaylist } from '@plugin-tests/fixtures';
 import os from 'node:os';
-import type { TestPlaylist } from '../fixtures';
 import { expect, test } from './fixtures';
 import { PlaylistScreen } from './pages/playlist-screen';
 import { t } from './strings';

@@ -2,6 +2,7 @@
 
 #include "aimpHelper.h"
 #include "optionsControls.h"
+#include "player/playerFeatures.h"
 
 using namespace optionsUi;
 
@@ -35,6 +36,24 @@ namespace
 		}
 		svc->Release();
 		return result;
+	}
+
+	// What the frame and the caption of `form`, placed at `bounds`, take of its size. For the players before v6.00,
+	// which are Windows ones.
+	POINT FrameSize(IAIMPUIForm *form, const RECT &bounds)
+	{
+#ifdef _WIN32
+		const HWND window = form->GetHandle();
+		RECT whole = {}, client = {};
+		if (GetWindowRect(window, &whole) && GetClientRect(window, &client) && whole.right > whole.left && whole.bottom > whole.top)
+		{
+			// The player may count in units of its own, not in pixels.
+			const LONG width = whole.right - whole.left, height = whole.bottom - whole.top;
+			return {MulDiv(width - client.right, bounds.right - bounds.left, width),
+					MulDiv(height - client.bottom, bounds.bottom - bounds.top, height)};
+		}
+#endif
+		return {};
 	}
 }
 
@@ -94,7 +113,7 @@ int optionsUi::AddDialogButtons(IAIMPCore *core, IAIMPServiceUI *svc, IAIMPUIFor
 	return ButtonRowGap + RowHeight + DialogPadding;
 }
 
-bool optionsUi::ShowDialog(IAIMPUIForm *form, IAIMPUIForm *owner, int height)
+bool optionsUi::ShowDialog(IAIMPUIForm *form, IAIMPUIForm *owner, int height, const player::PlayerFeatures &features)
 {
 	// A form of its own is placed on the screen; the page it is over is a form inside the options window.
 	POINT origin = {0, 0};
@@ -107,8 +126,18 @@ bool optionsUi::ShowDialog(IAIMPUIForm *form, IAIMPUIForm *owner, int height)
 	placement.Alignment = ualNone;
 	placement.Bounds = {left, top, left + DialogWidth, top + height};
 	form->SetPlacement(placement);
-	form->SetValueAsInt32(AIMPUI_FORM_PROPID_CLIENTWIDTH, DialogWidth);
-	form->SetValueAsInt32(AIMPUI_FORM_PROPID_CLIENTHEIGHT, height);
+	if (features.Ui.FormClientSize)
+	{
+		form->SetValueAsInt32(AIMPUI_FORM_PROPID_CLIENTWIDTH, DialogWidth);
+		form->SetValueAsInt32(AIMPUI_FORM_PROPID_CLIENTHEIGHT, height);
+	}
+	else
+	{
+		const POINT frame = FrameSize(form, placement.Bounds);
+		placement.Bounds.right += frame.x;
+		placement.Bounds.bottom += frame.y;
+		form->SetPlacement(placement);
+	}
 	return form->ShowModal() == AIMPUI_FLAGS_MODALRESULT_OK;
 }
 

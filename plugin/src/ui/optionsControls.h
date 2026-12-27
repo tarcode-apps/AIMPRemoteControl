@@ -110,8 +110,8 @@ namespace optionsUi
 	}
 
 	// Each control starts where its alignment puts the ones made after it: players up to
-	// v5.10 stack controls by their position, not by when they were made. Side by side
-	// they heed neither; see RowRest.
+	// v5.10 stack controls by their position less the margin, not by when they were made.
+	// Side by side they heed neither; see RowRest.
 	inline void Align(IAIMPUIControl *control, TAIMPUIControlAlignment alignment, int size = 0, RECT margins = {})
 	{
 		static int made = 0;
@@ -119,7 +119,8 @@ namespace optionsUi
 		TAIMPUIControlPlacement placement = {};
 		placement.Alignment = alignment;
 		placement.AlignmentMargins = margins;
-		placement.Bounds = {start, start, start + size, start + size};
+		const int left = start + margins.left, top = start + margins.top;
+		placement.Bounds = {left, top, left + size, top + size};
 		control->SetPlacement(placement);
 	}
 
@@ -155,7 +156,7 @@ namespace optionsUi
 	inline IAIMPUIWinControl *RowRest(IAIMPCore *core, IAIMPServiceUI *svc, IAIMPUIForm *form, IAIMPUIWinControl *row,
 							   const player::PlayerFeatures &features)
 	{
-		if (features.SideAlignmentInOrder)
+		if (features.Ui.SideAlignmentInOrder)
 			return row;
 		static int made = 0;
 		const std::string name = "pnRest" + std::to_string(made++);
@@ -212,6 +213,8 @@ namespace optionsUi
 			return nullptr;
 		group->SetValueAsInt32(AIMPUI_GROUPBOX_PROPID_CHECKMODE, checkMode);
 		group->SetValueAsInt32(AIMPUI_GROUPBOX_PROPID_AUTOSIZE, 1);
+		// Players up to v5.11 paint a group in the window's colour unless told, over that of the tab.
+		group->SetValueAsInt32(AIMPUI_GROUPBOX_PROPID_TRANSPARENT, 1);
 		Align(group, ualTop, 0, {0, topGap, 0, 0});
 		return group;
 	}

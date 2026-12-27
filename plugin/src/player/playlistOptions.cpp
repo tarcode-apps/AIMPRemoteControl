@@ -93,13 +93,13 @@ void player::SettingsOfFlags(int flags, const PlayerFeatures &features, Playlist
 	view.AbsoluteNumbers = (flags & AbsoluteNumbersFlag) != 0;
 	view.ShowDuration = (flags & DurationFlag) != 0;
 	view.ShowSecondLine = (flags & SecondLineFlag) != 0;
-	view.ShowThumbnails = features.ThumbnailsSetting ? (flags & ThumbnailsFlag) != 0 : view.ShowSecondLine;
+	view.ShowThumbnails = features.Playlist.ThumbnailsSetting ? (flags & ThumbnailsFlag) != 0 : view.ShowSecondLine;
 	view.ShowMarks = (flags & MarksFlag) != 0;
 	view.ShowSwitches = (flags & SwitchesFlag) != 0;
 	view.ShowExpandButtons = (flags & ExpandButtonsFlag) != 0;
 	grouping.Enabled = (flags & GroupingFlag) != 0;
 	grouping.AutoMerge = (flags & AutoMergeFlag) != 0;
-	grouping.AutoCollapse = features.GroupAutoCollapse && (flags & AutoCollapseFlag) != 0;
+	grouping.AutoCollapse = features.Playlist.GroupAutoCollapse && (flags & AutoCollapseFlag) != 0;
 }
 
 std::vector<std::string> player::SplitTemplates(const std::string &line)
@@ -120,7 +120,7 @@ std::vector<std::string> player::SplitTemplates(const std::string &line)
 
 bool player::OwnPlaybackModes(IAIMPCore *core, const PlayerFeatures &features)
 {
-	if (!features.ManagerSettings)
+	if (!features.Playlist.SharedSettings)
 		return false;
 	IAIMPPropertyList *manager = PlaylistManagerProperties(core);
 	if (!manager)
@@ -137,14 +137,14 @@ player::PlaylistOptions player::GetPlaylistOptions(IAIMPCore *core, const Player
 	if (!config)
 		throw std::runtime_error("The player gave no configuration to read");
 	PlaylistOptions options;
-	if (IAIMPPropertyList *manager = features.ManagerSettings ? PlaylistManagerProperties(core) : nullptr)
+	if (IAIMPPropertyList *manager = features.Playlist.SharedSettings ? PlaylistManagerProperties(core) : nullptr)
 	{
 		ManagerSettings(manager, options);
 		manager->Release();
 	}
 	else
 		ConfiguredSettings(core, config, features, options);
-	if (features.TemplateLists)
+	if (features.Templates.Lists)
 	{
 		options.GroupingTemplates = SplitTemplates(ConfigValue(core, config, "Playlist.Manager\\GroupingPatterns", DefaultGroupingTemplates));
 		options.SortTemplates = SplitTemplates(ConfigValue(core, config, "Playlist.Manager\\SortPatterns", DefaultSortTemplates));

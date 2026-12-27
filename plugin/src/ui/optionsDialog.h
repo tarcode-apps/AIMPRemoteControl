@@ -28,7 +28,7 @@ namespace optionsUi
 						 const char *name, const std::string &action);
 
 	// Shows `form`, `height` high, in the middle of `owner` until it is closed; whether its action closed it.
-	bool ShowDialog(IAIMPUIForm *form, IAIMPUIForm *owner, int height);
+	bool ShowDialog(IAIMPUIForm *form, IAIMPUIForm *owner, int height, const player::PlayerFeatures &features);
 
 	// Tells `text` in a message of `caption` with OK alone.
 	void Tell(IAIMPCore *core, IAIMPUIForm *owner, const std::string &caption, const std::string &text);

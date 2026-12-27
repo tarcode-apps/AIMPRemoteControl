@@ -179,8 +179,8 @@ values are those in effect either way.
 - `showNumbers`: the numbers of the tracks.
 - `absoluteNumbers`: the numbers run through the whole playlist; when off, they restart in every group.
 - `showDuration`, `showSecondLine`: the duration and the second line of a row.
-- `showThumbnails`: the covers. A player older than v6.00 build 3090 has no such setting, and there it follows
-  `showSecondLine`.
+- `showThumbnails`: the covers, shown only with `showSecondLine`. The value is kept while the second line is off. A
+  player older than v6.00 build 3090 has no such setting, and there it equals `showSecondLine`.
 - `showMarks`: the marks of the tracks.
 - `showSwitches`: the check boxes in front of the tracks. With them hidden the player plays every track, whatever its
   `enabled` says, so a client shows nothing of the switches then.
@@ -318,17 +318,18 @@ Renames the playlist, changes its [settings](#settings-of-a-playlist), or both. 
   - With `own` set, the group becomes the playlist's own and must come whole: the player brings back the values the
     playlist once had, so a value left out would be an old one.
   - With `own` unset, the group follows the general settings again, and nothing else of it is read.
-  - `showThumbnails` and `autoCollapse` have no effect on a player that has no such setting.
+  - A player that has no such setting refuses a `showThumbnails` other than `showSecondLine`, and `autoCollapse` set.
 - `playback`: either value, or both.
   - `shuffle`: the playlist's own shuffle. Refused while the player has one shuffle for all playlists.
   - `tempo`: a tempo of its own, within the `tempo` of [the ranges](#get-apiv1effectsranges), kept in whole percent;
     `null` takes it away. Where the playlist is the one that plays, the tempo of the sound changes at once.
   - Both are refused by a player older than v6.00 build 3105.
 
-The settings are applied in one change of the `revision`. A read-only playlist takes its settings like any other.
+A refused request changes nothing. The settings are applied in one change of the `revision`. A read-only playlist takes
+its settings like any other.
 
 **Errors:** `400 invalidBody` (also for a body that changes nothing), `404 playlistNotFound`, `500 playlistUpdateFailed`
-(also for a refused `playback`).
+(also for a refused setting).
 
 ### `DELETE /api/v1/playlists/{id}`
 
@@ -792,8 +793,8 @@ A part of a container file, such as one track of a CUE sheet, sends the whole au
 A broken download can be resumed:
 
 - A `Range` request is answered `206` with the part asked for.
-- With `If-Range` and a tag that is no longer the file's, it is answered `200` with the whole file; or `416`, with the
-  current `ETag`, where the range begins past the end of the new file: start over then.
+- With `If-Range` and a tag that is no longer the file's, it is answered `200` with the whole file, wherever the range
+  begins.
 - A file written to while it is being sent comes as it is read, under the tag it had at the start. A client that minds
   asks for the range past the end once it has the whole file: `416` with the same tag says the file is still that one.
 - The tag is made of the size and the times of the file, not of its content, so a change that keeps them all goes

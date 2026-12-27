@@ -27,6 +27,6 @@ namespace player
 
 	// The macros a template of a playlist may use, as the player lists them, by its categories
 	// in its order, in the words of its language; the title is empty where the language has
-	// none. A player that cannot list them (MacroList) has none.
+	// none. A player that cannot list them (Templates.Macros) has none.
 	std::vector<MacroCategory> TemplateMacros(IAIMPCore *core, const PlayerFeatures &features);
 }

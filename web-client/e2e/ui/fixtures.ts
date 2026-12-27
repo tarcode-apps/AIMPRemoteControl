@@ -1,9 +1,13 @@
-import { test as base } from '../fixtures';
+import { test as base } from '@plugin-tests/fixtures';
 import { App } from './pages/app';
 import { PlayerPanel } from './pages/player-panel';
 
-// The page objects every UI test starts from.
 export const test = base.extend<{ app: App; player: PlayerPanel; clientErrors: void }>({
+    // The client in English, whatever language the machine speaks.
+    page: async ({ page }, use) => {
+        await page.addInitScript(() => localStorage.setItem('language', 'en'));
+        await use(page);
+    },
     app: async ({ page, hasTouch }, use) => {
         await use(new App(page, hasTouch));
     },
@@ -32,4 +36,4 @@ export const test = base.extend<{ app: App; player: PlayerPanel; clientErrors: v
     ],
 });
 
-export { expect, withPluginSettings } from '../fixtures';
+export { expect, withPluginSettings } from '@plugin-tests/fixtures';

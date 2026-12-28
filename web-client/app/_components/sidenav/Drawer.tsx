@@ -7,6 +7,7 @@ import { media } from '@/app/_styles/media';
 import clsx from 'clsx';
 import { usePathname, useSelectedLayoutSegment } from 'next/navigation';
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { FastScroll } from '../lists';
 import styles from './Drawer.module.scss';
 import { useDrawerGestures } from './useDrawerGestures';
 
@@ -111,13 +112,18 @@ export function Drawer({ children }: { children: ReactNode }) {
     const element = useContext(DrawerElementContext);
     if (!element) throw new Error('<Drawer> must be used inside <DrawerContainer>');
     const { drawerRef, dragging } = element;
+    const scrollRef = useRef<HTMLDivElement>(null);
     return (
         <aside
             ref={drawerRef}
             className={clsx(styles.drawer, opened && styles.open, dragging && styles.dragging)}
             data-testid="drawer"
         >
-            {children}
+            <FastScroll scrollRef={scrollRef} mouseOnly>
+                <div ref={scrollRef} className={styles.scroller}>
+                    {children}
+                </div>
+            </FastScroll>
         </aside>
     );
 }

@@ -2,7 +2,7 @@
 
 .header {
     // The list under it has its own 8 px on top.
-    padding: 8px 12px 0;
+    padding: var(--sidebar-gutter) var(--sidebar-gutter) 0;
 }
 
 .card {

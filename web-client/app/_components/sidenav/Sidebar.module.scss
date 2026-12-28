@@ -1,15 +1,23 @@
 @use "../../_styles/mixins" as mixins;
 
+// `--sidebar-gutter` is the room beside its rows, the player's card included; with a
+// mouse it leaves some between them and the bar of the scroll (FastScroll).
 .sidebar {
+    --sidebar-gutter: 12px;
+
     display: flex;
     flex-direction: column;
     min-height: 100%;
     padding: var(--safe-top) 0 var(--safe-bottom);
+
+    @include mixins.hover-capable {
+        --sidebar-gutter: 14px;
+    }
 }
 
 .list {
     list-style: none;
-    padding: 8px 12px;
+    padding: 8px var(--sidebar-gutter);
 }
 
 .item {
@@ -80,7 +88,7 @@
 }
 
 .divider {
-    margin: 0 20px;
+    margin: 0 calc(var(--sidebar-gutter) + 8px);
     border: 0;
     border-top: 1px solid var(--color-divider);
 }
@@ -89,7 +97,7 @@
 .playlistsBar {
     display: flex;
     align-items: center;
-    padding: 8px 12px 0;
+    padding: 8px var(--sidebar-gutter) 0;
 }
 
 // A pill as the rows below are: their height, and the icon and the text where
@@ -112,7 +120,7 @@
 
 .notFound {
     margin: 0;
-    padding: 20px 28px;
+    padding: 20px calc(var(--sidebar-gutter) + 16px);
     color: var(--color-text-secondary);
 }
 
@@ -147,7 +155,7 @@
     display: flex;
     align-items: center;
     gap: 12px;
-    padding: 8px 4px 8px 28px;
+    padding: 8px 4px 8px calc(var(--sidebar-gutter) + 16px);
     color: var(--color-text-secondary);
 }
 

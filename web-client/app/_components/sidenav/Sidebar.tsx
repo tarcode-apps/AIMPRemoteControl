@@ -463,7 +463,6 @@ export function Sidebar() {
                 <hr className={styles.divider} />
             </div>
             <ul className={styles.list}>{toolItems.map(renderItem)}</ul>
-            <hr className={styles.divider} />
             <Playlists />
         </nav>
     );

@@ -13,12 +13,12 @@
 
 // Takes the left edge of the window, and the inset there with it.
 .drawer {
+    --fast-scroll-inset: 0px;
+
     flex: none;
     width: var(--drawer-width);
     padding-left: var(--safe-left);
     background: var(--color-bg);
-    overflow-y: auto;
-    overscroll-behavior: contain;
 
     @include mixins.drawer-docked {
         position: sticky;
@@ -38,7 +38,6 @@
         transition:
             transform var(--drawer-transition),
             visibility 0s linear 0.25s;
-        touch-action: pan-y pinch-zoom;
 
         &.open {
             transform: none;
@@ -53,6 +52,16 @@
             visibility: visible;
             transition: none;
         }
+    }
+}
+
+.scroller {
+    height: 100%;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+
+    @include mixins.drawer-modal {
+        touch-action: pan-y pinch-zoom;
     }
 }
 

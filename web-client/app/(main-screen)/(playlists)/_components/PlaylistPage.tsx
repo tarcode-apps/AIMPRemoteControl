@@ -280,16 +280,17 @@ export function PlaylistPage({ playlist }: PlaylistPageProps) {
         return row.position - row.group.firstPosition + 1;
     };
 
-    const widestNumber = `${'0'.repeat(
-        Math.max(
-            1,
-            ...virtualRows.map(virtualRow => {
-                const row = rows.at(virtualRow.index);
-                const number = numberOf(row, row.kind === 'item' ? itemAt(row.position) : undefined);
-                return number === undefined ? 0 : String(number).length;
-            }),
-        ),
-    )}.`;
+    // The rows a drag of the thumb spares count as well: without them the titles
+    // would move aside as it begins and ends.
+    const spared = thumbDragging ? overscanRows : 0;
+    let widestDigits = 1;
+    if (first !== undefined && last !== undefined)
+        for (let index = Math.max(first - spared, 0); index <= Math.min(last + spared, rows.count - 1); index++) {
+            const row = rows.at(index);
+            const number = numberOf(row, row.kind === 'item' ? itemAt(row.position) : undefined);
+            if (number !== undefined) widestDigits = Math.max(widestDigits, String(number).length);
+        }
+    const widestNumber = `${'0'.repeat(widestDigits)}.`;
 
     const playTrack = usePlayTrack();
     const play = (item: PlaylistItem) =>

@@ -48,6 +48,11 @@ export class PlaylistScreen extends ListScreen {
         return this.fastScroll.getByTestId('scroll-thumb');
     }
 
+    // The way of the thumb, which a mouse may press anywhere.
+    get scrollBar(): Locator {
+        return this.fastScroll.getByTestId('scroll-bar');
+    }
+
     get scrollLabel(): Locator {
         return this.fastScroll.getByTestId('scroll-label');
     }

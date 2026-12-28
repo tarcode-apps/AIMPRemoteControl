@@ -1,37 +1,89 @@
 @use "../../_styles/mixins" as mixins;
 
+// --fast-scroll-inset: how far the track stands from the right edge, the inset
+// of the window there by default.
+
+@mixin no-scrollbar() {
+    scrollbar-width: none;
+
+    &::-webkit-scrollbar {
+        display: none;
+    }
+}
+
 // The thumb takes the place of the browser's scrollbar.
 .frame {
     position: relative;
     height: 100%;
 
-    > :first-child {
-        scrollbar-width: none;
+    &:not(.mouseOnly) > :first-child {
+        @include no-scrollbar;
+    }
+}
 
-        &::-webkit-scrollbar {
+.mouseOnly {
+    @include mixins.hover-capable {
+        > :first-child {
+            @include no-scrollbar;
+        }
+    }
+
+    @media (hover: none) {
+        > .track {
             display: none;
         }
     }
 }
 
-// Over the list's right edge; the thumb travels its height. Kept clear of an
-// inset there, a cutout or a system bar, it stands apart from the window's edge;
-// `--detached` is 1px then, else 0.
+// Over the list's right edge, out of the pointer's way but for the bar and the
+// thumb; the thumb travels its height. Kept clear of an inset there, a cutout
+// or a system bar, it stands apart from the window's edge; `--detached` is 1px
+// then, else 0.
 .track {
-    --detached: min(1px, var(--safe-right) * 1000);
+    --inset: var(--fast-scroll-inset, var(--safe-right));
+    --detached: min(1px, var(--inset) * 1000);
 
     position: absolute;
-    inset: 0 var(--safe-right) 0 0;
+    inset: 0 var(--inset) 0 0;
     pointer-events: none;
     container-type: size;
 }
 
-// Wider and taller than its stroke, so that a finger finds it. The stroke lies
-// on the window's edge, rounded on the list's side; apart from it, it is a pill
-// a little away from the inset. Moved rather than placed, so that a drag does
-// not lay the list out again.
+// It has the pointer while the thumb is held.
+.dragging {
+    cursor: grabbing;
+}
+
+// The way of the thumb, for a mouse to press anywhere along it; seen while the
+// mouse is over it or drags. No wider than the room the rows leave at the edge,
+// so that it covers none of their buttons.
+.bar {
+    display: none;
+
+    @include mixins.hover-capable {
+        display: block;
+        position: absolute;
+        inset: 0 0 0 auto;
+        width: 12px;
+        background: var(--color-hover);
+        opacity: 0;
+        transition: opacity 0.15s;
+        pointer-events: auto;
+
+        .track:hover &,
+        .dragging & {
+            opacity: 1;
+        }
+    }
+}
+
+// As much of the track as the list shows of itself, so that it never outruns the
+// list; in a long one no less than a finger finds. Its stroke lies on the window's
+// edge, rounded on the list's side; apart from it, it is a pill a little away from
+// the inset. Moved rather than placed, so that a drag does not lay the list out again.
 .thumb {
-    --thumb-height: 48px;
+    --thumb-height: max(48px, var(--visible) * 100cqh);
+    --stroke-height: max(22px, var(--visible) * 100cqh - 6px);
 
     position: absolute;
     top: 0;
@@ -39,53 +91,78 @@
     width: 24px;
     height: var(--thumb-height);
     translate: 0 calc(var(--progress) * (100cqh - var(--thumb-height)));
-    pointer-events: auto;
     cursor: grab;
 
     &::before {
         content: "";
         position: absolute;
-        top: 13px;
+        top: calc(50% - var(--stroke-height) / 2);
         right: calc(var(--detached) * 4);
-        width: 5px;
-        height: 22px;
+        width: 4px;
+        height: var(--stroke-height);
         border-radius: 3px calc(var(--detached) * 3) calc(var(--detached) * 3) 3px;
-        background: var(--color-accent);
-        transition: width 0.15s;
+        background: color-mix(in srgb, var(--color-text) 28%, transparent);
+        transition:
+            width 0.15s,
+            background-color 0.3s;
     }
 
-    // The stroke widens under a mouse, to say it can be taken.
+    // What is pressed. A long thumb lies beside the buttons of many rows, and is
+    // narrower for a finger to keep off them.
+    &::after {
+        content: "";
+        position: absolute;
+        inset: 0 0 0 auto;
+        width: clamp(18px, 72px - var(--thumb-height), 24px);
+        pointer-events: auto;
+    }
+
+    .track[data-scrolling] &::before {
+        width: 5px;
+        background: var(--color-accent);
+    }
+
+    // A mouse takes it anywhere, within the bar. The stroke widens to say so.
     @include mixins.hover-capable {
-        &:hover::before {
+        width: 12px;
+
+        &::after {
+            width: 100%;
+        }
+
+        .track:hover &::before {
             width: 9px;
+            background: var(--color-accent);
+        }
+    }
+
+    .track.dragging & {
+        cursor: grabbing;
+
+        &::before {
+            width: 9px;
+            background: var(--color-accent);
         }
     }
 }
 
-.dragging {
-    cursor: grabbing;
-
-    &::before {
-        width: 9px;
-    }
-}
-
-// The pager's rule lets a touch scroll the page; the thumb takes it itself.
+// The pager's rule lets a touch scroll the page; these take it themselves.
+.track .bar,
 .track .thumb {
     touch-action: none;
 }
 
-// Left of the thumb, its corner towards it, as the player draws it; near the
-// top it stops at the list's edge rather than go under the bar above.
+// Left of the thumb, its corner towards the point it is held at; near the top it
+// stops at the list's edge rather than go under the bar above.
 .label {
     @include mixins.ellipsis;
 
     --label-height: 44px;
 
     position: absolute;
-    right: 100%;
+    right: 24px;
     bottom: min(
-        50%,
+        calc(var(--thumb-height) - var(--held-at)),
         calc(var(--thumb-height) - var(--label-height) + var(--progress) * (100cqh - var(--thumb-height)))
     );
     max-width: calc(100cqw - 48px);

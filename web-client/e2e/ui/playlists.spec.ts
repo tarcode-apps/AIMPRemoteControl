@@ -6,6 +6,58 @@ import { PlaylistScreen } from './pages/playlist-screen';
 import { t } from './strings';
 
 test.describe('playlists', () => {
+    test('a mouse scrolls the drawer as it does a playlist, a finger by the scrollbar of its own', async ({
+        app,
+        page,
+        playlists,
+    }) => {
+        const names = Array.from({ length: 20 }, (_, i) => `rc-e2e Drawer ${String(i + 1).padStart(2, '0')}`);
+        for (const name of names) await playlists.create({ name });
+        await new PlaylistScreen(app, names[0]).open();
+        await app.openDrawer();
+        const last = app.playlistLink(names[names.length - 1]);
+        await expect(last).toBeAttached();
+        const thumb = app.drawer.getByTestId('scroll-thumb');
+        if (!app.drawerDocked) return expect(thumb).toBeHidden();
+
+        await expect(thumb).toBeVisible();
+        await expect(last).not.toBeInViewport();
+        const bar = (await app.drawer.getByTestId('scroll-bar').boundingBox())!;
+        // The rows stand clear of it.
+        const row = (await app.playlistLink(names[0]).boundingBox())!;
+        expect(bar.x - (row.x + row.width)).toBeGreaterThanOrEqual(2);
+        // The thumb is as much of the bar as is seen of the list, and so moves no faster than the list does.
+        const seen = await app.navigation.evaluate(nav => nav.parentElement!.clientHeight / nav.clientHeight);
+        expect(seen).toBeGreaterThan(0.5);
+        expect((await thumb.boundingBox())!.height / bar.height).toBeCloseTo(seen, 2);
+        const colour = () => thumb.evaluate(element => getComputedStyle(element, '::before').backgroundColor);
+        const atRest = await colour();
+        await page.mouse.move(bar.x - 100, bar.y + 300);
+        await page.mouse.wheel(0, 20);
+        await expect.poll(colour).not.toBe(atRest);
+        await expect.poll(colour).toBe(atRest);
+
+        // Pressed just past its end, a long thumb is taken as near to it, with no leap: 5px from its stroke, which
+        // ends 3px before the thumb does, it moves by twice that.
+        await app.navigation.evaluate(nav => nav.parentElement!.scrollTo({ top: 0 }));
+        await expect.poll(async () => (await thumb.boundingBox())!.y).toBe(bar.y);
+        await page.mouse.click(bar.x + bar.width / 2, bar.y + (await thumb.boundingBox())!.height + 2);
+        const moved = (await thumb.boundingBox())!.y - bar.y;
+        expect(Math.abs(moved - 10)).toBeLessThan(1.5);
+
+        await page.mouse.move(bar.x + bar.width / 2, bar.y + bar.height - 5);
+        await page.mouse.down();
+        await expect(last).toBeInViewport();
+        await page.mouse.move(bar.x + bar.width / 2, bar.y, { steps: 5 });
+        await expect(last).not.toBeInViewport();
+        await page.mouse.up();
+
+        // The thumb goes with what makes the list long.
+        await app.drawer.getByPlaceholder(t('playlists.searchPlaceholder')).fill(names[0]);
+        await expect(last).toHaveCount(0);
+        await expect(thumb).toHaveCount(0);
+    });
+
     test('text in the search puts the clear button where the create button was', async ({ app, playlists }) => {
         const playlist = await playlists.create();
         await new PlaylistScreen(app, playlist.name).open();
@@ -226,7 +278,8 @@ test.describe('playlists', () => {
         await expect(app.subtitle).toBeVisible();
         await expect(app.main.getByRole('tablist')).toHaveCount(0);
 
-        await expect(screen.list).toBeInViewport();
+        // The page slides in as the screen opens.
+        await expect.poll(async () => (await screen.list.boundingBox())!.x).toBe(0);
         const x = await screen.list.evaluate(async list => {
             const box = list.getBoundingClientRect();
             const pointer = (x: number, buttons: number) => ({

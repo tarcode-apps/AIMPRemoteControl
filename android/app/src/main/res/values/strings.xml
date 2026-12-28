@@ -158,6 +158,7 @@
     <string name="about_version">Version</string>
     <string name="about_source">Source code</string>
     <string name="about_licenses">Licenses</string>
+    <string name="about_libraries">Third-party libraries</string>
     <string name="license_modules">Modules</string>
 
     <string name="action_save">Save</string>

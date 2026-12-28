@@ -146,6 +146,7 @@
     <string name="about_version">Версия</string>
     <string name="about_source">Исходный код</string>
     <string name="about_licenses">Лицензии</string>
+    <string name="about_libraries">Сторонние библиотеки</string>
     <string name="license_modules">Модули</string>
 
     <string name="action_save">Сохранить</string>

@@ -15,6 +15,9 @@ export class PlayerPanel {
     readonly artist: Locator;
     // The number of the track and how many the playlist has, as "2/3".
     readonly trackPosition: Locator;
+    // The time played and the length, as "0:05" and "1:01".
+    readonly time: Locator;
+    readonly duration: Locator;
     readonly shuffleButton: Locator;
     readonly repeatButton: Locator;
     readonly radioCaptureButton: Locator;
@@ -39,6 +42,8 @@ export class PlayerPanel {
         this.title = this.full.getByRole('heading', { level: 2 });
         this.artist = this.full.getByTestId('track-artist');
         this.trackPosition = this.full.getByTestId('track-position');
+        this.time = this.full.getByTestId('track-time');
+        this.duration = this.full.getByTestId('track-duration');
         const button = (name: string) => this.full.getByRole('button', { name, exact: true });
         this.shuffleButton = button(t('player.shuffle'));
         this.repeatButton = button(t('player.repeat'));

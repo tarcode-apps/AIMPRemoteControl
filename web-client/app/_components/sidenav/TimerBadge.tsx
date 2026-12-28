@@ -139,7 +139,7 @@ export function TimerBadge({ timer }: TimerBadgeProps) {
     else ring = <circle className={styles.waiting} cx={center} cy={center} r={radius} />;
 
     const when = timed
-        ? formatDuration(Math.ceil(remaining / 1000))
+        ? formatDuration(remaining / 1000)
         : t(`timer.triggers.${timer.trigger}`) + (timer.trigger === 'trackEnd' ? ` (${timer.tracksLeft})` : '');
     const actions = new Intl.ListFormat(i18n.language, { type: 'conjunction' }).format(
         timer.actions.map(a => t(`timer.actions.${a}`)),

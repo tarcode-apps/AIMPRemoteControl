@@ -11,7 +11,7 @@ import { useFavorites } from '@/app/_state/Favorites';
 import { usePlaylistSelection } from '@/app/_state/PlaylistSelection';
 import { useFavoriteActions } from '@/app/_state/useFavoriteActions';
 import { useTrackActions } from '@/app/_state/useTrackActions';
-import { formatDuration } from '@/app/_utils/format';
+import { formatDuration, formatPosition } from '@/app/_utils/format';
 import ArticleIcon from '@iconify-icons/material-symbols/article';
 import ExpandMoreIcon from '@iconify-icons/material-symbols/expand-more';
 import FavoriteIcon from '@iconify-icons/material-symbols/favorite';
@@ -474,9 +474,9 @@ export function NowPlaying() {
                     onCommit={value => patchPlayer({ position: value })}
                 />
                 <div className={styles.times}>
-                    <span>{track ? formatDuration(position) : t('player.noTime')}</span>
+                    <span data-testid="track-time">{track ? formatPosition(position) : t('player.noTime')}</span>
                     <span data-testid="track-position">{numbers()}</span>
-                    <span>{track ? formatDuration(duration) : t('player.noTime')}</span>
+                    <span data-testid="track-duration">{track ? formatDuration(duration) : t('player.noTime')}</span>
                 </div>
             </div>
         </div>

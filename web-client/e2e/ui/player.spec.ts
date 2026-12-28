@@ -34,6 +34,36 @@ test.describe('player', () => {
         await expect(player.trackPosition).toHaveText(t('player.trackPosition', { position: 2, count: 3 }));
     });
 
+    test('counts seconds as the player does: a length up, the time played down', async ({
+        api,
+        app,
+        player,
+        playlists,
+    }) => {
+        const { id, name } = await playlists.create({
+            name: 'rc-e2e Lengths',
+            tracks: [20.3, 20.3].map(seconds => ({ seconds })),
+        });
+        await api.play(id, 0);
+        await api.command('pause');
+        await expect.poll(async () => (await api.player()).state).toBe('paused');
+        await expect(player.duration).toHaveText('0:21');
+        // The player fades out for a moment as it pauses, and goes on meanwhile.
+        await expect
+            .poll(async () => {
+                await api.setPlayer({ position: 5.7 });
+                return (await api.player()).position;
+            })
+            .toBeCloseTo(5.7, 1);
+        await expect(player.time).toHaveText('0:05');
+
+        const screen = new PlaylistScreen(app, name);
+        await screen.open();
+        await expect(screen.rows.first()).toContainText('0:21');
+        // The sum is of the exact lengths, 40.6 seconds.
+        await expect(app.subtitle).toHaveText(/^2 \/ 0:41 \//);
+    });
+
     test('the transport buttons drive the player', async ({ api, player }) => {
         await player.pauseButton().click();
         await expect.poll(async () => (await api.player()).state, { timeout: 5000 }).toBe('paused');

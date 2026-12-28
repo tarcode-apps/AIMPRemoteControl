@@ -867,6 +867,21 @@ test.describe('settings', () => {
         await expect.poll(async () => (await lines())[0][0]).toBe('Xavier - One');
     });
 
+    // The clients count the seconds of a length this way themselves.
+    test('the player shows a length in seconds rounded up', async ({ api, playlists }) => {
+        const lengths = [2, 2.02, 2.3, 2.5, 2.999, 3, 59.2, 60, 60.1];
+        const { id } = await playlists.create({ tracks: lengths.map(seconds => ({ seconds })) });
+        const shown = await api.post<PlaylistPreview>(`/playlists/${encode(id)}/preview`, {
+            formatting: { line2: '%Duration' },
+            limit: lengths.length,
+        });
+        expect(shown.body!.items.map(item => item.secondLine)).toEqual(
+            lengths
+                .map(Math.ceil)
+                .map(seconds => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`),
+        );
+    });
+
     test('previews templates on the first items, with nothing changed', async ({ api, playlists }) => {
         const playlist = await playlists.create({ tracks });
         const route = `/playlists/${encode(playlist.id)}/preview`;

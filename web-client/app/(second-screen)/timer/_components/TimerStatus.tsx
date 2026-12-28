@@ -54,7 +54,7 @@ export function TimerStatusScreen({ timer }: TimerStatusScreenProps) {
                     <h2 className={styles.heading}>{t('timer.when')}</h2>
                     <p className={styles.detail}>{when}</p>
                     {timed && !timer.waitingTrackEnd && (
-                        <p className={styles.countdown}>{formatDuration(Math.ceil(remaining / 1000))}</p>
+                        <p className={styles.countdown}>{formatDuration(remaining / 1000)}</p>
                     )}
                     {timer.waitingTrackEnd && <p className={styles.detail}>{t('timer.waitingTrackEnd')}</p>}
                     {timer.waitTrackEnd && !timer.waitingTrackEnd && (

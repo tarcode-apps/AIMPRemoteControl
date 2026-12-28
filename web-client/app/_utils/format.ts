@@ -5,8 +5,17 @@ export function formatRate(rate: number, t: TFunction): string {
     return t('effects.percent', { value: Math.round(rate * 100) });
 }
 
+// The length of a track or of several: a second begun counts whole, as in the player.
 export function formatDuration(seconds: number): string {
-    const total = Math.round(seconds);
+    return formatClock(Math.ceil(seconds));
+}
+
+// The time played: only the seconds gone by count, as in the player.
+export function formatPosition(seconds: number): string {
+    return formatClock(Math.floor(seconds));
+}
+
+function formatClock(total: number): string {
     const hours = Math.floor(total / 3600);
     const minutes = Math.floor((total % 3600) / 60);
     const rest = total % 60;
@@ -19,7 +28,7 @@ export function formatDuration(seconds: number): string {
 export function formatPreciseDuration(seconds: number): string {
     const milliseconds = Math.round(seconds * 1000);
     const whole = Math.floor(milliseconds / 1000);
-    return `${formatDuration(whole)}.${String(milliseconds % 1000).padStart(3, '0')}`;
+    return `${formatClock(whole)}.${String(milliseconds % 1000).padStart(3, '0')}`;
 }
 
 // In whole kilobytes, as the player's track information shows a size: "28 930 KB".

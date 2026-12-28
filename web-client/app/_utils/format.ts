@@ -1,3 +1,10 @@
+import type { TFunction } from 'i18next';
+
+// A tempo or a speed in percent of the recorded one, wherever it shows: "125%".
+export function formatRate(rate: number, t: TFunction): string {
+    return t('effects.percent', { value: Math.round(rate * 100) });
+}
+
 export function formatDuration(seconds: number): string {
     const total = Math.round(seconds);
     const hours = Math.floor(total / 3600);

@@ -1,17 +1,8 @@
-export type PlaylistGrouping = {
-    enabled: boolean;
-    template: string;
-    autoMerge: boolean;
-};
-
-export type Playlist = {
-    id: string;
-    name: string;
-    readOnly: boolean;
-    itemCount: number;
-    duration: number;
-    size: number;
-    revision: number;
+// A playlist's settings come in three groups, as in the player. Each is the
+// playlist's own or the player's general one, and holds the values in effect
+// either way.
+export type PlaylistView = {
+    own: boolean;
     showNumbers: boolean;
     absoluteNumbers: boolean;
     showDuration: boolean;
@@ -22,7 +13,46 @@ export type Playlist = {
     // The check boxes that take tracks out of playback; hidden, the player
     // plays every track whatever its switch says.
     showSwitches: boolean;
+    // The buttons that fold the groups.
+    showExpandButtons: boolean;
+};
+
+export type PlaylistGrouping = {
+    own: boolean;
+    enabled: boolean;
+    template: string;
+    autoMerge: boolean;
+    // Folds the groups not in use; false where the player has no such setting.
+    autoCollapse: boolean;
+};
+
+// The templates of the two lines of a track's row.
+export type PlaylistFormatting = {
+    own: boolean;
+    line1: string;
+    line2: string;
+};
+
+// What a playlist plays by of its own. The shuffle is null while the player
+// has one for all playlists, or cannot tell; the tempo, 1 being the recorded
+// one, while the playlist plays at the player's.
+export type PlaylistPlayback = {
+    shuffle: boolean | null;
+    tempo: number | null;
+};
+
+export type Playlist = {
+    id: string;
+    name: string;
+    readOnly: boolean;
+    itemCount: number;
+    duration: number;
+    size: number;
+    revision: number;
+    view: PlaylistView;
     grouping: PlaylistGrouping;
+    formatting: PlaylistFormatting;
+    playback: PlaylistPlayback;
 };
 
 export type ItemMarkRequest = {
@@ -40,6 +70,55 @@ export type ItemEnabledRequest = {
 
 export type CreatedPlaylist = {
     id: string;
+};
+
+// The groups of settings to change, each as `GET /playlists` gives it; one
+// handed back to the player's general settings is `{ own: false }` alone.
+export type PlaylistSettings = {
+    id: string;
+    view?: PlaylistView | { own: false };
+    grouping?: PlaylistGrouping | { own: false };
+    formatting?: PlaylistFormatting | { own: false };
+    // A tempo of null hands it back to the player.
+    playback?: { shuffle?: boolean; tempo?: number | null };
+};
+
+// What the row of an item would show by templates that are only tried.
+export type PlaylistPreviewRow = {
+    group: string;
+    displayText: string;
+    secondLine: string;
+    duration: number;
+};
+
+export type PlaylistPreview = {
+    items: PlaylistPreviewRow[];
+};
+
+// A macro as a template writes it, with its arguments, and what the player's
+// language says of it, written to follow the macro on its line; empty where it says nothing.
+export type Macro = { text: string; description: string };
+
+// A category of the player's menu of macros: the player's own number of it and its
+// name in the player's language, empty where that has none.
+export type MacroCategory = {
+    category: number;
+    title: string;
+    macros: Macro[];
+};
+
+// What the player's own options keep for all playlists.
+export type PlaylistOptions = {
+    // The general settings, which a playlist shows by in every group it has
+    // none of its own for.
+    general: {
+        view: PlaylistView;
+        grouping: PlaylistGrouping;
+        formatting: PlaylistFormatting;
+    };
+    groupingTemplates: string[];
+    sortTemplates: string[];
+    macros: MacroCategory[];
 };
 
 export type PlaylistRename = {
@@ -364,13 +443,15 @@ export type PlayerPatch = Partial<
     Pick<PlayerState, 'position' | 'volume' | 'mute' | 'repeat' | 'shuffle' | 'radioCapture'>
 >;
 
-// What the plugin's options page lets a client do.
+// What the player lets a client do: the permissions of its session, or without
+// one those of the plugin's options page.
 export type Permissions = {
     downloadTracks: boolean;
     uploadTracks: boolean;
     browseFiles: boolean;
     physicalDeletion: boolean;
     scheduler: boolean;
+    manageConnections: boolean;
 };
 
 export type Settings = {
@@ -483,14 +564,14 @@ export type AddItemsRequest = {
 
 export type EqualizerBand = {
     frequency: number; // Hz
-    gain: number; // dB, -15..15
+    gain: number; // dB
 };
 
 export type EqualizerState = {
     active: boolean;
     // The player picks a preset by the track's genre.
     auto: boolean;
-    preamp: number; // dB, -15..15
+    preamp: number; // dB
     // The preset whose gains the bands hold; none for a custom curve.
     preset: string | null;
     bands: EqualizerBand[];
@@ -504,9 +585,16 @@ export type SoundEffect =
 export type EffectsState = Record<SoundEffect, number> & {
     // Grows with every change: the greater one is the newer state.
     revision: number;
-    balance: number; // -1..1
+    balance: number; // from left to right
     equalizer: EqualizerState;
 };
+
+// How far a value goes, and the step a control changes it by.
+export type ValueRange = { min: number; max: number; step: number };
+
+// The range of each value of the sound, as the player that runs has it; `bandGain`
+// is that of every band of the equalizer.
+export type EffectRanges = Record<SoundEffect | 'balance' | 'preamp' | 'bandGain', ValueRange>;
 
 export type EqualizerPatch = {
     active?: boolean;

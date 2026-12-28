@@ -26,7 +26,7 @@ export function ItemCover({ playlistId, index, coverKey, revision, size, classNa
             size={size}
             className={className}
             onLoaded={onLoaded}
-            style={{ width: size, height: size, '--icon-size': `${Math.round(size * 0.6)}px` } as CSSProperties}
+            style={{ width: size, height: size, '--icon-size': `${Math.round(size * 0.48)}px` } as CSSProperties}
         />
     );
 }

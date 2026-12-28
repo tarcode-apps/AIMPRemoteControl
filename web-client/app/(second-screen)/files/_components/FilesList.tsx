@@ -7,6 +7,11 @@ import { Checkbox } from '@/app/_components/inputs';
 import listStyles from '@/app/_components/lists/ListPage.module.scss';
 import { Skeleton } from '@/app/_components/skeleton';
 import { formatSize } from '@/app/_utils/format';
+import ChevronRightIcon from '@iconify-icons/material-symbols/chevron-right';
+import FolderIcon from '@iconify-icons/material-symbols/folder';
+import HardDriveIcon from '@iconify-icons/material-symbols/hard-drive';
+import MusicNoteIcon from '@iconify-icons/material-symbols/music-note';
+import QueueMusicIcon from '@iconify-icons/material-symbols/queue-music';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import clsx from 'clsx';
 import { useRef } from 'react';
@@ -90,9 +95,9 @@ export function FilesList() {
                                 style={style}
                                 onClick={() => mode.open(row.root.path)}
                             >
-                                <Icon className={styles.icon}>hard_drive</Icon>
+                                <Icon className={styles.icon} icon={HardDriveIcon} />
                                 <span className={styles.name}>{rootName(row.root)}</span>
-                                <Icon className={styles.chevron}>chevron_right</Icon>
+                                <Icon className={styles.chevron} icon={ChevronRightIcon} />
                             </button>
                         );
                     if (row.kind === 'folder') {
@@ -107,9 +112,9 @@ export function FilesList() {
                                     onChange={event => mode.setSelected(folder.path, event.target.checked)}
                                 />
                                 <button type="button" className={styles.open} onClick={() => mode.open(folder.path)}>
-                                    <Icon className={styles.icon}>folder</Icon>
+                                    <Icon className={styles.icon} icon={FolderIcon} />
                                     <span className={styles.name}>{folder.name}</span>
-                                    <Icon className={styles.chevron}>chevron_right</Icon>
+                                    <Icon className={styles.chevron} icon={ChevronRightIcon} />
                                 </button>
                             </div>
                         );
@@ -124,9 +129,10 @@ export function FilesList() {
                                 checked={selected}
                                 onChange={event => mode.setSelected(file.path, event.target.checked)}
                             />
-                            <Icon className={styles.icon}>
-                                {file.type === 'playlist' ? 'queue_music' : 'music_note'}
-                            </Icon>
+                            <Icon
+                                className={styles.icon}
+                                icon={file.type === 'playlist' ? QueueMusicIcon : MusicNoteIcon}
+                            />
                             <span className={styles.name}>{file.name}</span>
                             <span className={styles.size}>{formatSize(file.size, i18n.language)}</span>
                         </label>
@@ -136,7 +142,7 @@ export function FilesList() {
         );
 
     return (
-        <div ref={scrollRef} className={listStyles.page}>
+        <div ref={scrollRef} className={listStyles.page} data-edge-to-edge>
             {content}
         </div>
     );

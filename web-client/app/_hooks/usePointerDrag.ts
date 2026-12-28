@@ -17,6 +17,23 @@ export type DragRelease = {
 // A release faster than this carries on in its direction, however short the drag.
 export const flingVelocity = 0.5;
 
+// Told the pointer of each drag as it begins: a button pressed under it, such
+// as one in the bar of the sheet that the drag pulls, is no longer pressed.
+const dragListeners = new Set<(pointerId: number) => void>();
+
+export function onDragStart(listener: (pointerId: number) => void): () => void {
+    dragListeners.add(listener);
+    return () => dragListeners.delete(listener);
+}
+
+// A press in an open dialog is the dialog's alone, though it reaches the element
+// under it: React passes events along its own tree, in which the dialog lies in
+// whatever opened it, such as the drawer that a swipe would close.
+function inDialogAbove(event: ReactPointerEvent): boolean {
+    const dialog = event.target instanceof Element ? event.target.closest('dialog[open]') : null;
+    return dialog !== null && !dialog.contains(event.currentTarget);
+}
+
 export type PointerDragOptions = {
     axis: 'x' | 'y';
     enabled?: boolean;
@@ -108,7 +125,7 @@ export function usePointerDrag({
         axis === 'x' ? event.clientY : event.clientX;
 
     const onPointerDown = (event: ReactPointerEvent) => {
-        if (!enabled || event.button !== 0 || gesture.current) return;
+        if (!enabled || event.button !== 0 || gesture.current || inDialogAbove(event)) return;
         if (onStart?.(event) === false) return;
 
         const holdTimer = hold
@@ -168,6 +185,7 @@ export function usePointerDrag({
                     return;
                 }
                 current.dragged = true;
+                for (const listener of [...dragListeners]) listener(current.pointerId);
             }
             if (!current.active) {
                 current.active = true;

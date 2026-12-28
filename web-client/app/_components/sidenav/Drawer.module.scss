@@ -11,9 +11,11 @@
     }
 }
 
+// Takes the left edge of the window, and the inset there with it.
 .drawer {
     flex: none;
     width: var(--drawer-width);
+    padding-left: var(--safe-left);
     background: var(--color-bg);
     overflow-y: auto;
     overscroll-behavior: contain;
@@ -30,7 +32,6 @@
         inset: 0 auto 0 0;
         z-index: 20;
         width: min(var(--drawer-width), 85vw);
-        padding-left: var(--safe-left);
         transform: translateX(-100%);
         visibility: hidden;
         box-shadow: 0 0 24px var(--color-shadow);
@@ -81,10 +82,20 @@
     }
 }
 
+// Beside the docked drawer, the screens stand away from the left edge.
 .content {
     flex: 1;
     min-width: 0;
     min-height: 0;
     display: flex;
     flex-direction: column;
+
+    @include mixins.drawer-docked {
+        --safe-left: 0px;
+    }
+
+    // And from the right one, beside the docked player.
+    @include mixins.player-docked {
+        --safe-right: 0px;
+    }
 }

@@ -19,7 +19,7 @@ jobs:
       matrix:
         arch: [x64, x86]
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           submodules: recursive
 
@@ -31,7 +31,7 @@ jobs:
         shell: pwsh
         run: .\plugin\test-windows.ps1 -Arch ${{ matrix.arch }} -Config Release
 
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@v7
         with:
           name: AIMPRemoteControlPlugin-windows-${{ matrix.arch }}
           path: plugin/dist/windows-${{ matrix.arch }}/
@@ -41,7 +41,7 @@ jobs:
     name: linux-x64
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           submodules: recursive
 
@@ -57,7 +57,7 @@ jobs:
       - name: Unit tests
         run: bash plugin/test-linux.sh --release
 
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@v7
         with:
           name: AIMPRemoteControlPlugin-linux-x64
           path: plugin/dist/linux-x64/
@@ -66,9 +66,9 @@ jobs:
   web-client:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: lts/*
           cache: npm
@@ -81,7 +81,7 @@ jobs:
           npm run lint
           npm run build
 
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@v7
         with:
           name: AIMPRemoteControlPlugin-web-client
           path: web-client/out/
@@ -100,7 +100,7 @@ jobs:
     needs: [windows, linux, web-client]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6 # for LICENSE.txt and docs/catalog/
+      - uses: actions/checkout@v7 # for LICENSE.txt and docs/catalog/
 
       - name: Read the plugin version
         run: |
@@ -113,7 +113,7 @@ jobs:
             exit 1
           fi
 
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@v8
         with:
           path: artifacts
 
@@ -149,7 +149,7 @@ jobs:
           find pack -type f | sort
           (cd pack && zip -r ../aimp_remote_control.aimppack aimp_remote_control)
 
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@v7
         with:
           name: aimp_remote_control.aimppack
           path: aimp_remote_control.aimppack
@@ -172,7 +172,7 @@ jobs:
           fi
           cat catalog/aimp_remote_control.txt
 
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@v7
         with:
           name: aimp_remote_control-catalog
           path: catalog/
@@ -190,7 +190,7 @@ jobs:
             echo "::warning::docs/catalog/forum-topic.txt does not list the changes of $PLUGIN_VERSION"
           fi
 
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@v7
         with:
           name: aimp_remote_control-forum-topic
           path: forum/forum-topic.txt
@@ -203,31 +203,31 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           sparse-checkout: CHANGELOG.md
           sparse-checkout-cone-mode: false
 
       # The release's text is its section of CHANGELOG.md, from its heading
-      # "## <version> — <date>" to the next one.
+      # "## Plugin <version> — <date>" to the next one.
       - name: Take the release notes from the changelog
         run: |
           set -eu
           version="${GITHUB_REF_NAME#plugin-v}"
-          awk -v head="## $version " 'index($0, "## ") == 1 { if (on) exit; on = index($0, head) == 1; next } on' CHANGELOG.md > release-notes.md
+          awk -v head="## Plugin $version " 'index($0, "## ") == 1 { if (on) exit; on = index($0, head) == 1; next } on' CHANGELOG.md > release-notes.md
           if ! grep -q '[^[:space:]]' release-notes.md; then
-            echo "::error::CHANGELOG.md has no section for $version" >&2
+            echo "::error::CHANGELOG.md has no section 'Plugin $version'" >&2
             exit 1
           fi
           cat release-notes.md
 
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@v8
         with:
           name: aimp_remote_control.aimppack
 
       # The catalog bundle goes out with the release as one file: the forum takes
       # no attachment of this size, and a build artifact needs a login and expires.
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@v8
         with:
           name: aimp_remote_control-catalog
           path: catalog

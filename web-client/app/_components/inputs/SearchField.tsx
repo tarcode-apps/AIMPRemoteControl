@@ -1,5 +1,7 @@
 'use client';
 
+import CloseIcon from '@iconify-icons/material-symbols/close';
+import SearchIcon from '@iconify-icons/material-symbols/search';
 import clsx from 'clsx';
 import type { KeyboardEvent, ReactNode, Ref } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -44,7 +46,7 @@ export function SearchField({
 
     return (
         <label className={clsx(styles.field, className)}>
-            <Icon className={styles.icon}>search</Icon>
+            <Icon className={styles.icon} icon={SearchIcon} />
             <input
                 ref={inputRef}
                 type="search"
@@ -67,7 +69,7 @@ export function SearchField({
             />
             {value || onClose ? (
                 <IconButton title={t('playlist.closeSearch')} className={styles.clear} onClick={clear}>
-                    <Icon>close</Icon>
+                    <Icon icon={CloseIcon} />
                 </IconButton>
             ) : (
                 actions

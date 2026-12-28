@@ -14,7 +14,8 @@ export class ListScreen {
         // The list on screen; a mobile has a list per playlist side by side.
         readonly list: Locator,
     ) {
-        this.toolbar = app.main.getByTestId('list-toolbar');
+        // In the mini player's bar on a phone held sideways, outside the screen.
+        this.toolbar = app.page.getByTestId('list-toolbar');
         this.searchField = app.main.getByRole('searchbox');
     }
 
@@ -23,7 +24,6 @@ export class ListScreen {
         return this.list.getByTestId('item-row');
     }
 
-    // The row of the track whose text contains `text`.
     row(text: string | RegExp): Locator {
         return this.rows.filter({ hasText: text });
     }
@@ -48,13 +48,11 @@ export class ListScreen {
         return this.list.getByTestId('group-row').filter({ hasText: name });
     }
 
-    // The header of a group, which folds and unfolds it; its name reads as the
-    // group's name followed by its count.
+    // Folds and unfolds the group; its name reads as the group's name followed by its count.
     groupButton(name: string): Locator {
         return this.groupRow(name).getByRole('button', { name: new RegExp(`^${RegExp.escape(name)}`) });
     }
 
-    // Picks an item from a group's ⋮ menu, where a list has one.
     async groupAction(name: string, item: string) {
         await this.app.chooseFromMenu(
             this.groupRow(name).getByRole('button', { name: t('playlist.groupActions') }),

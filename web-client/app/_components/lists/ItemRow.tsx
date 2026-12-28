@@ -1,7 +1,12 @@
 'use client';
 
-import type { Playlist, PlaylistGroup, PlaylistItem } from '@/app/_api/types';
+import type { PlaylistGroup, PlaylistItem, PlaylistView } from '@/app/_api/types';
 import { formatDuration } from '@/app/_utils/format';
+import DisabledByDefaultIcon from '@iconify-icons/material-symbols/disabled-by-default';
+import DragIndicatorIcon from '@iconify-icons/material-symbols/drag-indicator';
+import ExpandLessIcon from '@iconify-icons/material-symbols/expand-less';
+import ExpandMoreIcon from '@iconify-icons/material-symbols/expand-more';
+import MoreVertIcon from '@iconify-icons/material-symbols/more-vert';
 import clsx from 'clsx';
 import { useEffect, useRef, type CSSProperties, type PointerEvent } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -21,7 +26,7 @@ export const thumbnailMargin = 6;
 
 // What a list shows of its items: a playlist's own view settings, or fixed ones.
 export type RowView = Pick<
-    Playlist,
+    PlaylistView,
     'showNumbers' | 'showThumbnails' | 'showSecondLine' | 'showDuration' | 'showMarks' | 'showSwitches'
 >;
 
@@ -36,8 +41,9 @@ export const fixedRowView: RowView = {
     showSwitches: false,
 };
 
-// A group's heading row.
-export const groupRowHeight = 40;
+// A group's heading row: as the player's, a little lower than a track's, and a
+// pixel more for the gap under it (ListPage.module.scss).
+export const groupRowHeight = 49;
 // Rows drawn beyond the viewport on each side.
 export const overscanRows = 6;
 
@@ -95,9 +101,13 @@ function SwitchedOffMark() {
     const held = useHoldGesture<HTMLSpanElement>(title);
     return (
         <>
-            <Icon className={styles.switchedOff} title={title} style={held.style()} {...held.handlers()}>
-                disabled_by_default
-            </Icon>
+            <Icon
+                className={styles.switchedOff}
+                title={title}
+                style={held.style()}
+                {...held.handlers()}
+                icon={DisabledByDefaultIcon}
+            />
             {held.tooltip}
         </>
     );
@@ -149,7 +159,7 @@ export function DragHandle({
             title={onDragStart && t('playlist.dragHandle')}
             onPointerDown={onDragStart}
         >
-            <Icon>drag_indicator</Icon>
+            <Icon icon={DragIndicatorIcon} />
         </span>
     );
 }
@@ -266,7 +276,7 @@ export function RowMenuIcon({ title, menu }: { title: string; menu: RowMenuButto
             aria-haspopup="menu"
             aria-expanded={menu.open}
             tabIndex={-1}
-            className={clsx(styles.menuButton, menu.open && styles.menuButtonOpen)}
+            className={styles.menuButton}
             style={{ anchorName: menu.anchor } as CSSProperties}
             popoverTarget={menu.popoverTarget}
             popoverTargetAction={menu.popoverTargetAction}
@@ -277,7 +287,7 @@ export function RowMenuIcon({ title, menu }: { title: string; menu: RowMenuButto
                 menu.onClick(event);
             }}
         >
-            <Icon>more_vert</Icon>
+            <Icon icon={MoreVertIcon} />
         </IconButton>
     );
 }
@@ -335,7 +345,17 @@ export function SkeletonRow({
     );
 }
 
-export function GroupRow({ group, onToggle }: { group: PlaylistGroup; onToggle?(): void }) {
+// `expandButtons` is the player's setting of the same name: without them the
+// heading still folds its group, it only shows no sign of it.
+export function GroupRow({
+    group,
+    onToggle,
+    expandButtons = true,
+}: {
+    group: PlaylistGroup;
+    onToggle?(): void;
+    expandButtons?: boolean;
+}) {
     const { t } = useTranslation();
     if (!onToggle)
         return (
@@ -348,6 +368,7 @@ export function GroupRow({ group, onToggle }: { group: PlaylistGroup; onToggle?(
         <button
             type="button"
             className={styles.groupButton}
+            data-pressable
             aria-expanded={group.expanded}
             tabIndex={-1}
             title={t(group.expanded ? 'playlist.collapseGroup' : 'playlist.expandGroup')}
@@ -355,7 +376,9 @@ export function GroupRow({ group, onToggle }: { group: PlaylistGroup; onToggle?(
         >
             <div className={styles.groupName}>{group.name}</div>
             <div className={styles.groupCount}>{group.count}</div>
-            <Icon className={styles.groupChevron}>{group.expanded ? 'expand_less' : 'expand_more'}</Icon>
+            {expandButtons && (
+                <Icon className={styles.groupChevron} icon={group.expanded ? ExpandLessIcon : ExpandMoreIcon} />
+            )}
         </button>
     );
 }

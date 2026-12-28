@@ -16,6 +16,20 @@ import { useNavigation } from '@/app/_state/Navigation';
 import { usePlaylistSelection } from '@/app/_state/PlaylistSelection';
 import { useUploads } from '@/app/_state/Uploads';
 import { media } from '@/app/_styles/media';
+import BlockIcon from '@iconify-icons/material-symbols/block';
+import CloseIcon from '@iconify-icons/material-symbols/close';
+import EqualizerIcon from '@iconify-icons/material-symbols/equalizer';
+import ErrorIcon from '@iconify-icons/material-symbols/error';
+import FavoriteIcon from '@iconify-icons/material-symbols/favorite';
+import GraphicEqIcon from '@iconify-icons/material-symbols/graphic-eq';
+import HomeIcon from '@iconify-icons/material-symbols/home';
+import ListIcon from '@iconify-icons/material-symbols/list';
+import MoreVertIcon from '@iconify-icons/material-symbols/more-vert';
+import PlaylistAddIcon from '@iconify-icons/material-symbols/playlist-add';
+import QueueMusicIcon from '@iconify-icons/material-symbols/queue-music';
+import RefreshIcon from '@iconify-icons/material-symbols/refresh';
+import ScheduleIcon from '@iconify-icons/material-symbols/schedule';
+import UploadIcon from '@iconify-icons/material-symbols/upload';
 import clsx from 'clsx';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -30,7 +44,7 @@ import {
 } from 'react';
 import { useTranslation } from 'react-i18next';
 import { IconButton } from '../buttons';
-import { Icon } from '../icons';
+import { Icon, type IconSvg } from '../icons';
 import { SearchField } from '../inputs';
 import { useRowMenu } from '../menus';
 import { usePlayerPanel } from '../player';
@@ -44,16 +58,16 @@ import { TimerBadge } from './TimerBadge';
 type NavItem = {
     href: string;
     label: 'screens.timer' | 'screens.effects' | 'screens.favorites' | 'screens.queue';
-    icon: string;
+    icon: IconSvg;
     // Shows a back arrow and sits over the main screen.
     second: boolean;
 };
 
 const toolItems: NavItem[] = [
-    { href: '/timer/', label: 'screens.timer', icon: 'schedule', second: true },
-    { href: '/effects/', label: 'screens.effects', icon: 'equalizer', second: true },
-    { href: '/favorites/', label: 'screens.favorites', icon: 'favorite', second: false },
-    { href: '/queue/', label: 'screens.queue', icon: 'list', second: true },
+    { href: '/timer/', label: 'screens.timer', icon: ScheduleIcon, second: true },
+    { href: '/effects/', label: 'screens.effects', icon: EqualizerIcon, second: true },
+    { href: '/favorites/', label: 'screens.favorites', icon: FavoriteIcon, second: false },
+    { href: '/queue/', label: 'screens.queue', icon: ListIcon, second: true },
 ];
 
 const playlistSkeletonWidths = ['55%', '40%', '70%', '45%'];
@@ -140,7 +154,11 @@ function Playlists() {
     const { playlists, selected, select } = usePlaylistSelection();
     const [filter, setFilter] = useState('');
     const actions = usePlaylistActions(() => setFilter(''));
-    const menu = useRowMenu((playlist: Playlist) => [actions.renameItem(playlist), actions.removeItem(playlist)]);
+    const menu = useRowMenu((playlist: Playlist) => [
+        actions.settingsItem(playlist),
+        actions.renameItem(playlist),
+        actions.removeItem(playlist),
+    ]);
     const shown = playlists?.filter(playlist => matches(playlist, filter.trim().toLocaleLowerCase()));
     // The playlists are one stop of the Tab key, the arrows walking them: the row
     // last focused takes the stop, else the selected playlist, else the first.
@@ -214,10 +232,10 @@ function Playlists() {
     else if (isError)
         list = (
             <div className={styles.error} role="alert">
-                <Icon>error</Icon>
+                <Icon icon={ErrorIcon} />
                 <span className={styles.errorText}>{errorMessage(error, t)}</span>
                 <IconButton title={t('actions.retry')} disabled={isRefetching} onClick={() => refetch()}>
-                    <Icon>refresh</Icon>
+                    <Icon icon={RefreshIcon} />
                 </IconButton>
             </div>
         );
@@ -239,6 +257,7 @@ function Playlists() {
                                     isDropRow(playlist) && styles.dropOver,
                                 )}
                                 aria-current={active ? 'true' : undefined}
+                                data-pressable
                                 tabIndex={playlist === tabStop ? 0 : -1}
                                 onFocus={() => setFocused(playlist.id)}
                                 onClick={event => {
@@ -251,7 +270,7 @@ function Playlists() {
                                     actions.removeItem(playlist).onSelect();
                                 }}
                             >
-                                <Icon>queue_music</Icon>
+                                <Icon icon={QueueMusicIcon} />
                                 <span className={styles.label}>{playlist.name}</span>
                             </Link>
                             <IconButton
@@ -259,13 +278,13 @@ function Playlists() {
                                 aria-haspopup="menu"
                                 aria-expanded={button.open}
                                 tabIndex={-1}
-                                className={clsx(styles.menuButton, button.open && styles.menuButtonOpen)}
+                                className={styles.menuButton}
                                 style={{ anchorName: button.anchor } as CSSProperties}
                                 popoverTarget={button.popoverTarget}
                                 popoverTargetAction={button.popoverTargetAction}
                                 onClick={button.onClick}
                             >
-                                <Icon>more_vert</Icon>
+                                <Icon icon={MoreVertIcon} />
                             </IconButton>
                         </li>
                     );
@@ -278,9 +297,15 @@ function Playlists() {
                         role={job.state === 'failed' ? 'alert' : undefined}
                     >
                         <span className={clsx(styles.item, styles.pending)}>
-                            <Icon>
-                                {job.state === 'failed' ? 'error' : job.state === 'waiting' ? 'schedule' : 'upload'}
-                            </Icon>
+                            <Icon
+                                icon={
+                                    job.state === 'failed'
+                                        ? ErrorIcon
+                                        : job.state === 'waiting'
+                                          ? ScheduleIcon
+                                          : UploadIcon
+                                }
+                            />
                             {job.state === 'failed' ? (
                                 <span className={styles.failure}>
                                     {t('upload.failed', { name: job.name, message: errorMessage(job.error, t) })}
@@ -302,7 +327,7 @@ function Playlists() {
                                 className={styles.pendingButton}
                                 onClick={() => uploads.cancel(job.id)}
                             >
-                                <Icon>close</Icon>
+                                <Icon icon={CloseIcon} />
                             </IconButton>
                         </span>
                     </li>
@@ -334,7 +359,7 @@ function Playlists() {
                         data-testid="new-playlist-zone"
                         {...newPlaylistTarget}
                     >
-                        <Icon>{uploadRefusal ? 'block' : 'playlist_add'}</Icon>
+                        <Icon icon={uploadRefusal ? BlockIcon : PlaylistAddIcon} />
                         <span className={styles.label}>
                             {uploadRefusal ?? t(fileDrag.isOver(newZone) ? 'upload.dropNew' : 'upload.newPlaylist')}
                         </span>
@@ -353,7 +378,7 @@ function Playlists() {
                                 className={styles.createButton}
                                 onClick={actions.create}
                             >
-                                <Icon>playlist_add</Icon>
+                                <Icon icon={PlaylistAddIcon} />
                             </IconButton>
                         }
                     />
@@ -384,9 +409,8 @@ export function Sidebar() {
             <Icon
                 className={styles.badgeIcon}
                 title={t(soundChanged === 'equalizer' ? 'effects.enable' : 'effects.effectsOn')}
-            >
-                {soundChanged === 'equalizer' ? 'equalizer' : 'graphic_eq'}
-            </Icon>
+                icon={soundChanged === 'equalizer' ? EqualizerIcon : GraphicEqIcon}
+            />
         ),
         '/queue/': queue?.suspended ? '!' : queue?.items.length || null,
         '/favorites/': favorites.length || null,
@@ -401,6 +425,7 @@ export function Sidebar() {
                     href={href}
                     className={clsx(styles.item, active && styles.active)}
                     aria-current={active ? 'page' : undefined}
+                    data-pressable
                     onClick={event => {
                         event.preventDefault();
                         const byKeys = byKeyboard(event);
@@ -411,7 +436,7 @@ export function Sidebar() {
                         });
                     }}
                 >
-                    <Icon>{icon}</Icon>
+                    <Icon icon={icon} />
                     <span className={styles.label}>{t(label)}</span>
                     {badge ? (
                         <span className={clsx(styles.badge, typeof badge === 'object' && styles.pictureBadge)}>
@@ -429,8 +454,8 @@ export function Sidebar() {
             <div className={styles.playerNav}>
                 <ul className={styles.list}>
                     <li data-row>
-                        <button type="button" className={styles.item} onClick={() => closeThen(expand)}>
-                            <Icon>home</Icon>
+                        <button type="button" className={styles.item} data-pressable onClick={() => closeThen(expand)}>
+                            <Icon icon={HomeIcon} />
                             <span className={styles.label}>{t('screens.player')}</span>
                         </button>
                     </li>

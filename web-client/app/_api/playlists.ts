@@ -7,6 +7,7 @@ import {
     useQueryClient,
     type QueryClient,
 } from '@tanstack/react-query';
+import { ApiError } from './helpers/errors';
 import { isPrediction, predict, revert, useOptimisticMutation, type Prediction } from './helpers/optimistic';
 import { basePath, request } from './helpers/request';
 import { playerKeys, type PlayerSnapshot } from './player';
@@ -20,7 +21,10 @@ import type {
     Playlist,
     PlaylistGroups,
     PlaylistItemsPage,
+    PlaylistOptions,
+    PlaylistPreview,
     PlaylistRename,
+    PlaylistSettings,
     SortRequest,
     TrackInfo,
 } from './types';
@@ -44,6 +48,8 @@ export const playlistKeys = {
     groupsView: (id: string, search: string) => ['playlists', id, 'groups', search] as const,
     trackInfo: (id: string, fileUri: string) => ['playlists', id, 'info', fileUri] as const,
     lyrics: (id: string, fileUri: string) => ['playlists', id, 'lyrics', fileUri] as const,
+    preview: (id: string, templates: string, limit: number) => ['playlists', id, 'preview', templates, limit] as const,
+    options: ['playlistOptions'] as const,
 };
 
 function searchParam(search: string | undefined) {
@@ -74,6 +80,43 @@ export function useRenamePlaylist() {
         (playlists, { id, name }) =>
             name ? playlists.map(playlist => (playlist.id === id ? { ...playlist, name } : playlist)) : undefined,
     );
+}
+
+// The list is read again once the player has taken them: an older player
+// tells of the change of a playlist's settings only a while after.
+export function useSetPlaylistSettings() {
+    const client = useQueryClient();
+    return useMutation({
+        mutationFn: ({ id, ...settings }: PlaylistSettings) =>
+            request<unknown>('PATCH', `/playlists/${encodeURIComponent(id)}`, { body: settings }),
+        onSuccess: () => client.invalidateQueries({ queryKey: playlistKeys.all, exact: true }),
+    });
+}
+
+// Asked anew whenever something is about to show them: nothing tells of their change.
+export function usePlaylistOptions(enabled = true) {
+    return useQuery({
+        queryKey: playlistKeys.options,
+        queryFn: ({ signal }) => request<PlaylistOptions>('GET', '/playlists/options', { signal }),
+        staleTime: 0,
+        enabled,
+    });
+}
+
+// `templates` are the groups of the request as JSON text, which is the same
+// from one render to the next. The rows of the last answer stay while the next
+// is on its way.
+export function usePlaylistPreview(id: string, templates: string, limit: number) {
+    return useQuery({
+        queryKey: playlistKeys.preview(id, templates, limit),
+        queryFn: ({ signal }) =>
+            request<PlaylistPreview>('POST', `/playlists/${encodeURIComponent(id)}/preview`, {
+                body: { ...JSON.parse(templates), limit },
+                signal,
+            }),
+        placeholderData: keepPreviousData,
+        staleTime: 0,
+    });
 }
 
 export function useRemovePlaylist() {
@@ -122,16 +165,31 @@ export type GroupExpansion = {
     revision: number;
 };
 
+// What the indexes of the groups stand for: their names and the runs of the
+// playlist they cover, whichever of them are folded.
+const groupsLayout = (groups: PlaylistGroups | undefined) =>
+    JSON.stringify(groups?.groups.map(({ name, count, firstPosition }) => [name, count, firstPosition]));
+
 export function useSetGroupExpanded(id: string) {
     const client = useQueryClient();
     const key = playlistKeys.groups(id);
     return useMutation({
-        mutationFn: ({ index, expanded, revision }: GroupExpansion) =>
-            request<unknown>(
-                'PATCH',
-                `/playlists/${encodeURIComponent(id)}/groups${index === undefined ? '' : `/${index}`}`,
-                { body: { expanded, revision } },
-            ),
+        mutationFn: async ({ index, expanded, revision }: GroupExpansion) => {
+            const groupsPath = `/playlists/${encodeURIComponent(id)}/groups`;
+            const path = index === undefined ? groupsPath : `${groupsPath}/${index}`;
+            const shown = groupsLayout(client.getQueryData(playlistKeys.groupsView(id, '')));
+            try {
+                return await request<unknown>('PATCH', path, { body: { expanded, revision } });
+            } catch (error) {
+                // A fold moves the revision itself, half a second after it is made,
+                // and the next fold is made on the revision before. It is made again
+                // on the new one where the groups are still those shown.
+                if (!(error instanceof ApiError) || error.code !== 'playlistChanged') throw error;
+                const now = await request<PlaylistGroups>('GET', groupsPath);
+                if (groupsLayout(now) !== shown) throw error;
+                return request<unknown>('PATCH', path, { body: { expanded, revision: now.revision } });
+            }
+        },
         onMutate: async ({ index, expanded }) => {
             await client.cancelQueries({ queryKey: key });
             const predictions: Prediction[] = [];

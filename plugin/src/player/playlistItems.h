@@ -196,6 +196,29 @@ namespace player
 	std::optional<std::vector<PlaylistGroup>> GetPlaylistGroups(IAIMPCore *core, const std::string &playlistId,
 																  const std::string &search = {});
 
+	// The templates to try on a playlist; one left out is the one the playlist shows by.
+	struct PreviewTemplates
+	{
+		std::optional<std::string> Grouping;
+		std::optional<std::string> Line1;
+		std::optional<std::string> Line2;
+	};
+
+	// What the row of an item would show by the templates.
+	struct PreviewRow
+	{
+		std::string Group;
+		std::string DisplayText;
+		std::string SecondLine;
+		double Duration = 0; // seconds
+	};
+
+	// The first `limit` items of a playlist as the templates would show them, with nothing
+	// changed in the player; where the playlist has fewer, tracks made up for the purpose
+	// stand in for the rest. Nullopt when the playlist is not loaded.
+	std::optional<std::vector<PreviewRow>> PreviewPlaylistRows(IAIMPCore *core, const std::string &playlistId,
+																  const PreviewTemplates &templates, std::int32_t limit);
+
 	enum class MutationResult
 	{
 		Ok,

@@ -9,6 +9,9 @@ import { Screen } from '@/app/_components/pages';
 import screenStyles from '@/app/_components/pages/Screen.module.scss';
 import { usePlaylistSelection } from '@/app/_state/PlaylistSelection';
 import { useUploads, type UploadJob } from '@/app/_state/Uploads';
+import ErrorIcon from '@iconify-icons/material-symbols/error';
+import ScheduleIcon from '@iconify-icons/material-symbols/schedule';
+import UploadIcon from '@iconify-icons/material-symbols/upload';
 import clsx from 'clsx';
 import { useTranslation } from 'react-i18next';
 import { PlaylistModeProvider, usePlaylistMode } from './_components/PlaylistMode';
@@ -47,7 +50,7 @@ function PlaylistsScreen() {
         if (job.state === 'failed')
             return (
                 <>
-                    <Icon className={screenStyles.noticeIcon}>error</Icon>
+                    <Icon className={screenStyles.noticeIcon} icon={ErrorIcon} />
                     <span className={clsx(screenStyles.noticeText, screenStyles.noticeWrap)}>
                         {t('upload.failed', { name: job.name, message: errorMessage(job.error, t) })}
                     </span>
@@ -58,7 +61,7 @@ function PlaylistsScreen() {
             );
         return (
             <>
-                <Icon className={screenStyles.noticeIcon}>{job.state === 'waiting' ? 'schedule' : 'upload'}</Icon>
+                <Icon className={screenStyles.noticeIcon} icon={job.state === 'waiting' ? ScheduleIcon : UploadIcon} />
                 <span className={clsx(screenStyles.noticeText, screenStyles.noticeParts)}>
                     {job.state === 'waiting' ? (
                         <>

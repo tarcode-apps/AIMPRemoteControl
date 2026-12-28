@@ -1,0 +1,121 @@
+name: android
+
+# Releases of the Android app are tagged android-v<version>, the version of
+# android/app/build.gradle.kts; those of the plugin have a workflow of their own.
+on:
+  push:
+    tags: ['android-v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # All that needs no key, so that nothing is asked of the release environment for
+  # a build that would fail.
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Read the app version
+        run: |
+          set -eu
+          version=$(sed -n 's/^val appVersion = "\(.*\)"[[:space:]]*$/\1/p' android/app/build.gradle.kts)
+          echo "app version: $version"
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "android-v$version" ]; then
+            echo "::error::tag $GITHUB_REF_NAME does not match the app version $version (android-v$version)" >&2
+            exit 1
+          fi
+
+      # The release's text is its section of CHANGELOG.md, from its heading
+      # "## Android app <version> — <date>" to the next one.
+      - name: Take the release notes from the changelog
+        if: github.ref_type == 'tag'
+        run: |
+          set -eu
+          version="${GITHUB_REF_NAME#android-v}"
+          awk -v head="## Android app $version " 'index($0, "## ") == 1 { if (on) exit; on = index($0, head) == 1; next } on' CHANGELOG.md > release-notes.md
+          if ! grep -q '[^[:space:]]' release-notes.md; then
+            echo "::error::CHANGELOG.md has no section 'Android app $version'" >&2
+            exit 1
+          fi
+          cat release-notes.md
+
+      - uses: actions/upload-artifact@v7
+        if: github.ref_type == 'tag'
+        with:
+          name: release-notes
+          path: release-notes.md
+          if-no-files-found: error
+
+      # Gradle finds the JDK that android/gradle/gradle-daemon-jvm.properties names
+      # among those of the runner, or downloads it.
+      - name: Unit tests, lint and an unsigned release
+        working-directory: android
+        run: ./gradlew --no-daemon testDebugUnitTest lintRelease assembleRelease
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: aimp-remote-control-unsigned
+          path: android/app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
+
+  # The key is a secret of the environment `release`, which lets in the tags
+  # android-v* alone; see RELEASING.md.
+  release:
+    if: startsWith(github.ref, 'refs/tags/android-v')
+    needs: build
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Build and sign
+        working-directory: android
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ORG_GRADLE_PROJECT_releaseStorePassword: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          set -eu
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$ORG_GRADLE_PROJECT_releaseStorePassword" ]; then
+            echo "::error::the environment 'release' has no ANDROID_KEYSTORE_BASE64 or ANDROID_KEYSTORE_PASSWORD" >&2
+            exit 1
+          fi
+          export ORG_GRADLE_PROJECT_releaseStoreFile="$RUNNER_TEMP/release.p12"
+          trap 'rm -f "$ORG_GRADLE_PROJECT_releaseStoreFile"' EXIT
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$ORG_GRADLE_PROJECT_releaseStoreFile"
+          # The configuration cache would keep the password on the disk.
+          ./gradlew --no-daemon --no-configuration-cache assembleRelease
+
+      - name: Verify the signature
+        run: |
+          set -eu
+          version="${GITHUB_REF_NAME#android-v}"
+          apk="aimp-remote-control-$version.apk"
+          cp android/app/build/outputs/apk/release/app-release.apk "$apk"
+          apksigner=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          "$apksigner" verify --verbose --print-certs "$apk"
+          echo "APP_VERSION=$version" >> "$GITHUB_ENV"
+
+      # What the names in a crash report of this build stand for.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: mapping
+          path: android/app/build/outputs/mapping/release/mapping.txt
+          if-no-files-found: error
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-notes
+
+      # Never the latest release: the links to the plugin, on the forum and in the
+      # AIMP addons catalog, are those of releases/latest.
+      - uses: softprops/action-gh-release@v3
+        with:
+          name: Android app ${{ env.APP_VERSION }}
+          files: aimp-remote-control-${{ env.APP_VERSION }}.apk
+          body_path: release-notes.md
+          make_latest: "false"

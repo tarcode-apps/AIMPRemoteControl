@@ -13,8 +13,7 @@ export class PlaylistScreen extends ListScreen {
         super(app, app.main.getByRole('listbox', { name, exact: true }));
     }
 
-    // Opens the client on this playlist. A mobile starts on the expanded player,
-    // as AIMP for Android does, so the sheet is lowered first.
+    // A mobile starts on the expanded player, as AIMP for Android does, so the sheet is lowered first.
     async open() {
         await this.app.goto('/');
         const player = new PlayerPanel(this.app);
@@ -22,7 +21,6 @@ export class PlaylistScreen extends ListScreen {
         await this.show();
     }
 
-    // Switches to this playlist from another one.
     async show() {
         if (this.app.drawerDocked) {
             await this.app.playlistLink(this.name).click();

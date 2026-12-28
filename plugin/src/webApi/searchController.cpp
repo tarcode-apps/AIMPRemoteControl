@@ -1,6 +1,6 @@
 #include "searchController.h"
 
-#include "apiErrors.h"
+#include "server/apiErrors.h"
 
 #include <optional>
 #include <string>
@@ -13,7 +13,7 @@
 #include "helpers/requestHelpers.h"
 #include "mainThreadRunner.h"
 #include "player/search.h"
-#include "stateUpdateEvents.h"
+#include "player/stateUpdateEvents.h"
 
 void webapi::SearchController::Register(IEndpointRouteBuilder &endpoints)
 {

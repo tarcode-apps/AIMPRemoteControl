@@ -61,6 +61,17 @@ import { media } from '@/app/_styles/media';
 import { anchorName } from '@/app/_utils/anchorName';
 import { readDroppedFiles, totalSize } from '@/app/_utils/droppedFiles';
 import { formatSize } from '@/app/_utils/format';
+import BlockIcon from '@iconify-icons/material-symbols/block';
+import CheckBoxIcon from '@iconify-icons/material-symbols/check-box';
+import CheckBoxOutlineBlankIcon from '@iconify-icons/material-symbols/check-box-outline-blank';
+import CloseIcon from '@iconify-icons/material-symbols/close';
+import HeartPlusIcon from '@iconify-icons/material-symbols/heart-plus';
+import IndeterminateCheckBoxIcon from '@iconify-icons/material-symbols/indeterminate-check-box';
+import PlaylistAddIcon from '@iconify-icons/material-symbols/playlist-add';
+import PlaylistPlayIcon from '@iconify-icons/material-symbols/playlist-play';
+import ShuffleIcon from '@iconify-icons/material-symbols/shuffle';
+import VerticalAlignBottomIcon from '@iconify-icons/material-symbols/vertical-align-bottom';
+import VerticalAlignTopIcon from '@iconify-icons/material-symbols/vertical-align-top';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import clsx from 'clsx';
 import {
@@ -119,7 +130,7 @@ export function PlaylistPage({ playlist }: PlaylistPageProps) {
     const selecting = mine && mode.selecting;
     const sorting = mine && mode.mode === 'sort';
     const sortable = sorting && !playlist.readOnly;
-    const itemRowHeight = playlist.showSecondLine ? twoLineRowHeight : oneLineRowHeight;
+    const itemRowHeight = playlist.view.showSecondLine ? twoLineRowHeight : oneLineRowHeight;
 
     // While selecting, groups fold on the page alone, by index at the playlist's
     // revision: folding them in the player changes the revision, which clears the
@@ -265,7 +276,7 @@ export function PlaylistPage({ playlist }: PlaylistPageProps) {
     const numberOf = (row: PlaylistRow, item: PlaylistItem | undefined) => {
         if (row.kind !== 'item') return undefined;
         if (searching) return item && item.index + 1;
-        if (playlist.absoluteNumbers || !row.group) return row.position + 1;
+        if (playlist.view.absoluteNumbers || !row.group) return row.position + 1;
         return row.position - row.group.firstPosition + 1;
     };
 
@@ -295,7 +306,7 @@ export function PlaylistPage({ playlist }: PlaylistPageProps) {
     // The switches exist only while the playlist shows its column: hidden, the
     // player plays every track. Docked, the column is in the rows; a mobile
     // switches from the menu.
-    const switches = playlist.showSwitches;
+    const switches = playlist.view.showSwitches;
     const setItemEnabled = useSetItemEnabled();
     const setItemsEnabled = useSetItemsEnabled();
     const onSwitch = docked
@@ -305,7 +316,7 @@ export function PlaylistPage({ playlist }: PlaylistPageProps) {
     const switchMenuItem = (item: PlaylistItem) => ({
         // The icon shows the switch as it is, the label what the item does to it.
         label: t(item.enabled ? 'playlist.disable' : 'playlist.enable'),
-        icon: item.enabled ? 'check_box' : 'check_box_outline_blank',
+        icon: item.enabled ? CheckBoxIcon : CheckBoxOutlineBlankIcon,
         onSelect: () =>
             setItemEnabled.mutate(
                 { playlistId: playlist.id, index: item.index, enabled: !item.enabled },
@@ -392,17 +403,17 @@ export function PlaylistPage({ playlist }: PlaylistPageProps) {
         return [
             {
                 label: t('playlist.enqueue'),
-                icon: 'playlist_add',
+                icon: PlaylistAddIcon,
                 onSelect: () => enqueueGroup(group, false),
             },
             {
                 label: t('playlist.enqueueFirst'),
-                icon: 'playlist_play',
+                icon: PlaylistPlayIcon,
                 onSelect: () => enqueueGroup(group, true),
             },
             {
                 label: t('favorites.add'),
-                icon: 'heart_plus',
+                icon: HeartPlusIcon,
                 onSelect: () => void favoriteActions.addSelection(groupSelection(group)).catch(showError),
             },
             ...(switches && !docked
@@ -410,10 +421,10 @@ export function PlaylistPage({ playlist }: PlaylistPageProps) {
                       {
                           label: t(allOn ? 'playlist.disable' : 'playlist.enable'),
                           icon: allOn
-                              ? 'check_box'
+                              ? CheckBoxIcon
                               : group.enabledCount
-                                ? 'indeterminate_check_box'
-                                : 'check_box_outline_blank',
+                                ? IndeterminateCheckBoxIcon
+                                : CheckBoxOutlineBlankIcon,
                           onSelect: () => switchGroup(group, !allOn),
                       },
                   ]
@@ -586,15 +597,15 @@ export function PlaylistPage({ playlist }: PlaylistPageProps) {
         dropItems = [
             {
                 label: t('upload.here'),
-                icon: 'playlist_add',
+                icon: PlaylistAddIcon,
                 disabled: disabled || dropMenu.index === null,
                 onSelect: send({ kind: 'at', index: dropMenu.index ?? 0 }),
             },
-            { label: t('upload.atStart'), icon: 'vertical_align_top', disabled, onSelect: send({ kind: 'start' }) },
-            { label: t('upload.atEnd'), icon: 'vertical_align_bottom', disabled, onSelect: send({ kind: 'end' }) },
-            { label: t('upload.scatter'), icon: 'shuffle', disabled, onSelect: send({ kind: 'scatter' }) },
+            { label: t('upload.atStart'), icon: VerticalAlignTopIcon, disabled, onSelect: send({ kind: 'start' }) },
+            { label: t('upload.atEnd'), icon: VerticalAlignBottomIcon, disabled, onSelect: send({ kind: 'end' }) },
+            { label: t('upload.scatter'), icon: ShuffleIcon, disabled, onSelect: send({ kind: 'scatter' }) },
             menuSeparator,
-            { label: t('actions.cancel'), icon: 'close', onSelect: () => {} },
+            { label: t('actions.cancel'), icon: CloseIcon, onSelect: () => {} },
         ];
     }
     let dropLine;
@@ -606,7 +617,7 @@ export function PlaylistPage({ playlist }: PlaylistPageProps) {
 
     const rowId = (row: number) => `${listId}-${row}`;
     const rowProps = {
-        view: playlist,
+        view: playlist.view,
         playlistId: playlist.id,
         revision: playlist.revision,
         docked,
@@ -655,6 +666,7 @@ export function PlaylistPage({ playlist }: PlaylistPageProps) {
             <section
                 ref={scrollRef}
                 className={clsx(styles.page, styles.droppable, active.byKeyboard && styles.keyboard)}
+                data-edge-to-edge
                 aria-label={playlist.name}
                 role="listbox"
                 tabIndex={0}
@@ -745,6 +757,7 @@ export function PlaylistPage({ playlist }: PlaylistPageProps) {
                                         )}
                                         <GroupRow
                                             group={row.group}
+                                            expandButtons={playlist.view.showExpandButtons}
                                             onToggle={searching || sorting ? undefined : () => toggleGroup(row.group)}
                                         />
                                         {hasMenu && (
@@ -762,6 +775,7 @@ export function PlaylistPage({ playlist }: PlaylistPageProps) {
                                     id={rowId(index)}
                                     role="option"
                                     data-testid="item-row"
+                                    data-pressable
                                     aria-selected={isActive}
                                     title={item?.dead ? t('playlist.dead') : undefined}
                                     className={clsx(
@@ -832,7 +846,7 @@ export function PlaylistPage({ playlist }: PlaylistPageProps) {
             )}
             {dragOver && uploadRefusal && (
                 <div className={styles.dropRefused} data-testid="drop-refused">
-                    <Icon>block</Icon>
+                    <Icon icon={BlockIcon} />
                     <span>{uploadRefusal}</span>
                 </div>
             )}

@@ -5,6 +5,8 @@ import { usePlaylists } from '@/app/_api/playlists';
 import type { ItemsSelection } from '@/app/_api/types';
 import type { MenuItem } from '@/app/_components/menus';
 import { useErrorToast } from '@/app/_components/toast';
+import HeartMinusIcon from '@iconify-icons/material-symbols/heart-minus';
+import HeartPlusIcon from '@iconify-icons/material-symbols/heart-plus';
 import { useTranslation } from 'react-i18next';
 import { toRecord, useFavorites, type FavoriteRecord } from './Favorites';
 
@@ -37,12 +39,12 @@ export function useFavoriteActions() {
             favorites.has(track.fileUri)
                 ? {
                       label: t('favorites.remove'),
-                      icon: 'heart_minus',
+                      icon: HeartMinusIcon,
                       onSelect: () => favorites.remove([track.fileUri]),
                   }
                 : {
                       label: t('favorites.add'),
-                      icon: 'heart_plus',
+                      icon: HeartPlusIcon,
                       onSelect: () => void addSelection(selectionOfTracks([track])).catch(showError),
                   },
     };

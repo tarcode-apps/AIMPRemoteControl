@@ -31,6 +31,11 @@ Contents
 | Authentication  | HTTP Digest (optional, configured on the player)                         |
 | Encoding        | UTF‑8 JSON; all strings are UTF‑8                                        |
 
+The plugin answers the protocol only while the old app is allowed on the _Old app_ tab of its options: a profile the
+plugin has run with before has it allowed, a new one has not. Turned off, every path of the protocol answers `404` and
+the discovery answers nothing. The password of that tab is the protocol's own: the web API of the plugin
+([web-api.md](web-api.md)) is not opened by it.
+
 The player is the **server**; the app is the **client**. The server must be multi-threaded: the client keeps up to four
 long-poll requests pending while it issues normal requests, and it opens a **new TCP connection for every request** (it
 sends `Connection: Keep-Alive` but never reuses connections).
@@ -89,9 +94,10 @@ authentication. They are listed in [section 9](#9-http-endpoints).
 
 ## 3. Authentication
 
-Authentication is optional and enabled in the plugin settings. When enabled, every request of this protocol (RPC, GET
-and POST alike) must carry HTTP Digest credentials ([RFC 7616](https://www.rfc-editor.org/rfc/rfc7616)). Static files
-under `wwwroot/` are outside the protocol and are served without credentials; the app never requests them.
+Authentication is optional and enabled in the plugin settings, on the tab of the old app. When enabled, every request of
+this protocol (RPC, GET and POST alike) must carry HTTP Digest credentials
+([RFC 7616](https://www.rfc-editor.org/rfc/rfc7616)). Static files under `wwwroot/` are outside the protocol and are
+served without credentials; the app never requests them.
 
 | Parameter   | Value                                                                                                                                                  |
 | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -136,6 +142,27 @@ Implementation notes that matter for compatibility:
   rather than the same text, since a proxy may rewrite that line: the path is compared decoded and the query as a set of
   parameters, so an empty `?` a proxy dropped or `%7b` for `%7B` still passes. A `uri` naming another resource gets
   `400 Bad Request`, which is neither a challenge nor a failed attempt for the rate limit.
+
+### Requests from other sites
+
+A page of any site, open in a browser on the network, can send requests to the player. Two checks refuse them with
+`403 Forbidden` before authentication, since a challenge would have the browser ask for the password. Both are an
+addition to the original plugin, which took such requests; the app sends no `Origin` and is not affected.
+
+- A request whose `Origin` names a host and port other than its `Host`, or than its `X-Forwarded-Host`, which a proxy in
+  front of the player sets; `Origin: null` too. A page cannot set `X-Forwarded-Host` on a request to another site: the
+  player answers no CORS preflight.
+- Where the player answers without credentials, a request whose `Host` is a name the computer does not have; an IP
+  address and `localhost` always pass. That is this protocol while it has no password, and the web client and its API in
+  the open [access mode](web-api.md#access); in the approval mode they answer by any name, as a page of another site has
+  no token of a session; what it can do without one, ask for access, is shown to the owner with the name it came
+  through. The computer's names are its own (`mypc`, `mypc.local`) and the ones the name servers of its networks give
+  its addresses (PTR records), such as a name set on the router (`test.admin.lan`); the plugin asks the system's
+  resolver for them when the addresses change, and again, at most every 30 seconds, when a request comes by a name it
+  does not know; an address whose name servers give no answer keeps the names it had. Another name may be one a site has
+  pointed at the computer's address to read the player's answers (DNS rebinding): a site cannot put its name in the
+  network's name servers. The answer has a short text in the language of the player's interface for whoever opened the
+  player by such a name.
 
 ---
 
@@ -450,11 +477,12 @@ All values are integers; continuous properties are expressed as **0..100 %** of 
 | 48          | true bass                    | 0..100                                                        |
 | 49          | enhancer (stereo base)       | 0..100, 0 = 1.0 … 100 = 5.0                                   |
 | 50          | tempo                        | 0..100, piecewise linear: 0 → 0.5×, **28 → 1.0×**, 100 → 3.0× |
-| 51          | pitch                        | 0..100, 50 = 0 semitones, range ±10                           |
+| 51          | pitch                        | 0..100, 50 = 0 semitones, range ±12, ±10 before AIMP 6.00     |
 | 52          | preamp                       | 0..100, 50 = 0 dB, range ±15 dB                               |
 
 The odd pivots for speed (50) and tempo (28) are the "reset" values the app sends; they map to 1.0× while the ends of
-the slider reach the real limits of the player.
+the slider reach the limits of the player that runs, the same its web API tells: from AIMP 6.00 the pitch goes ±12
+semitones and the tempo down to 0.5×, before it ±10 and 0.8×.
 
 ```json
 // request
@@ -623,7 +651,8 @@ request per event type and re-subscribes immediately after each response. Unknow
 Position ticks (once a second while playing) are **not** events. If nothing happens for 10 minutes the server answers
 with the current snapshot anyway, so the client can refresh its connection; on server shutdown pending polls fail with
 `-32000`. A poll pending on a network interface that goes away is answered the same way as one that timed out, within a
-second, so the interface's port can close; one whose client closed the connection ends as soon.
+second, so the interface's port can close; one whose client closed the connection ends as soon. One that the plugin lets
+in no more, as a password was set or the old app turned off since it began, fails at once with `-32000`.
 
 Each pending poll holds a worker thread of the server, so a client address may keep at most 16 polls and event streams
 of the web API open together, and all clients of an interface together 56 (of its 64 workers). A poll beyond that fails

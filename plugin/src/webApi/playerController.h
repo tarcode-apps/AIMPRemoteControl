@@ -2,7 +2,7 @@
 
 #include <nlohmann/json.hpp>
 
-#include "apiController.h"
+#include "server/apiController.h"
 
 class IAIMPCore;
 class StateUpdateEvents;

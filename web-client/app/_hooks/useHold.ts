@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
+import { onDragStart } from './usePointerDrag';
 
 // What a button does when held instead of clicked.
 export type HoldAction = {
@@ -15,10 +16,13 @@ export function useHold(delay: number, onHold: () => void, repeat?: number) {
     const [pressed, setPressed] = useState(false);
     const timer = useRef<number | undefined>(undefined);
     const held = useRef(false);
+    const unsubscribe = useRef<(() => void) | undefined>(undefined);
 
     const stop = () => {
         window.clearTimeout(timer.current);
         window.clearInterval(timer.current);
+        unsubscribe.current?.();
+        unsubscribe.current = undefined;
     };
     useEffect(() => stop, []);
 
@@ -26,8 +30,17 @@ export function useHold(delay: number, onHold: () => void, repeat?: number) {
         pressed,
         press(event: PointerEvent<HTMLElement>) {
             if (event.button !== 0 || ('disabled' in event.currentTarget && event.currentTarget.disabled)) return;
+            stop();
             held.current = false;
             setPressed(true);
+            // A drag that starts from the press, such as the sheet's, ends it.
+            const { pointerId } = event;
+            unsubscribe.current = onDragStart(dragged => {
+                if (dragged !== pointerId) return;
+                stop();
+                held.current = false;
+                setPressed(false);
+            });
             timer.current = window.setTimeout(() => {
                 held.current = true;
                 onHold();

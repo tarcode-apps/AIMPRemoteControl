@@ -12,7 +12,6 @@ const holdDuration = 700;
 
 export type Point = { x: number; y: number };
 
-// The sound effects screen: the equalizer with its presets and the effects.
 export class EffectsPage {
     readonly page: Page;
     readonly heading: Locator;
@@ -76,7 +75,6 @@ export class EffectsPage {
         return Number(await this.band(index).getAttribute('aria-valuenow'));
     }
 
-    // A slider by its name: Balance, Preamp or an effect such as Echo.
     slider(name: string): Locator {
         return this.page.getByRole('slider', { name, exact: true });
     }
@@ -94,7 +92,6 @@ export class EffectsPage {
             : { x: box.x + plotPadding + fraction * (box.width - 2 * plotPadding), y: box.y + slot * box.height };
     }
 
-    // A stroke over the plot through the points, the first pressed and the last released.
     async stroke(points: Point[]) {
         const [first, ...rest] = points;
         await this.page.mouse.move(first.x, first.y);
@@ -107,7 +104,6 @@ export class EffectsPage {
         await this.stroke([await this.pointAt(index, from), await this.pointAt(index, to)]);
     }
 
-    // A press held still, which resets what is under it.
     async holdAt({ x, y }: Point) {
         await this.page.mouse.move(x, y);
         await this.page.mouse.down();
@@ -148,7 +144,6 @@ export class EffectsPage {
         return this.dialog.getByRole('button', { name, exact: true });
     }
 
-    // Presets are managed in the presets dialog after its Manage presets button.
     async managePresets() {
         await this.openPresets();
         const manage = this.dialog.getByRole('button', { name: t('effects.managePresets') });

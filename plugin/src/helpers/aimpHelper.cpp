@@ -29,6 +29,18 @@ IAIMPPropertyList *PlaylistProperties(IAIMPPlaylist *playlist)
 	return props;
 }
 
+IAIMPPropertyList *PlaylistManagerProperties(IAIMPCore *core)
+{
+	IAIMPServicePlaylistManager *manager = AcquireService<IAIMPServicePlaylistManager>(core, IID_IAIMPServicePlaylistManager);
+	if (!manager)
+		return nullptr;
+	IAIMPPropertyList *props = nullptr;
+	if (Failed(manager->QueryInterface(IID_IAIMPPropertyList, reinterpret_cast<void **>(&props))))
+		props = nullptr;
+	manager->Release();
+	return props;
+}
+
 std::string IAIMPStringToString(IAIMPString *s)
 {
 	if (!s)

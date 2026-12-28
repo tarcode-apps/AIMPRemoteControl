@@ -1,17 +1,62 @@
 @use "../../_styles/mixins" as mixins;
 
+// Above its button, else below it; where it fits neither way, over the button,
+// in the middle of the screen's height. Taller than the screen, it scrolls. The
+// margins keep it clear of the system bars, under which nothing can be pressed:
+// a place where it would reach under one does not fit it.
 .menu {
     inset: auto;
-    margin: 0;
+    margin: calc(8px + var(--safe-top)) 0 0;
     position-area: block-start span-inline-start;
-    position-try-fallbacks: flip-block;
+    position-try-fallbacks: --menu-below, --menu-over;
     min-width: 200px;
-    padding: 8px 0;
+    max-height: calc(100dvh - 16px - var(--safe-top) - var(--safe-bottom));
+    // The items scroll inside, so that their scrollbar stays within the rounded corners.
+    overflow: hidden;
+    padding: 0;
     border: 0;
     border-radius: 8px;
     background: var(--color-menu);
     color: var(--color-text);
     box-shadow: 0 4px 16px var(--color-shadow);
+
+    // Not while it is closed: a popover is hidden by its display.
+    &:popover-open {
+        display: flex;
+        flex-direction: column;
+    }
+}
+
+// Below its button first, else above it: for a button at the top, such as one in the title of a dialog.
+.below {
+    margin: 0 0 calc(8px + var(--safe-bottom));
+    position-area: block-end span-inline-start;
+    position-try-fallbacks: --menu-above, --menu-over;
+}
+
+@position-try --menu-below {
+    position-area: block-end span-inline-start;
+    margin: 0 0 calc(8px + var(--safe-bottom));
+}
+
+@position-try --menu-above {
+    position-area: block-start span-inline-start;
+    margin: calc(8px + var(--safe-top)) 0 0;
+}
+
+@position-try --menu-over {
+    position-area: span-all span-inline-start;
+    align-self: center;
+    margin-block: calc(8px + var(--safe-top)) calc(8px + var(--safe-bottom));
+}
+
+// The room above the first item and under the last scrolls away with them, so
+// that the items go out of sight at the menu's very edge.
+.scroller {
+    min-height: 0;
+    padding-block: 8px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
 }
 
 .heading {
@@ -44,6 +89,12 @@
         }
     }
 
+    // Under a finger, as the player's own menus are (PressFeedback); after the
+    // hover rule, so that pressing wins while hovered.
+    &[data-pressed] {
+        background: var(--color-selection);
+    }
+
     &:disabled {
         color: var(--color-menu-disabled);
         cursor: default;
@@ -53,4 +104,117 @@
 .item:focus-visible {
     outline: none;
     background: var(--color-hover);
+}
+
+// An item that opens a submenu: its arrow stands at the far edge.
+.parent {
+    padding-right: 8px;
+}
+
+.parentLabel {
+    flex: 1;
+}
+
+// While its submenu is open beside it; over the fill of an item under the pointer too.
+.menu .item.open {
+    background: var(--color-selection);
+}
+
+// The way back from the items of a submenu that took the menu's place. It stays
+// in view above them as they scroll.
+.backBar {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    // It ends at its line, where the items go out of sight; the room under the
+    // line is theirs and scrolls away with them.
+    margin-bottom: 8px;
+    background: var(--color-menu);
+
+    // Across the whole menu, the room of a cutout at a side included, as the edge
+    // the items go under, and right under the way back: its fill under a pointer
+    // or a finger reaches the line.
+    .separator {
+        margin: 0 calc(-1 * env(safe-area-inset-right, 0px)) 0 calc(-1 * env(safe-area-inset-left, 0px));
+    }
+}
+
+// Higher than an item, the room being its own and not a gap around it.
+.back {
+    padding-block: 14px;
+    color: var(--color-text-secondary);
+}
+
+.name {
+    font-weight: var(--font-weight-medium);
+}
+
+// Read once, where the label is what the eye looks for: smaller as well as paler.
+.detail {
+    font-size: 14px;
+    color: var(--color-text-details);
+}
+
+// Long items take several lines instead of widening the menu past the screen.
+.entered .item,
+.submenu .item {
+    white-space: normal;
+}
+
+// The items of a submenu in the menu's place, on a phone: the whole screen, as
+// a dialog takes it there, wherever the menu's button is. It keeps clear of the
+// cutouts and the system bars by itself: a dialog it opens in has taken their
+// room out of the properties the page keeps it in.
+.entered {
+    inset: 0;
+    margin: 0;
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    max-height: none;
+    padding: env(safe-area-inset-top, 0px) 0 0;
+    border-radius: 0;
+    box-shadow: none;
+    position-area: none;
+    position-try-fallbacks: none;
+
+    // An item the keys bring into view stops under the way back, not behind it.
+    // The room of a cutout at a side and of the bar at the bottom is kept inside
+    // what scrolls: the line under the way back goes on into the one, and the
+    // items go down to the edge of the screen.
+    .scroller {
+        flex: 1;
+        padding: 0 env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+        scroll-padding-block: 61px env(safe-area-inset-bottom, 0px);
+    }
+
+    // Too narrow for a label and what is said of it to share a line.
+    .detail {
+        display: block;
+    }
+}
+
+// Beside its item and against the menu's edge, on the side with room, level with
+// the item where it fits and in the middle of the screen's height otherwise.
+// There is room there for most items to stay on one line.
+.submenu {
+    margin: 0;
+    max-width: min(640px, calc(100vw - 16px));
+    position-area: inline-end span-block-end;
+    position-try-fallbacks:
+        flip-block,
+        flip-inline,
+        flip-block flip-inline,
+        --submenu-after,
+        --submenu-before;
+}
+
+@position-try --submenu-after {
+    position-area: inline-end span-all;
+    align-self: center;
+}
+
+@position-try --submenu-before {
+    position-area: inline-start span-all;
+    align-self: center;
 }

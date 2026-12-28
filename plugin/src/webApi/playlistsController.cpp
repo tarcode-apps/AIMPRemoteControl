@@ -1,12 +1,13 @@
 #include "playlistsController.h"
 
-#include "apiErrors.h"
+#include "server/apiErrors.h"
 
 #include <algorithm>
 #include <cctype>
 #include <cstdint>
 #include <filesystem>
 #include <optional>
+#include <regex>
 #include <utility>
 #include <string>
 #include <system_error>
@@ -15,20 +16,24 @@
 #include <nlohmann/json.hpp>
 
 #include "apiPlaylists.h"
+#include "delphiDateTime.h"
+#include "fileAccess.h"
 #include "helpers/contentDisposition.h"
 #include "helpers/itemJson.h"
 #include "helpers/requestHelpers.h"
-#include "delphiDateTime.h"
 #include "mainThreadRunner.h"
 #include "player/locate.h"
 #include "player/lyrics.h"
 #include "player/playlistItems.h"
+#include "player/playlistOptions.h"
 #include "player/playlists.h"
+#include "player/stateUpdateEvents.h"
+#include "player/templateMacros.h"
 #include "player/trackFile.h"
 #include "player/trackInfo.h"
 #include "player/uploads.h"
+#include "server/requestScope.h"
 #include "settings.h"
-#include "stateUpdateEvents.h"
 #include "utf8Path.h"
 
 namespace
@@ -148,6 +153,37 @@ namespace
 		return result;
 	}
 
+	nlohmann::json ToJson(const player::PlaylistViewSettings &view)
+	{
+		return {
+			{"own", view.Own},
+			{"showNumbers", view.ShowNumbers},
+			{"absoluteNumbers", view.AbsoluteNumbers},
+			{"showDuration", view.ShowDuration},
+			{"showSecondLine", view.ShowSecondLine},
+			{"showThumbnails", view.ShowThumbnails},
+			{"showMarks", view.ShowMarks},
+			{"showSwitches", view.ShowSwitches},
+			{"showExpandButtons", view.ShowExpandButtons},
+		};
+	}
+
+	nlohmann::json ToJson(const player::PlaylistGroupingSettings &grouping)
+	{
+		return {
+			{"own", grouping.Own},
+			{"enabled", grouping.Enabled},
+			{"template", grouping.Template},
+			{"autoMerge", grouping.AutoMerge},
+			{"autoCollapse", grouping.AutoCollapse},
+		};
+	}
+
+	nlohmann::json ToJson(const player::PlaylistFormattingSettings &formatting)
+	{
+		return {{"own", formatting.Own}, {"line1", formatting.Line1}, {"line2", formatting.Line2}};
+	}
+
 	nlohmann::json ToJson(const player::PlaylistInfo &playlist, std::uint64_t revision)
 	{
 		return {
@@ -158,16 +194,106 @@ namespace
 			{"duration", playlist.Duration},
 			{"size", playlist.Size},
 			{"revision", revision},
-			{"showNumbers", playlist.ShowNumbers},
-			{"absoluteNumbers", playlist.AbsoluteNumbers},
-			{"showDuration", playlist.ShowDuration},
-			{"showSecondLine", playlist.ShowSecondLine},
-			{"showThumbnails", playlist.ShowThumbnails},
-			{"showMarks", playlist.ShowMarks},
-			{"showSwitches", playlist.ShowSwitches},
-			{"grouping", {{"enabled", playlist.Grouped}, {"template", playlist.GroupingTemplate}, {"autoMerge", playlist.GroupAutoMerge}}},
+			{"view", ToJson(playlist.View)},
+			{"grouping", ToJson(playlist.Grouping)},
+			{"formatting", ToJson(playlist.Formatting)},
+			{"playback",
+			 {
+				 {"shuffle", playlist.Shuffle ? nlohmann::json(*playlist.Shuffle) : nlohmann::json()},
+				 {"tempo", playlist.Tempo ? nlohmann::json(*playlist.Tempo) : nlohmann::json()},
+			 }},
 		};
 	}
+
+	// A group of settings of a body; null when the body has none by the name.
+	const nlohmann::json *SettingsGroup(const nlohmann::json &body, const char *name)
+	{
+		if (!body.contains(name))
+			return nullptr;
+		if (!body[name].is_object())
+			throw ApiError(400, "invalidBody");
+		return &body[name];
+	}
+
+	bool RequiredFlag(const nlohmann::json &group, const char *name)
+	{
+		if (!group.contains(name) || !group[name].is_boolean())
+			throw ApiError(400, "invalidBody");
+		return group[name].get<bool>();
+	}
+
+	std::string RequiredText(const nlohmann::json &group, const char *name)
+	{
+		if (!group.contains(name) || !group[name].is_string())
+			throw ApiError(400, "invalidBody");
+		return group[name].get<std::string>();
+	}
+
+	// A group the playlist is to have of its own comes whole; of one handed back to the
+	// player's general settings only that is read.
+	player::PlaylistSettingsPatch SettingsBody(const nlohmann::json &body, const player::ValueRange &tempoRange)
+	{
+		player::PlaylistSettingsPatch patch;
+		if (const nlohmann::json *view = SettingsGroup(body, "view"))
+		{
+			player::PlaylistViewSettings settings;
+			settings.Own = RequiredFlag(*view, "own");
+			if (settings.Own)
+			{
+				settings.ShowNumbers = RequiredFlag(*view, "showNumbers");
+				settings.AbsoluteNumbers = RequiredFlag(*view, "absoluteNumbers");
+				settings.ShowDuration = RequiredFlag(*view, "showDuration");
+				settings.ShowSecondLine = RequiredFlag(*view, "showSecondLine");
+				settings.ShowThumbnails = RequiredFlag(*view, "showThumbnails");
+				settings.ShowMarks = RequiredFlag(*view, "showMarks");
+				settings.ShowSwitches = RequiredFlag(*view, "showSwitches");
+				settings.ShowExpandButtons = RequiredFlag(*view, "showExpandButtons");
+			}
+			patch.View = settings;
+		}
+		if (const nlohmann::json *grouping = SettingsGroup(body, "grouping"))
+		{
+			player::PlaylistGroupingSettings settings;
+			settings.Own = RequiredFlag(*grouping, "own");
+			if (settings.Own)
+			{
+				settings.Enabled = RequiredFlag(*grouping, "enabled");
+				settings.Template = RequiredText(*grouping, "template");
+				settings.AutoMerge = RequiredFlag(*grouping, "autoMerge");
+				settings.AutoCollapse = RequiredFlag(*grouping, "autoCollapse");
+			}
+			patch.Grouping = std::move(settings);
+		}
+		if (const nlohmann::json *formatting = SettingsGroup(body, "formatting"))
+		{
+			player::PlaylistFormattingSettings settings;
+			settings.Own = RequiredFlag(*formatting, "own");
+			if (settings.Own)
+			{
+				settings.Line1 = RequiredText(*formatting, "line1");
+				settings.Line2 = RequiredText(*formatting, "line2");
+			}
+			patch.Formatting = std::move(settings);
+		}
+		if (const nlohmann::json *playback = SettingsGroup(body, "playback"))
+		{
+			patch.Shuffle = OptionalField<bool>(*playback, "shuffle", &nlohmann::json::is_boolean);
+			// A number sets the tempo, null hands it back to the player.
+			if (playback->contains("tempo"))
+			{
+				const nlohmann::json &tempo = (*playback)["tempo"];
+				if (!tempo.is_null() && (!tempo.is_number() || tempo.get<double>() < tempoRange.Min || tempo.get<double>() > tempoRange.Max))
+					throw ApiError(400, "invalidBody");
+				patch.Tempo = tempo.is_null() ? 0 : tempo.get<double>();
+			}
+			if (!patch.Shuffle && !patch.Tempo)
+				throw ApiError(400, "invalidBody");
+		}
+		return patch;
+	}
+
+	// The most rows a preview of templates tells.
+	constexpr std::int32_t MaxPreviewRows = 10;
 
 	nlohmann::json ToJson(const player::PlaylistGroup &group)
 	{
@@ -264,6 +390,12 @@ namespace
 	}
 }
 
+bool webapi::PlaylistsController::IsItemFile(const std::string &path)
+{
+	static const std::regex route(ItemFileRoute);
+	return std::regex_match(path, route);
+}
+
 void webapi::PlaylistsController::Register(IEndpointRouteBuilder &endpoints)
 {
 	endpoints.MapApi(HttpMethod::Get, "/api/v1/playlists", [core = FCore, &features = FFeatures, &events = FEvents](const ApiRequest &) -> nlohmann::json
@@ -275,6 +407,25 @@ void webapi::PlaylistsController::Register(IEndpointRouteBuilder &endpoints)
 		for (const player::PlaylistInfo &playlist : playlists)
 			result.push_back(ToJson(playlist, RevisionOf(revisions, playlist.Id)));
 		return result; });
+
+	endpoints.MapApi(HttpMethod::Get, "/api/v1/playlists/options", [core = FCore, &features = FFeatures](const ApiRequest &) -> nlohmann::json
+			   {
+		const auto [options, menu] = RunOnMainThread(core, [&]
+													 { return std::pair(player::GetPlaylistOptions(core, features), player::TemplateMacros(core, features)); });
+		nlohmann::json macros = nlohmann::json::array();
+		for (const player::MacroCategory &category : menu)
+		{
+			nlohmann::json listed = nlohmann::json::array();
+			for (const player::Macro &macro : category.Macros)
+				listed.push_back({{"text", macro.Text}, {"description", macro.Description}});
+			macros.push_back({{"category", category.Number}, {"title", category.Title}, {"macros", std::move(listed)}});
+		}
+		return {
+			{"general", {{"view", ToJson(options.View)}, {"grouping", ToJson(options.Grouping)}, {"formatting", ToJson(options.Formatting)}}},
+			{"groupingTemplates", options.GroupingTemplates},
+			{"sortTemplates", options.SortTemplates},
+			{"macros", std::move(macros)},
+		}; });
 
 	endpoints.MapApi(HttpMethod::Post, "/api/v1/playlists", [core = FCore](const ApiRequest &request) -> nlohmann::json
 			   {
@@ -288,16 +439,49 @@ void webapi::PlaylistsController::Register(IEndpointRouteBuilder &endpoints)
 			throw ApiError(500, "playlistUpdateFailed");
 		return {{"id", id}}; });
 
-	endpoints.MapApi(HttpMethod::Patch, R"(/api/v1/playlists/([^/]+))", [core = FCore](const ApiRequest &request) -> nlohmann::json
+	endpoints.MapApi(HttpMethod::Patch, R"(/api/v1/playlists/([^/]+))", [core = FCore, &features = FFeatures](const ApiRequest &request) -> nlohmann::json
 			   {
 		const std::string playlistId = request.PathMatches.at(0);
 		const nlohmann::json &body = request.Body;
-		if (!body.is_object() || !body.contains("name") || !body["name"].is_string())
+		if (!body.is_object())
 			throw ApiError(400, "invalidBody");
-		const std::string name = body["name"].get<std::string>();
+		const std::optional<std::string> name = OptionalField<std::string>(body, "name", &nlohmann::json::is_string);
+		const player::PlaylistSettingsPatch settings = SettingsBody(body, features.Sound.Tempo);
+		const bool hasSettings = settings.View || settings.Grouping || settings.Formatting || settings.Shuffle || settings.Tempo;
+		if (!name && !hasSettings)
+			throw ApiError(400, "invalidBody");
 		ThrowUnlessOk(RunOnMainThread(core, [&]
-									  { return player::RenamePlaylist(core, playlistId, name); }));
+									  {
+			// The settings first: those the player has not are refused before anything changes.
+			if (hasSettings)
+				if (const player::MutationResult set = player::SetPlaylistSettings(core, features, playlistId, settings); set != player::MutationResult::Ok)
+					return set;
+			return name ? player::RenamePlaylist(core, playlistId, *name) : player::MutationResult::Ok; }));
 		return nlohmann::json::object(); });
+
+	endpoints.MapApi(HttpMethod::Post, R"(/api/v1/playlists/([^/]+)/preview)", [core = FCore](const ApiRequest &request) -> nlohmann::json
+			   {
+		const std::string playlistId = request.PathMatches.at(0);
+		const nlohmann::json &body = request.Body;
+		if (!body.is_object())
+			throw ApiError(400, "invalidBody");
+		player::PreviewTemplates templates;
+		if (const nlohmann::json *grouping = SettingsGroup(body, "grouping"))
+			templates.Grouping = OptionalField<std::string>(*grouping, "template", &nlohmann::json::is_string);
+		if (const nlohmann::json *formatting = SettingsGroup(body, "formatting"))
+		{
+			templates.Line1 = OptionalField<std::string>(*formatting, "line1", &nlohmann::json::is_string);
+			templates.Line2 = OptionalField<std::string>(*formatting, "line2", &nlohmann::json::is_string);
+		}
+		const std::int32_t limit = std::clamp(OptionalField<std::int32_t>(body, "limit", &nlohmann::json::is_number_unsigned).value_or(MaxPreviewRows), 1, MaxPreviewRows);
+		const std::optional<std::vector<player::PreviewRow>> rows = RunOnMainThread(core, [&]
+																				   { return player::PreviewPlaylistRows(core, playlistId, templates, limit); });
+		if (!rows)
+			throw ApiError(404, "playlistNotFound");
+		nlohmann::json items = nlohmann::json::array();
+		for (const player::PreviewRow &row : *rows)
+			items.push_back({{"group", row.Group}, {"displayText", row.DisplayText}, {"secondLine", row.SecondLine}, {"duration", row.Duration}});
+		return {{"items", std::move(items)}}; });
 
 	endpoints.MapApi(HttpMethod::Delete, R"(/api/v1/playlists/([^/]+))", [core = FCore](const ApiRequest &request) -> nlohmann::json
 			   {
@@ -306,7 +490,7 @@ void webapi::PlaylistsController::Register(IEndpointRouteBuilder &endpoints)
 									  { return player::RemovePlaylist(core, playlistId); }));
 		return nlohmann::json::object(); });
 
-	endpoints.MapApi(HttpMethod::Post, R"(/api/v1/playlists/([^/]+)/items)", [core = FCore, &settings = FSettings](const ApiRequest &request) -> nlohmann::json
+	endpoints.MapApi(HttpMethod::Post, R"(/api/v1/playlists/([^/]+)/items)", [core = FCore](const ApiRequest &request) -> nlohmann::json
 			   {
 		const std::string playlistId = request.PathMatches.at(0);
 		const nlohmann::json &body = request.Body;
@@ -322,7 +506,7 @@ void webapi::PlaylistsController::Register(IEndpointRouteBuilder &endpoints)
 		for (const std::string &url : urls)
 			if (!IsUrl(url))
 				throw ApiError(400, "invalidBody");
-		if (!uris.empty() && !settings.Get().Features.BrowseFiles)
+		if (!uris.empty() && !requestScope::Permissions().BrowseFiles)
 			throw ApiError(403, "browseFilesDisabled");
 		uris.insert(uris.end(), urls.begin(), urls.end());
 		ThrowUnlessOk(RunOnMainThread(core, [&]
@@ -336,9 +520,9 @@ void webapi::PlaylistsController::Register(IEndpointRouteBuilder &endpoints)
 	endpoints.MapApiUpload(R"(/api/v1/playlists/([^/]+)/upload)", [core = FCore, &settings = FSettings](const ApiRequest &request, IUploadBody &body) -> nlohmann::json
 			   {
 		const std::string playlistId = request.PathMatches.at(0);
-		const Settings::FeatureSettings features = settings.Get().Features;
-		if (!features.UploadTracks)
+		if (!requestScope::Permissions().UploadTracks)
 			throw ApiError(403, "uploadDisabled");
+		const Settings::FeatureSettings features = settings.Get().Features;
 		const UploadPlacement placement = PlacementQuery(request);
 		// Nothing is read or written for a playlist that cannot take the files.
 		ThrowUnlessOk(RunOnMainThread(core, [&]
@@ -357,9 +541,9 @@ void webapi::PlaylistsController::Register(IEndpointRouteBuilder &endpoints)
 
 	endpoints.MapApiUpload("/api/v1/playlists/upload", [core = FCore, &settings = FSettings](const ApiRequest &, IUploadBody &body) -> nlohmann::json
 			   {
-		const Settings::FeatureSettings features = settings.Get().Features;
-		if (!features.UploadTracks)
+		if (!requestScope::Permissions().UploadTracks)
 			throw ApiError(403, "uploadDisabled");
+		const Settings::FeatureSettings features = settings.Get().Features;
 		Upload upload(features);
 		const std::vector<std::string> items = upload.Receive(body);
 		// Created only now, so that a failed upload leaves no empty playlist.
@@ -457,9 +641,9 @@ void webapi::PlaylistsController::Register(IEndpointRouteBuilder &endpoints)
 		return ToJson(lyrics); });
 
 	// Only the files of the playlist's items, never a path from the request.
-	endpoints.MapGet(R"(/api/v1/playlists/([^/]+)/items/file)", [core = FCore, &settings = FSettings](const ApiRequest &request) -> std::optional<HttpContent>
+	endpoints.MapGet(ItemFileRoute, [core = FCore](const ApiRequest &request) -> std::optional<HttpContent>
 			   {
-		if (!settings.Get().Features.DownloadTracks)
+		if (!requestScope::Permissions().DownloadTracks)
 			throw ApiError(403, "downloadDisabled");
 		const std::string fileUri = QueryString(request, "uri");
 		if (fileUri.empty())
@@ -474,6 +658,7 @@ void webapi::PlaylistsController::Register(IEndpointRouteBuilder &endpoints)
 		HttpContent content;
 		content.ContentType = player::AudioContentType(path);
 		content.FilePath = file;
+		content.ETag = FileEntityTag(file).value_or(std::string());
 		content.Headers["Content-Disposition"] = webapi::AttachmentContentDisposition(PathToUtf8(path.filename()));
 		return content; });
 

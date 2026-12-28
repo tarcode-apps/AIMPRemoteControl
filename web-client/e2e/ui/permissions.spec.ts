@@ -1,9 +1,8 @@
-import { unreachableStreamUrl } from '../lib/streams';
+import { unreachableStreamUrl } from '@plugin-tests/lib/streams';
 import { expect, test, withPluginSettings } from './fixtures';
 import { PlaylistScreen } from './pages/playlist-screen';
 import { t } from './strings';
 
-// What the client offers when the plugin's settings allow nothing optional.
 test.describe('with every permission off', () => {
     withPluginSettings({
         physicalDeletion: false,

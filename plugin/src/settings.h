@@ -1,15 +1,18 @@
 #pragma once
 
+#include <cstdint>
 #include <mutex>
 #include <string>
 #include <vector>
 
+#include "access/accessRules.h"
 #include "pluginInfo.h"
 
 class IAIMPCore;
 
 struct Settings
 {
+	// The login the old app is asked for, by HTTP Digest.
 	struct AuthSettings
 	{
 		static constexpr const char *Realm = PLUGIN_AUTH_REALM;
@@ -28,6 +31,21 @@ struct Settings
 		static std::string NewNonceKey();
 	};
 
+	// The old Android app: whether the player answers its protocol and its search of the network at all, and
+	// with what login.
+	struct OldAppSettings
+	{
+		bool Enabled = false;
+		AuthSettings Auth;
+	};
+
+	struct AccessSettings
+	{
+		AccessMode Mode = AccessMode::Approval;
+		bool NotifyRequests = true;
+	};
+
+	// The permissions here are the default ones: of a request without a session, and of the old app.
 	struct FeatureSettings
 	{
 		bool PhysicalDeletion = false;
@@ -37,6 +55,8 @@ struct Settings
 		bool Scheduler = false;
 		bool BrowseFiles = false;
 		std::string UploadFolder;
+
+		Permissions DefaultPermissions() const;
 
 		static std::string DefaultUploadFolder();
 		std::string EffectiveUploadFolder() const;
@@ -48,18 +68,46 @@ struct Settings
 		std::vector<std::string> ExcludedInterfaces;
 	};
 
+	struct UpdateSettings
+	{
+		// Once a day; a check asked for on the options page runs either way.
+		bool Check = true;
+	};
+
 	// Empty for the computer's name, so that renaming the computer renames the player.
 	std::string PlayerName;
-	AuthSettings Auth;
+	OldAppSettings OldApp;
+	AccessSettings Access;
 	FeatureSettings Features;
 	NetworkSettings Network;
+	UpdateSettings Updates;
 
 	std::string EffectivePlayerName() const;
+	AccessRules Rules() const;
 	static std::string PlayerNameForStorage(const std::string &name);
 
 	static Settings Load(IAIMPCore *core);
 	void Save(IAIMPCore *core) const;
 };
+
+// What the update check found, kept across restarts. Not a setting: the options page neither shows nor saves it.
+struct UpdateRecord
+{
+	// Seconds since 1970 of the last check that was answered, 0 for none.
+	std::int64_t LastCheck = 0;
+	// The newest published version above the plugin's, empty for none, and the day it came out, YYYY-MM-DD, empty
+	// where unknown.
+	std::string Available;
+	std::string AvailableDay;
+
+	static UpdateRecord Load(IAIMPCore *core);
+	void Save(IAIMPCore *core) const;
+};
+
+// The sessions of the devices as AccessControl stores them, kept with the settings. Not a setting either: the server
+// changes them.
+std::string LoadStoredSessions(IAIMPCore *core);
+void SaveStoredSessions(IAIMPCore *core, const std::string &sessions);
 
 class SharedSettings
 {

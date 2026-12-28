@@ -1,6 +1,6 @@
 #include "playerController.h"
 
-#include "apiErrors.h"
+#include "server/apiErrors.h"
 
 #include <cmath>
 #include <optional>
@@ -10,7 +10,7 @@
 #include "helpers/requestHelpers.h"
 #include "mainThreadRunner.h"
 #include "player/playerState.h"
-#include "stateUpdateEvents.h"
+#include "player/stateUpdateEvents.h"
 
 namespace
 {

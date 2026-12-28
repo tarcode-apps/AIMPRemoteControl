@@ -1,6 +1,6 @@
 #pragma once
 
-#include "apiController.h"
+#include "server/apiController.h"
 
 class IAIMPCore;
 class StateUpdateEvents;

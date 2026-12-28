@@ -11,6 +11,13 @@ function insideScrollable(target: Element | null, panel: HTMLElement | null): bo
     return false;
 }
 
+// How far the sheet travels, in px: from its place over the toolbar, where the
+// mini player shows, to the top.
+export function sheetWay(panel: HTMLElement, handle: HTMLElement): number {
+    const toolbar = parseFloat(getComputedStyle(document.body).getPropertyValue('--toolbar-height')) || 0;
+    return panel.offsetHeight - handle.offsetHeight - toolbar;
+}
+
 export type SheetDragOptions = {
     panelRef: RefObject<HTMLElement | null>;
     handleRef: RefObject<HTMLElement | null>;
@@ -36,8 +43,7 @@ export function useSheetDrag({
         const panel = panelRef.current;
         const handle = handleRef.current;
         if (!panel || !handle) return null;
-        const toolbar = parseFloat(getComputedStyle(document.body).getPropertyValue('--toolbar-height')) || 0;
-        return panel.offsetHeight - handle.offsetHeight - toolbar;
+        return sheetWay(panel, handle);
     };
 
     const clamp = (offset: number) => Math.min(Math.max(offset, 0), range.current.max);
@@ -64,7 +70,6 @@ export function useSheetDrag({
                 onPull();
             }
             const offset = clamp(range.current.base + delta);
-            panel.style.setProperty('--sheet-offset', `${offset}px`);
             panel.style.setProperty('--sheet-progress', `${1 - offset / range.current.max}`);
         },
         onRelease: ({ delta, velocity, cancelled }) => {
@@ -78,7 +83,6 @@ export function useSheetDrag({
         },
         onDragEnd: () => {
             const panel = panelRef.current;
-            panel?.style.removeProperty('--sheet-offset');
             panel?.style.removeProperty('--sheet-progress');
         },
     });

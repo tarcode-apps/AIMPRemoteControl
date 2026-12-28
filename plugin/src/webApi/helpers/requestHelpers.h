@@ -11,11 +11,11 @@
 
 #include <nlohmann/json.hpp>
 
-#include "apiErrors.h"
 #include "parseInt32.h"
 #include "player/playlistItemContext.h"
 #include "player/playlistItems.h"
-#include "stateUpdateEvents.h"
+#include "player/stateUpdateEvents.h"
+#include "server/apiErrors.h"
 
 namespace webapi
 {

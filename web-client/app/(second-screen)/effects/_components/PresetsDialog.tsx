@@ -12,11 +12,15 @@ import { errorMessage } from '@/app/_api/helpers/errors';
 import { request } from '@/app/_api/helpers/request';
 import type { EffectsState, EqualizerState } from '@/app/_api/types';
 import { IconButton, TextButton } from '@/app/_components/buttons';
-import { Dialog } from '@/app/_components/dialogs';
+import { ConfirmDialog, Dialog } from '@/app/_components/dialogs';
 import dialogStyles from '@/app/_components/dialogs/Dialog.module.scss';
 import { Icon } from '@/app/_components/icons';
 import { Radio } from '@/app/_components/inputs';
 import { useErrorToast } from '@/app/_components/toast';
+import DeleteIcon from '@iconify-icons/material-symbols/delete';
+import EditIcon from '@iconify-icons/material-symbols/edit';
+import EditNoteIcon from '@iconify-icons/material-symbols/edit-note';
+import SaveIcon from '@iconify-icons/material-symbols/save';
 import { useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
 import { useRef, useState } from 'react';
@@ -105,14 +109,11 @@ export function PresetsDialog({ equalizer, onClose }: PresetsDialogProps) {
             .finally(() => setRestoring(false));
     };
 
-    const confirm = () => {
-        if (!action) return;
-        const done = { onSuccess: () => setAction(null) };
-        if (action.kind === 'replace') save.mutate(action.name, done);
-        else if (action.kind === 'remove') remove.mutate(action.name, done);
+    // The mutations outlive the dialogs of the actions: an error would show in the next one.
+    const closeAction = () => {
+        setAction(null);
+        for (const mutation of [save, rename, remove]) mutation.reset();
     };
-    const confirming = action?.kind === 'replace' || action?.kind === 'remove' ? action : null;
-    const confirmError = confirming?.kind === 'replace' ? save.error : remove.error;
 
     return (
         <>
@@ -126,7 +127,7 @@ export function PresetsDialog({ equalizer, onClose }: PresetsDialogProps) {
                         className={styles.manageButton}
                         onClick={toggleManaging}
                     >
-                        <Icon>edit_note</Icon>
+                        <Icon icon={EditNoteIcon} />
                     </IconButton>
                 }
                 className={clsx(!managing && styles.translucent)}
@@ -155,21 +156,21 @@ export function PresetsDialog({ equalizer, onClose }: PresetsDialogProps) {
                                     disabled={restoring}
                                     onClick={() => setAction({ kind: 'replace', name: preset.name })}
                                 >
-                                    <Icon>save</Icon>
+                                    <Icon icon={SaveIcon} />
                                 </IconButton>
                                 <IconButton
                                     title={t('effects.renamePreset')}
                                     className={styles.presetAction}
                                     onClick={() => setAction({ kind: 'rename', name: preset.name })}
                                 >
-                                    <Icon>edit</Icon>
+                                    <Icon icon={EditIcon} />
                                 </IconButton>
                                 <IconButton
                                     title={t('effects.removePreset')}
                                     className={styles.presetAction}
                                     onClick={() => setAction({ kind: 'remove', name: preset.name })}
                                 >
-                                    <Icon>delete</Icon>
+                                    <Icon icon={DeleteIcon} />
                                 </IconButton>
                             </li>
                         ))}
@@ -200,38 +201,33 @@ export function PresetsDialog({ equalizer, onClose }: PresetsDialogProps) {
                     error={rename.error}
                     onSubmit={newName =>
                         newName === action.name
-                            ? setAction(null)
-                            : rename.mutate({ name: action.name, newName }, { onSuccess: () => setAction(null) })
+                            ? closeAction()
+                            : rename.mutate({ name: action.name, newName }, { onSuccess: closeAction })
                     }
-                    onClose={() => setAction(null)}
+                    onClose={closeAction}
                 />
             )}
-            {confirming && (
-                <Dialog
-                    open
-                    compact
-                    title={t(confirming.kind === 'replace' ? 'effects.replacePreset' : 'effects.removePreset')}
-                    onClose={() => setAction(null)}
-                    onSubmit={() => !save.isPending && !remove.isPending && confirm()}
-                    actions={
-                        <>
-                            <TextButton onClick={() => setAction(null)}>{t('actions.cancel')}</TextButton>
-                            <TextButton type="submit" disabled={save.isPending || remove.isPending}>
-                                {t(confirming.kind === 'replace' ? 'effects.replace' : 'actions.delete')}
-                            </TextButton>
-                        </>
-                    }
-                >
-                    <p className={styles.question}>
-                        {t(
-                            confirming.kind === 'replace'
-                                ? 'effects.replacePresetConfirm'
-                                : 'effects.removePresetConfirm',
-                            { name: confirming.name },
-                        )}
-                    </p>
-                    {confirmError && <p className={styles.error}>{errorMessage(confirmError, t)}</p>}
-                </Dialog>
+            {action?.kind === 'replace' && (
+                <ConfirmDialog
+                    title={t('effects.replacePreset')}
+                    question={t('effects.replacePresetConfirm', { name: action.name })}
+                    action={t('effects.replace')}
+                    pending={save.isPending}
+                    error={save.error}
+                    onConfirm={() => save.mutate(action.name, { onSuccess: closeAction })}
+                    onClose={closeAction}
+                />
+            )}
+            {action?.kind === 'remove' && (
+                <ConfirmDialog
+                    title={t('effects.removePreset')}
+                    question={t('effects.removePresetConfirm', { name: action.name })}
+                    action={t('actions.delete')}
+                    pending={remove.isPending}
+                    error={remove.error}
+                    onConfirm={() => remove.mutate(action.name, { onSuccess: closeAction })}
+                    onClose={closeAction}
+                />
             )}
         </>
     );

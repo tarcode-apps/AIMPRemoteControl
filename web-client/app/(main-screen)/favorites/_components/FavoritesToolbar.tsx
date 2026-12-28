@@ -2,7 +2,7 @@
 
 import { useEnqueue } from '@/app/_api/queue';
 import { ToolbarButton } from '@/app/_components/buttons';
-import { SortDialog } from '@/app/_components/dialogs';
+import { ConfirmDialog, SortDialog } from '@/app/_components/dialogs';
 import { Icon } from '@/app/_components/icons';
 import { ListToolbar } from '@/app/_components/lists';
 import toolbarStyles from '@/app/_components/lists/ListToolbar.module.scss';
@@ -10,7 +10,16 @@ import { useItemRemoval } from '@/app/_components/playlists';
 import { useErrorToast } from '@/app/_components/toast';
 import { useMediaQuery } from '@/app/_hooks/useMediaQuery';
 import { favoritesSortModes, useFavorites } from '@/app/_state/Favorites';
+import { usePlayingTrackItem } from '@/app/_state/useTrackActions';
 import { media } from '@/app/_styles/media';
+import ChecklistIcon from '@iconify-icons/material-symbols/checklist';
+import DeleteSweepIcon from '@iconify-icons/material-symbols/delete-sweep';
+import HeartMinusIcon from '@iconify-icons/material-symbols/heart-minus';
+import PlaylistAddIcon from '@iconify-icons/material-symbols/playlist-add';
+import PlaylistPlayIcon from '@iconify-icons/material-symbols/playlist-play';
+import SortIcon from '@iconify-icons/material-symbols/sort';
+import SortByAlphaIcon from '@iconify-icons/material-symbols/sort-by-alpha';
+import ViewListIcon from '@iconify-icons/material-symbols/view-list';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { selectionOf, useFavoritesMode } from './FavoritesMode';
@@ -24,7 +33,8 @@ export function FavoritesToolbar() {
     const favorites = useFavorites();
     const enqueue = useEnqueue();
     const removal = useItemRemoval();
-    const [dialog, setDialog] = useState<'grouping' | 'sort' | null>(null);
+    const playingTrackItem = usePlayingTrackItem();
+    const [dialog, setDialog] = useState<'grouping' | 'sort' | 'clear' | null>(null);
     const closeDialog = () => setDialog(null);
     const empty = mode.entries.length === 0;
     const selected = mode.selectedEntries();
@@ -44,38 +54,39 @@ export function FavoritesToolbar() {
                             disabled={empty}
                             onClick={() => mode.setMode('select')}
                         >
-                            <Icon>checklist</Icon>
+                            <Icon icon={ChecklistIcon} />
                         </ToolbarButton>
                         <ToolbarButton title={t('playlist.sort')} disabled={empty} onClick={() => mode.setMode('sort')}>
-                            <Icon>sort</Icon>
+                            <Icon icon={SortIcon} />
                         </ToolbarButton>
                     </>
                 }
                 moreActions={[
-                    { label: t('favorites.groupBy'), icon: 'view_list', onSelect: () => setDialog('grouping') },
+                    playingTrackItem,
+                    { label: t('favorites.groupBy'), icon: ViewListIcon, onSelect: () => setDialog('grouping') },
                     {
                         label: t('favorites.clear'),
-                        icon: 'delete_sweep',
+                        icon: DeleteSweepIcon,
                         disabled: favorites.records.length === 0,
-                        onSelect: () => favorites.clear(),
+                        onSelect: () => setDialog('clear'),
                     },
                 ]}
                 selectedActions={[
                     {
                         label: t('playlist.enqueue'),
-                        icon: 'playlist_add',
+                        icon: PlaylistAddIcon,
                         disabled: mode.nothingSelected,
                         onSelect: () => enqueueSelected(false),
                     },
                     {
                         label: t('playlist.enqueueFirst'),
-                        icon: 'playlist_play',
+                        icon: PlaylistPlayIcon,
                         disabled: mode.nothingSelected,
                         onSelect: () => enqueueSelected(true),
                     },
                     {
                         label: t('favorites.remove'),
-                        icon: 'heart_minus',
+                        icon: HeartMinusIcon,
                         disabled: mode.nothingSelected,
                         onSelect: () => mode.removeFavorites(selected),
                     },
@@ -90,11 +101,11 @@ export function FavoritesToolbar() {
                             className={toolbarStyles.active}
                             onClick={() => mode.setMode(null)}
                         >
-                            <Icon>sort</Icon>
+                            <Icon icon={SortIcon} />
                         </ToolbarButton>
                         {!docked && <span />}
                         <ToolbarButton title={t('playlist.sortBy')} onClick={() => setDialog('sort')}>
-                            <Icon>sort_by_alpha</Icon>
+                            <Icon icon={SortByAlphaIcon} />
                         </ToolbarButton>
                     </>
                 }
@@ -110,6 +121,18 @@ export function FavoritesToolbar() {
                     closeDialog();
                 }}
             />
+            {dialog === 'clear' && (
+                <ConfirmDialog
+                    title={t('favorites.clear')}
+                    question={t('favorites.clearConfirm')}
+                    action={t('actions.clear')}
+                    onConfirm={() => {
+                        favorites.clear();
+                        closeDialog();
+                    }}
+                    onClose={closeDialog}
+                />
+            )}
         </>
     );
 }

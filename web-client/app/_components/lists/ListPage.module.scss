@@ -1,12 +1,17 @@
 @use "../../_styles/mixins" as mixins;
 
+// Its rows reach the edges of the window, under a cutout or a side bar, and
+// keep their content clear of them; on a phone they stand in from the edges by
+// `--row-inset`, rounded off, as the player's are. `--row-padding` is the room
+// inside a row before its content.
 .page {
+    --row-inset: 0px;
+    --row-padding: 16px;
+
     height: 100%;
     outline: none;
-    padding: 0 var(--safe-right) 0 var(--safe-left);
     overflow-y: auto;
     overscroll-behavior-y: contain;
-    user-select: none;
 }
 
 .list {
@@ -16,12 +21,12 @@
 .row {
     position: absolute;
     top: 0;
-    left: 0;
+    left: calc(var(--row-inset) + var(--safe-left));
     display: flex;
     align-items: center;
     gap: 16px;
-    width: 100%;
-    padding: 0 16px;
+    width: calc(100% - 2 * var(--row-inset) - var(--safe-left) - var(--safe-right));
+    padding: 0 var(--row-padding);
 }
 
 // A row whose track the player no longer has, such as a favorite that left its
@@ -182,6 +187,13 @@
     color: var(--color-text-details);
 }
 
+// A text may be empty, as the template of its line may: a character of no width
+// keeps its height and its baseline, which the rest of the row stands by.
+.title::before,
+.details::before {
+    content: "\200b";
+}
+
 .duration {
     flex: none;
     font-variant-numeric: tabular-nums;
@@ -198,14 +210,13 @@
     color: var(--color-text-secondary);
 }
 
+// On a phone its middle is under that of the mini player's Next, 26px from the
+// window's edge (MiniPlayer.module.scss): 7px of inset, 12px of padding, less
+// 9px, and half of its 32px.
 .menuButton {
     --icon-button-size: 32px;
     flex: none;
-    margin: 0 -8px;
-}
-
-.menuButtonOpen {
-    --icon-button-background: var(--color-hover);
+    margin: 0 -9px 0 -8px;
 }
 
 .message {
@@ -213,9 +224,8 @@
     flex-direction: column;
     align-items: center;
     gap: 12px;
-    padding: 32px 16px;
+    padding: 32px calc(16px + var(--safe-right)) 32px calc(16px + var(--safe-left));
     text-align: center;
-    user-select: text;
     color: var(--color-text-secondary);
 }
 
@@ -237,13 +247,17 @@
 .groupRow {
     position: absolute;
     top: 0;
-    left: 0;
+    left: calc(var(--row-inset) + var(--safe-left));
     display: flex;
     align-items: center;
     gap: 16px;
-    width: 100%;
-    padding: 0 16px;
+    width: calc(100% - 2 * var(--row-inset) - var(--safe-left) - var(--safe-right));
+    padding: 0 var(--row-padding);
+    // A pixel apart from the row under it, so that groups folded one under
+    // another do not run together.
+    border-bottom: 1px solid transparent;
     background: var(--color-surface);
+    background-clip: padding-box;
 }
 
 .groupButton {
@@ -260,7 +274,7 @@
 
 @include mixins.hover-capable {
     .groupRow:has(button):hover {
-        background: var(--color-surface-raised);
+        background-color: var(--color-surface-raised);
 
         // The raised fill is the switch's own grey; the switch lightens to stand out.
         .switch {
@@ -298,6 +312,16 @@
 }
 
 @include mixins.drawer-modal {
+    .page {
+        --row-inset: 7px;
+        --row-padding: 12px;
+    }
+
+    .row,
+    .groupRow {
+        border-radius: 4px;
+    }
+
     .title,
     .duration,
     .queueMark {
@@ -408,7 +432,7 @@
 
 .row.active,
 .page.keyboard .groupRow.active {
-    background: var(--color-selection);
+    background-color: var(--color-selection);
 
     .details,
     .duration,
@@ -423,6 +447,13 @@
         --color-text-dim: var(--color-text);
         color: var(--color-text);
     }
+}
+
+// Under a finger, as the player's own lists are (PressFeedback): the accent
+// washed over whatever fill the row has, the selection's included.
+.row[data-pressed],
+.groupRow:has(> .groupButton[data-pressed]) {
+    background-image: linear-gradient(var(--color-accent-pressed), var(--color-accent-pressed));
 }
 
 .groupButton:focus {
@@ -458,7 +489,7 @@
 
 .ghost {
     z-index: 1;
-    background: var(--color-surface-raised);
+    background-color: var(--color-surface-raised);
     box-shadow: 0 4px 16px var(--color-shadow);
     pointer-events: none;
 }
@@ -482,8 +513,8 @@
 
 .dropLine {
     position: absolute;
-    left: 16px;
-    right: 16px;
+    left: calc(var(--row-inset) + var(--row-padding) + var(--safe-left));
+    right: calc(var(--row-inset) + var(--row-padding) + var(--safe-right));
     z-index: 1;
     height: 2px;
     margin-top: -1px;

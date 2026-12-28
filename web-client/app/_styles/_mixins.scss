@@ -1,13 +1,16 @@
+@use "sass:math";
 @use "breakpoints";
 
 @mixin drawer-modal() {
-    @media (max-width: breakpoints.$drawer-docked-from - 1px) {
+    @media (max-width: breakpoints.$drawer-docked-from - 1px),
+        (max-width: breakpoints.$player-docked-from - 1px) and (max-height: breakpoints.$sideways-max-height) {
         @content;
     }
 }
 
 @mixin drawer-docked() {
-    @media (min-width: breakpoints.$drawer-docked-from) {
+    @media (min-width: breakpoints.$drawer-docked-from) and (min-height: breakpoints.$sideways-max-height + 1px),
+        (min-width: breakpoints.$player-docked-from) {
         @content;
     }
 }
@@ -26,6 +29,28 @@
 
 @mixin player-sheet() {
     @media (max-width: breakpoints.$player-docked-from - 1px) {
+        @content;
+    }
+}
+
+// A phone held sideways, the player a sheet: the mini player and the toolbar
+// of a screen that has both share one bar, the mini player on the left.
+@mixin bar-merged() {
+    @media (min-width: breakpoints.$bar-merged-min-width) and (max-width: breakpoints.$player-docked-from - 1px) and (orientation: landscape) and (max-height: breakpoints.$sideways-max-height) {
+        @content;
+    }
+}
+
+// As low as a phone held sideways and wide enough for two things side by side,
+// whatever the window is.
+@mixin low-and-wide() {
+    @media (min-width: breakpoints.$bar-merged-min-width) and (max-height: breakpoints.$sideways-max-height) {
+        @content;
+    }
+}
+
+@mixin cramped() {
+    @media (max-height: breakpoints.$cramped-max-height) {
         @content;
     }
 }
@@ -49,5 +74,85 @@
 @mixin hover-capable() {
     @media (hover: hover) {
         @content;
+    }
+}
+
+// A row that opens what it tells of. Wider than its text, so that its hover and
+// focus show around it.
+@mixin wide-row-button() {
+    width: calc(100% + 24px);
+    margin: 0 -12px;
+    padding: 8px 12px;
+    border-radius: 12px;
+    text-align: left;
+
+    @include hover-capable {
+        &:hover {
+            background: var(--color-hover);
+        }
+    }
+
+    &[data-pressed] {
+        background: var(--color-pressed);
+    }
+
+    &:focus-visible {
+        outline: 2px solid var(--color-accent);
+        outline-offset: -2px;
+    }
+}
+
+// Two rings that go out of a round element one after the other, to $scale of its
+// size, as while a device waits to be let in; the element is to be positioned.
+// $line is their width at the end, which grows with them, $opacity theirs at the
+// start; each goes $count times. The module that uses it includes
+// waiting-ring-keyframes once, at its top level.
+@mixin waiting-rings($scale, $line: math.round(2px * $scale), $opacity: 0.6, $count: infinite, $delay: 0s) {
+    &::before,
+    &::after {
+        --ring-from: #{math.div(1, $scale)};
+        --ring-opacity: #{$opacity};
+
+        content: "";
+        position: absolute;
+        inset: -50% * ($scale - 1);
+        border: $line solid var(--color-accent);
+        border-radius: 50%;
+        opacity: 0;
+        pointer-events: none;
+        animation: waiting-ring 2.4s ease-out $delay $count;
+    }
+
+    &::after {
+        animation-delay: $delay + 1.2s;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        &::before,
+        &::after {
+            animation: none;
+        }
+
+        // One ring that stands halfway, for as long as the rings would go.
+        @if $count == infinite {
+            &::before {
+                opacity: 0.35;
+                transform: scale(math.div(1 + $scale, 2 * $scale));
+            }
+        }
+    }
+}
+
+@mixin waiting-ring-keyframes() {
+    @keyframes waiting-ring {
+        from {
+            opacity: var(--ring-opacity);
+            transform: scale(var(--ring-from));
+        }
+
+        to {
+            opacity: 0;
+            transform: scale(1);
+        }
     }
 }

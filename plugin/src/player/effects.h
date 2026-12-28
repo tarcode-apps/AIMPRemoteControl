@@ -11,32 +11,32 @@ namespace player
 	struct EqualizerBand
 	{
 		double Frequency = 0; // Hz
-		double Gain = 0;	  // dB, -15..15
+		double Gain = 0;	  // dB
 	};
 
 	struct EqualizerState
 	{
 		bool Active = false;
 		bool Auto = false; // the player picks a preset by the track's genre
-		double Preamp = 0; // dB, -15..15
+		double Preamp = 0; // dB
 		// The preset whose gains the bands hold right now; none for a custom curve.
 		std::optional<std::string> Preset;
 		std::vector<EqualizerBand> Bands;
 	};
 
-	// The ranges are the player's: the SDK header understates some of them.
+	// In the units of the player's properties; how far each goes is PlayerFeatures::Sound.
 	struct EffectsState
 	{
-		float Balance = 0;	 // -1..1
-		float Speed = 1;	 // 0.5..3
-		float Tempo = 1;	 // 0.5..3
-		float Pitch = 0;	 // -10..10
-		float Echo = 0;		 // 0..1
-		float Reverb = 0;	 // 0..1
-		float Flanger = 0;	 // 0..1
-		float Chorus = 0;	 // 0..1
-		float TrueBass = 0;	 // 0..2
-		float Enhancer = 1;	 // 1..5
+		float Balance = 0;
+		float Speed = 1;
+		float Tempo = 1;
+		float Pitch = 0;
+		float Echo = 0;
+		float Reverb = 0;
+		float Flanger = 0;
+		float Chorus = 0;
+		float TrueBass = 0;
+		float Enhancer = 1;
 		EqualizerState Equalizer;
 	};
 

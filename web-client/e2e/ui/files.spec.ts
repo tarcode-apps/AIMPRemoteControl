@@ -1,9 +1,9 @@
 import type { CDPSession, Locator } from '@playwright/test';
+import type { TestPlaylist } from '@plugin-tests/fixtures';
+import { uploadDir } from '@plugin-tests/lib/aimp';
+import type { Api } from '@plugin-tests/lib/api';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { TestPlaylist } from '../fixtures';
-import { uploadDir } from '../lib/aimp';
-import type { Api } from '../lib/api';
 import { expect, test, withPluginSettings } from './fixtures';
 import { FilesScreen } from './pages/files-screen';
 import { PlaylistScreen } from './pages/playlist-screen';
@@ -20,7 +20,6 @@ const throttle = (cdp: CDPSession, bytesPerSecond?: number) =>
         uploadThroughput: bytesPerSecond ?? -1,
     });
 
-// Adding to a playlist from its Add menu.
 test.describe('adding tracks', () => {
     let playlist: TestPlaylist;
     let screen: PlaylistScreen;
@@ -105,6 +104,23 @@ test.describe('adding tracks', () => {
         await expect(screen.row('Uploaded')).toBeVisible();
         expect(await api.playlistItemCount(playlist.id)).toBe(1);
         expect(fs.readFileSync(path.join(uploadDir, name)).equals(fs.readFileSync(source))).toBe(true);
+    });
+
+    test('a folder uploaded from this device goes up whole', async ({ api, app, media }) => {
+        test.skip(test.info().project.name === 'ui-mobile', 'a phone picks no folder');
+        const album = `rc-e2e Folder ${test.info().project.name}`;
+        media.track('Folder A', { folder: album, name: '1.wav' });
+        media.track('Folder B', { folder: path.join(album, 'CD2'), name: '2.wav' });
+        fs.writeFileSync(path.join(media.dir, album, 'Thumbs.db'), 'junk');
+        const chooser = app.page.waitForEvent('filechooser');
+        await openAddMenu(screen, t('playlist.uploadFolder'));
+        await (await chooser).setFiles(path.join(media.dir, album));
+        await expect.poll(() => api.playlistItemCount(playlist.id)).toBe(2);
+        const items = await api.allItems(playlist.id);
+        expect(items.map(item => path.basename(item.fileUri))).toEqual(['1.wav', '2.wav']);
+        const uploaded = path.dirname(items[0].fileUri);
+        expect(path.dirname(uploaded)).toBe(uploadDir);
+        expect(fs.existsSync(path.join(uploaded, 'Thumbs.db'))).toBe(false);
     });
 
     // Every folder entered is an entry of the browser's history, so back walks up.
@@ -209,9 +225,7 @@ test.describe('adding tracks', () => {
     });
 });
 
-// Files and folders dragged in from outside.
 test.describe('dropping files', () => {
-    // Chrome hands a page no drag events at all while it emulates touch.
     test.beforeEach(({ app }) => test.skip(app.touch, 'no drag events under touch emulation'));
     const project = () => test.info().project.name;
     const fileNames = async (api: Api, playlistId: string) =>
@@ -403,7 +417,6 @@ test.describe('dropping files', () => {
 
 test.describe('dropping files with uploads disallowed', () => {
     withPluginSettings({ uploadTracks: false });
-    // Chrome hands a page no drag events at all while it emulates touch.
     test.beforeEach(({ app }) => test.skip(app.touch, 'no drag events under touch emulation'));
 
     test('the list tells why it takes no files', async ({ app, media, playlists }) => {

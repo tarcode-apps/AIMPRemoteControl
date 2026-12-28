@@ -1,6 +1,6 @@
 'use client';
 
-import { effectsOff, useEffects, useSavePreset } from '@/app/_api/effects';
+import { effectsOff, useEffectRanges, useEffects, useSavePreset } from '@/app/_api/effects';
 import { errorMessage } from '@/app/_api/helpers/errors';
 import { Screen } from '@/app/_components/pages';
 import screenStyles from '@/app/_components/pages/Screen.module.scss';
@@ -25,7 +25,10 @@ const combinedFrom = { width: 720, height: 600 };
 
 export default function Effects() {
     const { t } = useTranslation();
-    const { data, error } = useEffects();
+    const effects = useEffects();
+    const { data: ranges, error: rangesError } = useEffectRanges();
+    const { data } = effects;
+    const error = effects.error ?? rangesError;
     const editor = useEffectsEditor(data);
     const [view, setView] = usePersistedState<EffectsViewKind>('effects.view', 'equalizer', parseView);
     const [dialog, setDialog] = useState<'presets' | 'save' | null>(null);
@@ -65,18 +68,23 @@ export default function Effects() {
             }
         >
             <div ref={area} className={styles.area} data-view={combined ? 'combined' : view} data-testid="effects-area">
-                {state ? (
+                {state && ranges ? (
                     combined ? (
                         <div className={styles.combined}>
                             <div className={styles.combinedEqualizer}>
-                                <EqualizerView state={state} set={editor.set} />
+                                <EqualizerView state={state} ranges={ranges} set={editor.set} />
                             </div>
-                            <EffectsView state={state} set={editor.set} className={styles.combinedEffects} />
+                            <EffectsView
+                                state={state}
+                                ranges={ranges}
+                                set={editor.set}
+                                className={styles.combinedEffects}
+                            />
                         </div>
                     ) : equalizer ? (
-                        <EqualizerView state={state} set={editor.set} />
+                        <EqualizerView state={state} ranges={ranges} set={editor.set} />
                     ) : (
-                        <EffectsView state={state} set={editor.set} />
+                        <EffectsView state={state} ranges={ranges} set={editor.set} />
                     )
                 ) : (
                     error && <p className={styles.message}>{errorMessage(error, t)}</p>
@@ -93,7 +101,10 @@ export default function Effects() {
                     pending={savePreset.isPending}
                     error={savePreset.error}
                     onSubmit={name => savePreset.mutate(name, { onSuccess: () => setDialog(null) })}
-                    onClose={() => setDialog(null)}
+                    onClose={() => {
+                        setDialog(null);
+                        savePreset.reset();
+                    }}
                 />
             )}
         </Screen>

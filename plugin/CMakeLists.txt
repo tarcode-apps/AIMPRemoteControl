@@ -74,6 +74,7 @@ if (MSVC)
     "PLUGIN_INTERNAL_NAME=\"$<TARGET_FILE_BASE_NAME:AIMPRemoteControlPlugin>\"")
 elseif (CMAKE_SYSTEM_NAME STREQUAL "Linux")
   target_link_options(AIMPRemoteControlPlugin PRIVATE
+    "-Wl,-z,relro,-z,now"
     "-Wl,--version-script=${CMAKE_SOURCE_DIR}/src/plugin.map")
   set_property(TARGET AIMPRemoteControlPlugin APPEND
     PROPERTY LINK_DEPENDS "${CMAKE_SOURCE_DIR}/src/plugin.map")
@@ -95,7 +96,7 @@ target_include_directories(nlohmann_json INTERFACE "${CMAKE_SOURCE_DIR}/third_pa
 add_library(cpp_httplib INTERFACE)
 target_include_directories(cpp_httplib INTERFACE "${CMAKE_SOURCE_DIR}/third_party/cpp-httplib")
 
-# Header-only hashes; the plugin only pulls <algorithm/md5.hpp> for HTTP Digest.
+# Header-only hashes; the plugin only pulls MD5 for HTTP Digest and SHA-256 for the tokens of the sessions.
 add_library(digestpp INTERFACE)
 target_include_directories(digestpp INTERFACE "${CMAKE_SOURCE_DIR}/third_party/digestpp")
 
@@ -106,6 +107,20 @@ target_include_directories(json_rpc_cxx INTERFACE
   "${CMAKE_SOURCE_DIR}/third_party/shims/json-rpc-cxx"
   "${CMAKE_SOURCE_DIR}/third_party/json-rpc-cxx/include")
 target_link_libraries(json_rpc_cxx INTERFACE nlohmann_json)
+
+# The icon the plugin shows in the system tray while a device waits to be let in goes into the binary: a header
+# with the bytes of the PNG, written when they change.
+set(GENERATED_DIR "${CMAKE_BINARY_DIR}/generated")
+set(TRAY_ICON "${CMAKE_SOURCE_DIR}/resources/trayIcon.png")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${TRAY_ICON}")
+file(READ "${TRAY_ICON}" TRAY_ICON_HEX HEX)
+string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," TRAY_ICON_BYTES "${TRAY_ICON_HEX}")
+file(CONFIGURE OUTPUT "${GENERATED_DIR}/trayIconPng.h" @ONLY CONTENT
+  "#pragma once
+
+// resources/trayIcon.png, written by CMake.
+inline constexpr unsigned char TrayIconPng[] = {@TRAY_ICON_BYTES@};
+")
 
 # Binary distributions must carry the bundled libraries' license texts.
 # Collected automatically: every third_party/ subdirectory that ships a
@@ -149,13 +164,21 @@ target_link_libraries(AIMPRemoteControlCode PUBLIC
   # GetAdaptersAddresses for the address list in the options dialog.
   $<$<BOOL:${WIN32}>:iphlpapi>
   $<$<BOOL:${WIN32}>:ws2_32>
+  # DnsQueryEx / res_nquery for the names the name servers give the computer's addresses.
+  $<$<BOOL:${WIN32}>:dnsapi>
+  # IdnToAscii for the computer's name as a browser sends it.
+  $<$<BOOL:${WIN32}>:normaliz>
+  $<$<NOT:$<BOOL:${WIN32}>>:resolv>
   # BCryptGenRandom for the key that signs the Digest nonces.
-  $<$<BOOL:${WIN32}>:bcrypt>)
+  $<$<BOOL:${WIN32}>:bcrypt>
+  # dlopen for libavahi-client, which the mDNS announcer takes at run time.
+  ${CMAKE_DL_LIBS})
 
 target_include_directories(AIMPRemoteControlCode PUBLIC
   "${CMAKE_SOURCE_DIR}/src"
   "${CMAKE_SOURCE_DIR}/src/helpers"
   "${CMAKE_SOURCE_DIR}/third_party/aimp-sdk"
+  "${GENERATED_DIR}"
   $<$<NOT:$<BOOL:${WIN32}>>:${CAIRO_STUB_DIR}>
 )
 set_target_properties(AIMPRemoteControlPlugin PROPERTIES

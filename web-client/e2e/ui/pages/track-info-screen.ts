@@ -51,13 +51,13 @@ export class TrackInfoScreen {
 
     async copy() {
         await this.toolbarButton(t('trackInfo.copy')).click();
-        await expect(this.app.toast).toHaveText(t('trackInfo.copied'));
+        await expect(this.app.toast).toHaveText(t('clipboard.copied'));
     }
 
     // A click on a value's text copies it; the text is a button of its own width.
     async copyValue(field: Field) {
         await this.value(field).getByRole('button').click();
-        await expect(this.app.toast).toHaveText(t('trackInfo.copied'));
+        await expect(this.app.toast).toHaveText(t('clipboard.copied'));
     }
 
     // The cover over everything, which the browser's own menu saves.
@@ -157,7 +157,6 @@ export class TrackInfoScreen {
         }, below);
     }
 
-    // How much the image is zoomed in.
     imageScale(): Promise<number> {
         return this.viewer.getByRole('img').evaluate(image => new DOMMatrix(getComputedStyle(image).transform).a);
     }

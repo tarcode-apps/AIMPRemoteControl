@@ -1,18 +1,12 @@
 #include "settingsController.h"
 
-#include "settings.h"
+#include "access/permissions.h"
+#include "server/requestScope.h"
 
-nlohmann::json webapi::SettingsController::ToJson(const Settings &settings)
+nlohmann::json webapi::SettingsController::ToJson(const Permissions &permissions)
 {
-	const Settings::FeatureSettings &features = settings.Features;
 	return {
-		{"permissions", {
-			{"downloadTracks", features.DownloadTracks},
-			{"uploadTracks", features.UploadTracks},
-			{"browseFiles", features.BrowseFiles},
-			{"physicalDeletion", features.PhysicalDeletion},
-			{"scheduler", features.Scheduler},
-		}},
+		{"permissions", ::ToJson(permissions)},
 		{"uploadLimit", MaxUploadSize},
 		{"uploadFileLimit", MaxUploadParts},
 	};
@@ -20,6 +14,6 @@ nlohmann::json webapi::SettingsController::ToJson(const Settings &settings)
 
 void webapi::SettingsController::Register(IEndpointRouteBuilder &endpoints)
 {
-	endpoints.MapApi(HttpMethod::Get, "/api/v1/settings", [&settings = FSettings](const ApiRequest &) -> nlohmann::json
-			   { return ToJson(settings.Get()); });
+	endpoints.MapApi(HttpMethod::Get, "/api/v1/settings", [](const ApiRequest &) -> nlohmann::json
+			   { return ToJson(requestScope::Permissions()); });
 }

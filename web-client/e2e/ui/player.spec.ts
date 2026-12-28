@@ -1,4 +1,4 @@
-import type { TestPlaylist } from '../fixtures';
+import type { TestPlaylist } from '@plugin-tests/fixtures';
 import { expect, test } from './fixtures';
 import { radioCaptureName } from './pages/player-panel';
 import { PlaylistScreen } from './pages/playlist-screen';

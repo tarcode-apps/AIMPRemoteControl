@@ -2,7 +2,7 @@
 
 import { useHold, type HoldAction } from '@/app/_hooks/useHold';
 import { anchorName } from '@/app/_utils/anchorName';
-import { useId, useRef, type CSSProperties, type MouseEvent, type PointerEvent } from 'react';
+import { useEffect, useId, useRef, type CSSProperties, type MouseEvent, type PointerEvent } from 'react';
 import styles from './Tooltip.module.scss';
 
 const tooltipDelay = 1000;
@@ -28,9 +28,14 @@ export function useHoldGesture<E extends HTMLElement>(title: string, hold?: Hold
         hold ? hold.action : () => tooltip.current?.showPopover(),
         hold?.repeat,
     );
+    // Gone with the press, let go of or taken by a drag.
+    useEffect(() => {
+        if (!held.pressed) return;
+        const shown = tooltip.current;
+        return () => shown?.hidePopover();
+    }, [held.pressed]);
     const release = (handler: ((event: PointerEvent<E>) => void) | undefined) => (event: PointerEvent<E>) => {
         held.release();
-        tooltip.current?.hidePopover();
         handler?.(event);
     };
 

@@ -1,4 +1,4 @@
-import type { TestPlaylist } from '../fixtures';
+import type { TestPlaylist } from '@plugin-tests/fixtures';
 import { expect, test } from './fixtures';
 
 // Long enough that no track ends during a test.

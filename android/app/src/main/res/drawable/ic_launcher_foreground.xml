@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The mark of web-client/public/logo.svg (256 units), scaled into the safe zone of the 108dp canvas. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:scaleX="0.28"
+        android:scaleY="0.28"
+        android:translateX="18.16"
+        android:translateY="18.16">
+        <path android:pathData="M28,128a100,100 0 1,0 200,0a100,100 0 1,0 -200,0z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:centerX="128"
+                    android:centerY="128"
+                    android:gradientRadius="100"
+                    android:type="radial">
+                    <item android:color="#F7CA00" android:offset="0" />
+                    <item android:color="#F7C000" android:offset="0.8" />
+                    <item android:color="#F7A200" android:offset="1" />
+                </gradient>
+            </aapt:attr>
+        </path>
+        <path
+            android:fillColor="#000000"
+            android:pathData="M74,90L132,128L74,166Z"
+            android:strokeColor="#000000"
+            android:strokeLineJoin="round"
+            android:strokeWidth="14" />
+        <path
+            android:pathData="M163,96A45,45 0 0 1 163,160M182,77A72,72 0 0 1 182,179"
+            android:strokeColor="#000000"
+            android:strokeLineCap="round"
+            android:strokeWidth="15" />
+    </group>
+</vector>

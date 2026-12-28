@@ -17,6 +17,18 @@
     }
 }
 
+// In the mini player's bar on a phone held sideways (MiniPlayer), where the
+// drawer is never docked: as wide as the buttons need. Their ripples are cut at
+// the bar's top and bottom only: the bar ends close beside the last button,
+// which would cut its ripple short on one side.
+[data-toolbar-slot] .toolbar {
+    flex: none;
+    overflow-x: visible;
+    overflow-y: clip;
+    grid-template-columns: repeat(5, 52px);
+    padding: 0;
+}
+
 .toolbar .search {
     justify-self: stretch;
     max-width: 480px;

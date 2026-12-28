@@ -1,12 +1,13 @@
 .slider {
     --track: linear-gradient(
         to right,
-        var(--color-surface-raised) var(--fill-start),
+        var(--track-color) var(--fill-start),
         var(--color-accent) var(--fill-start) var(--fill-end),
-        var(--color-surface-raised) var(--fill-end)
+        var(--track-color) var(--fill-end)
     );
 
     // A page may size and colour the parts.
+    --track-color: var(--slider-track-color, var(--color-surface-raised));
     --track-height: var(--slider-track-height, 4px);
     --thumb-size: var(--slider-thumb-size, 14px);
 

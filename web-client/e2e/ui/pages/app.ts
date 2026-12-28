@@ -16,8 +16,21 @@ export async function waitForViewport(page: Page) {
         await page.waitForFunction(({ width, height }) => innerWidth === width && innerHeight === height, viewport);
 }
 
-// The shell around every screen: the drawer with its navigation and playlists,
-// the app bar, menus and dialogs.
+// How far down the page the line stands that the text of an element is written on.
+export function textBaseline(element: Locator): Promise<number> {
+    return element.evaluate(node => {
+        const text = document.createTreeWalker(node, NodeFilter.SHOW_TEXT).nextNode()!;
+        const range = document.createRange();
+        range.selectNodeContents(text);
+        const box = range.getBoundingClientRect();
+        const canvas = document.createElement('canvas').getContext('2d')!;
+        canvas.font = getComputedStyle(text.parentElement!).font;
+        const { fontBoundingBoxAscent: ascent, fontBoundingBoxDescent: descent } = canvas.measureText('x');
+        return box.top + (box.height * ascent) / (ascent + descent);
+    });
+}
+
+// The shell around every screen.
 export class App {
     readonly main: Locator;
     readonly heading: Locator;
@@ -28,7 +41,6 @@ export class App {
     // The strip under the app bar for a state the whole list is in.
     readonly notice: Locator;
     readonly backButton: Locator;
-    // The short message at the bottom of the screen, which goes away by itself.
     readonly toast: Locator;
 
     constructor(
@@ -51,12 +63,10 @@ export class App {
         return this.page.viewportSize()!.width;
     }
 
-    // The drawer sits beside the screen rather than sliding over it.
     get drawerDocked(): boolean {
         return this.width >= drawerDockedFrom;
     }
 
-    // The player sits beside the screen rather than in a sheet.
     get playerDocked(): boolean {
         return this.width >= playerDockedFrom;
     }
@@ -81,7 +91,6 @@ export class App {
         return this.navigation.getByRole('link', { name: startsWith(name) });
     }
 
-    // Opens a screen of the drawer; its heading is its link's name unless told.
     async openScreen(name: string, heading = name) {
         await this.openDrawer();
         await this.navigationLink(name).click();
@@ -98,12 +107,10 @@ export class App {
         return this.listScreen(name);
     }
 
-    // The playlist's row in the drawer.
     playlistLink(name: string): Locator {
         return this.navigation.getByRole('link', { name, exact: true });
     }
 
-    // The button of the playlist's row in the drawer that opens its menu.
     playlistMenuButton(name: string): Locator {
         return this.navigation
             .getByRole('listitem')
@@ -116,10 +123,22 @@ export class App {
         return this.page.getByRole('menuitem', { name, exact: true });
     }
 
-    // Opens the menu behind `button` and picks an item.
     async chooseFromMenu(button: Locator, item: string) {
         await button.click();
         await this.menuItem(item).click();
+    }
+
+    // Closes the open menu by Escape, and waits until its history entry is taken
+    // back: a navigation started before that is aborted by it.
+    async closeMenu() {
+        const marks = () =>
+            this.page.evaluate(
+                () => Object.entries(history.state ?? {}).filter(([key, on]) => key.startsWith('back-') && on).length,
+            );
+        const before = await marks();
+        await this.page.keyboard.press('Escape');
+        await expect(this.page.getByRole('menu')).toBeHidden();
+        await expect.poll(marks).toBeLessThan(before);
     }
 
     dialogButton(name: string): Locator {

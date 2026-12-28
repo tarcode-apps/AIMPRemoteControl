@@ -38,6 +38,11 @@ namespace player
 	// among them, and two uploads never share a name.
 	std::filesystem::path CreateUniqueFile(const std::filesystem::path &folder, const std::filesystem::path &name);
 
+	// Renames the file within its folder to `name`, numbered in the same way and
+	// never over another file, and tells the new path; empty when it could not,
+	// and the file keeps its name.
+	std::filesystem::path RenameToUnique(const std::filesystem::path &file, const std::filesystem::path &name);
+
 	// Writes the files of an upload into a folder as their content arrives, so a
 	// large one never passes through memory. The folder is created if need be.
 	// The name a client sends is a path relative to what the user picked, with `/`

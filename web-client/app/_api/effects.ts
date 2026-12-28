@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { request } from './helpers/request';
-import type { EffectsState, EqualizerPreset, SoundEffect } from './types';
+import type { EffectRanges, EffectsState, EqualizerPreset, SoundEffect } from './types';
 
 // The player's value of each effect with the effect off.
 export const effectsOff: Readonly<Record<SoundEffect, number>> = {
@@ -29,6 +29,7 @@ export function activeEffects(state: EffectsState): 'equalizer' | 'effects' | nu
 export const effectsKeys = {
     state: ['effects'] as const,
     presets: ['effects', 'presets'] as const,
+    ranges: ['effectRanges'] as const,
 };
 
 // Events and responses may arrive out of order, so an older state never
@@ -43,6 +44,14 @@ export function useEffects() {
     return useQuery({
         queryKey: effectsKeys.state,
         queryFn: ({ signal }) => request<EffectsState>('GET', '/effects', { signal }),
+    });
+}
+
+// How far each value goes is the player's to say: no slider has a range of its own.
+export function useEffectRanges() {
+    return useQuery({
+        queryKey: effectsKeys.ranges,
+        queryFn: ({ signal }) => request<EffectRanges>('GET', '/effects/ranges', { signal }),
     });
 }
 

@@ -8,6 +8,13 @@ import { Icon } from '@/app/_components/icons';
 import { ListToolbar } from '@/app/_components/lists';
 import { useErrorToast } from '@/app/_components/toast';
 import { useFavoriteActions } from '@/app/_state/useFavoriteActions';
+import { usePlayingTrackItem } from '@/app/_state/useTrackActions';
+import ChecklistIcon from '@iconify-icons/material-symbols/checklist';
+import DeleteIcon from '@iconify-icons/material-symbols/delete';
+import DeleteSweepIcon from '@iconify-icons/material-symbols/delete-sweep';
+import HeartPlusIcon from '@iconify-icons/material-symbols/heart-plus';
+import PauseCircleIcon from '@iconify-icons/material-symbols/pause-circle';
+import PlayCircleIcon from '@iconify-icons/material-symbols/play-circle';
 import { useTranslation } from 'react-i18next';
 import { useQueueMode } from './QueueMode';
 
@@ -20,6 +27,7 @@ export function QueueToolbar() {
     const suspend = useSetQueueSuspended();
     const clear = useClearQueue();
     const favoriteActions = useFavoriteActions();
+    const playingTrackItem = usePlayingTrackItem();
     const selected = mode.selectedItems();
 
     const addSelectedToFavorites = () => {
@@ -41,21 +49,22 @@ export function QueueToolbar() {
                         disabled={mode.items.length === 0}
                         onClick={() => mode.setMode('select')}
                     >
-                        <Icon>checklist</Icon>
+                        <Icon icon={ChecklistIcon} />
                     </ToolbarButton>
                     <span />
                 </>
             }
             moreActions={[
+                playingTrackItem,
                 {
                     label: t(queue?.suspended ? 'queue.resume' : 'queue.suspend'),
-                    icon: queue?.suspended ? 'play_circle' : 'pause_circle',
+                    icon: queue?.suspended ? PlayCircleIcon : PauseCircleIcon,
                     disabled: !queue,
                     onSelect: () => suspend.mutate(!queue?.suspended, { onError: showError }),
                 },
                 {
                     label: t('queue.clear'),
-                    icon: 'delete_sweep',
+                    icon: DeleteSweepIcon,
                     disabled: !queue?.items.length,
                     onSelect: () => clear.mutate(queue?.revision, { onError: showError }),
                 },
@@ -63,13 +72,13 @@ export function QueueToolbar() {
             selectedActions={[
                 {
                     label: t('favorites.add'),
-                    icon: 'heart_plus',
+                    icon: HeartPlusIcon,
                     disabled: mode.nothingSelected,
                     onSelect: () => void addSelectedToFavorites().catch(showError),
                 },
                 {
                     label: t('queue.remove'),
-                    icon: 'delete',
+                    icon: DeleteIcon,
                     disabled: mode.nothingSelected,
                     onSelect: () => mode.removeFromQueue(selected),
                 },

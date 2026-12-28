@@ -32,6 +32,11 @@
     &:disabled {
         cursor: default;
     }
+
+    &:focus-visible {
+        outline: 2px solid var(--color-accent);
+        outline-offset: 2px;
+    }
 }
 
 // The whole screen, edge to edge.
@@ -86,7 +91,7 @@
     height: 100%;
     object-fit: contain;
     -webkit-touch-callout: default;
-    user-select: auto;
+    user-select: text;
 }
 
 .cover {
@@ -190,37 +195,6 @@
     overflow-wrap: anywhere;
 }
 
-// The value as a button that copies it, as wide as the text and looking like it.
-.valueButton {
-    display: block;
-    width: fit-content;
-    max-width: calc(100% + 8px);
-    margin: -2px -4px;
-    padding: 2px 4px;
-    border-radius: 4px;
-    font-size: inherit;
-    line-height: inherit;
-    color: inherit;
-    text-align: left;
-    white-space: inherit;
-    overflow-wrap: anywhere;
-
-    @include mixins.hover-capable {
-        &:hover {
-            background: var(--color-hover);
-        }
-    }
-
-    &:active {
-        background: var(--color-pressed);
-    }
-
-    .empty & {
-        cursor: default;
-        background: none;
-    }
-}
-
 .empty {
     color: var(--color-text-dim);
 }
@@ -244,10 +218,9 @@
     color: var(--color-text-secondary);
 }
 
-// A hold shows the label; the native long press would select the text instead.
+// A hold shows the label, with no callout of the system's over it.
 @include mixins.drawer-modal {
     .page {
-        user-select: none;
         -webkit-touch-callout: none;
     }
 }
@@ -272,13 +245,4 @@
 
 .copy {
     grid-column: -2;
-}
-
-// For the command that copies a selection: off screen, never seen.
-.copyArea {
-    position: fixed;
-    top: 0;
-    left: 0;
-    opacity: 0;
-    pointer-events: none;
 }

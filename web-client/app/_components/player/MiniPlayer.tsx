@@ -13,13 +13,16 @@ import { usePlayerPanel } from './PlayerPanel';
 import { SeekBar } from './SeekBar';
 import { SkipButton } from './SkipButton';
 
+// The cover's CSS size; the full player's cover starts out at it, see NowPlaying.
+export const miniCoverSize = 48;
+
 export type MiniPlayerProps = {
     onExpand(): void;
 };
 
 export function MiniPlayer({ onExpand }: MiniPlayerProps) {
     const { t } = useTranslation();
-    const { expanded, docked } = usePlayerPanel();
+    const { expanded, docked, setToolbarSlot } = usePlayerPanel();
     const { data: player } = usePlayer();
     const setPlayer = useSetPlayer();
     const showError = useErrorToast();
@@ -39,9 +42,11 @@ export function MiniPlayer({ onExpand }: MiniPlayerProps) {
                 title={t('player.expand')}
                 aria-label={t('player.expand')}
             />
+            {/* Kept while the full player is open: the bar comes back as that closes,
+                and an image loaded anew would show the placeholder first. */}
             <TrackCover
-                hash={shown ? track?.coverHash : undefined}
-                size={48}
+                hash={track?.coverHash}
+                size={miniCoverSize}
                 className={clsx(styles.cover, !online && styles.offline)}
             />
             <div className={styles.track}>
@@ -53,6 +58,7 @@ export function MiniPlayer({ onExpand }: MiniPlayerProps) {
                 <PlayButton />
                 <SkipButton direction="next" />
             </div>
+            <div ref={setToolbarSlot} className={styles.toolbarSlot} data-toolbar-slot />
             <SeekBar
                 title={t('player.position')}
                 className={styles.progress}

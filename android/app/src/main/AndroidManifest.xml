@@ -1,0 +1,133 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- The players are in the local network, which is behind this permission from Android 17 on. -->
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
+    <!-- The Wi-Fi and Ethernet networks, which the app reaches the players through. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- The media session of the connected player, in the foreground while the player plays. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <!-- The calls of the phone, for the players' actions during a call; asked for when one is chosen. -->
+    <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+    <!-- The notification of a player a call changed, with the button that undoes it; asked for with the calls. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- The downloads and uploads, which the system lets run as long as they take (Android 14+). -->
+    <uses-permission android:name="android.permission.RUN_USER_INITIATED_JOBS" />
+    <!-- The downloads folder before Android 10, asked for with the first download. -->
+    <uses-permission
+        android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+        android:maxSdkVersion="28" />
+
+    <!-- The player's server speaks plain HTTP. -->
+    <application
+        android:name=".App"
+        android:usesCleartextTraffic="true"
+        android:allowBackup="true"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="@xml/backup_rules"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.AimpRemoteControl">
+        <!-- The launcher's icon: the way to the activity below that leaves a task that is there as it is. -->
+        <activity
+            android:name=".LauncherActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!--
+            The activity outlives rotation and the like: a recreated web view would load the client anew. It is
+            the one of the app, in its own task, files shared from another app too.
+        -->
+        <activity
+            android:name=".MainActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density|fontScale"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:windowSoftInputMode="adjustResize">
+            <!--
+                Sounds and playlists shared from another app, sent to a playlist of the connected player, which
+                takes what it plays, as from a drop. Playlists of types of their own: CUE, M3U, XSPF, WPL, ASX.
+            -->
+            <intent-filter android:label="@string/share_target">
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+
+                <data android:mimeType="audio/*" />
+                <data android:mimeType="application/x-cue" />
+                <data android:mimeType="application/x-mpegurl" />
+                <data android:mimeType="application/vnd.apple.mpegurl" />
+                <data android:mimeType="application/xspf+xml" />
+                <data android:mimeType="application/vnd.ms-wpl" />
+                <data android:mimeType="video/x-ms-asf" />
+            </intent-filter>
+        </activity>
+
+        <!-- The settings of a player, over the list; a second tap on the way to them opens no second ones. -->
+        <activity
+            android:name=".PlayerEditActivity"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:windowSoftInputMode="adjustResize" />
+
+        <!-- What the app has of others: the list, and over it the license of one. -->
+        <activity
+            android:name=".LicensesActivity"
+            android:exported="false"
+            android:launchMode="singleTop" />
+
+        <activity
+            android:name=".LicenseActivity"
+            android:exported="false"
+            android:launchMode="singleTop" />
+
+        <!-- Not for other apps: the system reaches the session through its notification, not this service. -->
+        <service
+            android:name=".playback.PlaybackService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback">
+            <intent-filter>
+                <action android:name="androidx.media3.session.MediaSessionService" />
+            </intent-filter>
+        </service>
+
+        <!--
+            Open, for the system sends the call state to the manifest's receivers alone, the app closed too;
+            the broadcast is protected: no other app can send it.
+        -->
+        <receiver
+            android:name=".calls.CallReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.PHONE_STATE" />
+            </intent-filter>
+        </receiver>
+
+        <!-- The buttons of those notifications. -->
+        <receiver
+            android:name=".calls.CallActionReceiver"
+            android:exported="false" />
+
+        <!-- The transfers: the system runs their jobs, and their notifications' buttons cancel or continue them. -->
+        <service
+            android:name=".transfers.TransferJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
+        <receiver
+            android:name=".transfers.TransferActionReceiver"
+            android:exported="false" />
+    </application>
+
+</manifest>

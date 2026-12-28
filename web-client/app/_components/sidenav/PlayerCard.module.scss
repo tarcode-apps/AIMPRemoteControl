@@ -8,31 +8,83 @@
 .card {
     display: flex;
     align-items: center;
-    // The icon and the text where the rows below have theirs.
-    gap: 20px;
-    width: 100%;
     min-height: 64px;
-    padding: 8px 16px;
     border-radius: 16px;
     background: var(--color-surface-raised);
+
+    // The button that opens what is known of the player is the card to the eye: its hover, press and focus show on
+    // all of it, the button at its end included.
+    @include mixins.hover-capable {
+        &:has(.about:enabled:hover) {
+            background-image: linear-gradient(var(--color-hover), var(--color-hover));
+        }
+    }
+
+    &:has(.about[data-pressed]) {
+        background-image: linear-gradient(var(--color-pressed), var(--color-pressed));
+    }
+
+    &:has(.about:focus-visible) {
+        outline: 2px solid var(--color-accent);
+        outline-offset: -2px;
+    }
+}
+
+// All of the card but the button at its end, where there is one.
+.about {
+    display: flex;
+    align-items: center;
+    align-self: stretch;
+    // The icon and the text where the rows below have theirs.
+    gap: 20px;
+    flex: 1;
+    min-width: 0;
+    padding: 8px 16px;
+    border-radius: inherit;
     text-align: left;
-    transition: background-color 0.15s;
 
     &:disabled {
         cursor: default;
     }
 
-    @include mixins.hover-capable {
-        &:enabled:hover {
-            background-image: linear-gradient(var(--color-hover), var(--color-hover));
-        }
-    }
-
     &:focus-visible {
-        outline: 2px solid var(--color-accent);
-        outline-offset: -2px;
+        outline: none;
     }
 }
+
+.disconnect {
+    margin-right: 8px;
+}
+
+.icon {
+    position: relative;
+    display: flex;
+    flex: none;
+}
+
+// A newer plugin is out or a device waits: a dot on the icon's corner, cut out of the card.
+.badge {
+    position: absolute;
+    top: -2px;
+    right: -2px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--color-accent);
+    box-shadow: 0 0 0 2px var(--color-surface-raised);
+
+    // To be noticed: as the drawer opens, once it has slid in, and beside the page as the dot appears.
+    @include mixins.waiting-rings(4.5, $line: 2px, $opacity: 1, $count: 2, $delay: 0.25s);
+
+    @include mixins.drawer-modal {
+        &:not(.shown)::before,
+        &:not(.shown)::after {
+            animation: none;
+        }
+    }
+}
+
+@include mixins.waiting-ring-keyframes;
 
 .logo {
     flex: none;
@@ -60,29 +112,155 @@
     color: var(--color-text-secondary);
 }
 
+// What is known of the player: its rows span the width, and the button of its menu stands over their ends. No room is
+// kept for a scrollbar while nothing scrolls, which would leave both off the edge.
+.dialog {
+    --dialog-scrollbar-gutter: auto;
+}
+
+// The logo or the icon the player has in the app, before the title of what is known of it.
+.dialogIcon {
+    --icon-size: 40px;
+
+    display: flex;
+    color: var(--color-accent);
+}
+
 .facts {
+    margin: 0;
+}
+
+// An icon, a term over its value, and what can be done about it at the end. The icons stand in a column as wide as
+// the logo before the title, under its middle, so that all the text starts where the title does, as the rows of the
+// devices do after their circles.
+.fact {
     display: grid;
-    grid-template-columns: auto 1fr;
-    gap: 8px 24px;
-    margin: 8px 0 0;
+    grid-template-columns: 40px minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 16px;
+    padding: 8px 0;
+}
 
-    dt {
+.factIcon {
+    grid-column: 1;
+    grid-row: 1 / span 2;
+    justify-self: center;
+    color: var(--color-text-secondary);
+}
+
+.term {
+    grid-column: 2;
+    margin: 0;
+    font-size: 13px;
+    line-height: 18px;
+    color: var(--color-text-secondary);
+}
+
+.definition {
+    grid-column: 2;
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
+// The text buttons' own padding goes past the edge, so that their text ends where the rest does.
+.factEnd {
+    grid-column: 3;
+    grid-row: 1 / span 2;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-right: -12px;
+}
+
+.factButton {
+    @include mixins.wide-row-button;
+
+    .factEnd {
+        margin-right: 0;
         color: var(--color-text-secondary);
-    }
-
-    dd {
-        margin: 0;
-        overflow-wrap: anywhere;
     }
 }
 
+// Under the value, up to the end of the row, its text where the value starts.
+.waiting {
+    grid-column: 2 / -1;
+    justify-self: start;
+    margin: 4px 0 0 -8px;
+    padding: 2px 8px;
+    border-radius: 10px;
+    background: var(--color-accent);
+    color: var(--color-on-fill);
+    font-size: 12px;
+    font-weight: var(--font-weight-medium);
+}
+
+// The newer plugin: a row of the facts in a tinted block, its icon and text where theirs are.
+.update {
+    display: flex;
+    flex-direction: column;
+    margin: 0 -12px 8px;
+    padding: 4px 12px;
+    border-radius: 12px;
+    background: var(--color-selection-soft);
+}
+
+.updateIcon {
+    grid-column: 1;
+    grid-row: 1 / span 2;
+    justify-self: center;
+    color: var(--color-accent);
+}
+
+.updateTitle {
+    grid-column: 2;
+    margin: 0;
+    font-size: 16px;
+    line-height: 22px;
+    font-weight: var(--font-weight-medium);
+}
+
+.updateActions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 4px;
+    margin-right: -4px;
+}
+
+// Beside the button that closes the dialog, where the text of the rows starts; quieter than the buttons.
+// A low window has them at the bottom, the button being in the title's line.
 .links {
     display: flex;
     flex-wrap: wrap;
-    gap: 8px 24px;
-    margin: 20px 0 0;
+    align-self: center;
+    gap: 4px 16px;
+    margin: 0 auto 0 8px;
+    font-size: 14px;
 
+    @include mixins.low-and-wide {
+        margin: 0;
+    }
+
+    // Wider than the text, so that the hover shows around it.
     a {
-        color: var(--color-accent);
+        margin: -2px -4px;
+        padding: 2px 4px;
+        border-radius: 4px;
+        color: var(--color-text-secondary);
+        text-decoration: underline;
+        text-underline-offset: 3px;
+
+        @include mixins.hover-capable {
+            &:hover {
+                background: var(--color-hover);
+            }
+        }
+
+        &:active {
+            background: var(--color-pressed);
+        }
+
+        &:focus-visible {
+            outline: 2px solid var(--color-accent);
+        }
     }
 }

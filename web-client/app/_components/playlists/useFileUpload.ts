@@ -1,5 +1,7 @@
 'use client';
 
+import { uploadPicked, useFormats } from '@/app/_api/files';
+import { useTransport, type PickSource } from '@/app/_api/helpers/transport';
 import { useSettings } from '@/app/_api/settings';
 import type { Playlist, UploadFile, UploadTarget } from '@/app/_api/types';
 import { useUploads } from '@/app/_state/Uploads';
@@ -17,11 +19,21 @@ export function useFileUpload() {
     const uploads = useUploads();
     const toast = useToast();
     const showError = useErrorToast();
+    const formats = useFormats().data;
+    const transport = useTransport();
 
-    // Why no files may go into the playlist, or into a new one; null when they may.
+    // Why no files may be dropped into the playlist, or into a new one; null when
+    // they may.
     const refusal = (playlist: Playlist | null) => {
         if (!settings?.permissions.uploadTracks) return t('upload.disabled');
-        return playlist?.readOnly ? t('upload.readOnly') : null;
+        if (playlist?.readOnly) return t('upload.readOnly');
+        if (transport?.sendFiles) return null;
+        return t(transport?.picker ? 'upload.pickInstead' : 'upload.unavailable');
+    };
+
+    // Where the transport has the user pick the files, and sends them itself.
+    const pick = (target: UploadTarget, source: PickSource) => {
+        uploadPicked(target, formats?.audio ?? [], source).catch(showError);
     };
 
     // Why these files cannot go up in one request; null when they can.
@@ -51,5 +63,5 @@ export function useFileUpload() {
             else uploads.start(target, files, onUploaded);
         }, showError);
 
-    return { refusal, filesRefusal, drop, start: uploads.start };
+    return { refusal, filesRefusal, drop, start: uploads.start, pick };
 }

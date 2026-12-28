@@ -1,13 +1,11 @@
 import type { NextConfig } from 'next';
-import { createRequire } from 'node:module';
-import { dirname } from 'node:path';
 import WebpackLicensePlugin from 'webpack-license-plugin';
 
-const require = createRequire(import.meta.url);
-
-const fontPackages = ['@fontsource-variable/material-symbols-outlined'].map(name =>
-    dirname(require.resolve(`${name}/package.json`)),
-);
+// The build fails on a package that ships no text of its licence.
+function licenseText(p: { name: string; licenseText: string | null }): string {
+    if (!p.licenseText) throw new Error(`No licence text in ${p.name}`);
+    return p.licenseText;
+}
 
 const isDev = process.env.NODE_ENV === 'development';
 
@@ -49,7 +47,6 @@ const nextConfig: NextConfig = {
             config.plugins.push(
                 new WebpackLicensePlugin({
                     includeNoticeText: true,
-                    includePackages: () => fontPackages,
                     additionalFiles: {
                         'static/third-party-licenses.txt': packages =>
                             packages
@@ -59,7 +56,7 @@ const nextConfig: NextConfig = {
                                         `${p.name}@${p.version}`,
                                         noticesRule,
                                         '',
-                                        p.licenseText,
+                                        licenseText(p),
                                         ...(p.noticeText ? ['', p.noticeText] : []),
                                         '',
                                     ].join('\n'),

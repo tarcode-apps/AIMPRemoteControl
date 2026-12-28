@@ -3,9 +3,9 @@
 #include <optional>
 #include <string>
 
-#include "player/albumArt.h"
-#include "apiController.h"
 #include "helpers/coverIndex.h"
+#include "player/albumArt.h"
+#include "server/apiController.h"
 
 class IAIMPCore;
 class IAIMPFileInfo;

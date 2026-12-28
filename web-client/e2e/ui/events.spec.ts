@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { defaultPluginSettings, restartThrowawayPlayer } from '../lib/aimp';
+import { defaultPluginSettings, restartThrowawayPlayer } from '@plugin-tests/lib/aimp';
 import { expect, test } from './fixtures';
 import { PlaylistScreen } from './pages/playlist-screen';
 import { t, textPattern } from './strings';
@@ -69,6 +69,8 @@ test.describe('events', () => {
         await app.goto('/');
         const banner = page.getByTestId('connection-banner');
         await expect(banner).toBeHidden();
+        // The queries go once the stream is open.
+        await expect(player.title).toHaveText('Alpha');
 
         // As the player's address stops answering; the open stream is not cut.
         await page.route('**/api/v1/**', route => route.abort('connectionrefused'));

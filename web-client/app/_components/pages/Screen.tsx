@@ -1,11 +1,18 @@
 'use client';
 
+import { useMediaQuery } from '@/app/_hooks/useMediaQuery';
 import { useNavigation } from '@/app/_state/Navigation';
+import { media } from '@/app/_styles/media';
+import ArrowBackIcon from '@iconify-icons/material-symbols/arrow-back';
+import MenuIcon from '@iconify-icons/material-symbols/menu';
 import clsx from 'clsx';
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { IconButton } from '../buttons';
-import { Icon } from '../icons';
+import { DialogHostContext } from '../dialogs';
+import { Icon, type IconSvg } from '../icons';
+import { usePlayerPanel } from '../player';
 import { useDrawer } from '../sidenav';
 import styles from './Screen.module.scss';
 
@@ -18,7 +25,7 @@ export type ScreenProps = {
     // Shows a back arrow that does this instead of the usual navigation.
     onBack?(): void;
     // Another icon and title for that button, such as an arrow up a folder.
-    backIcon?: string;
+    backIcon?: IconSvg;
     backTitle?: string;
     actions?: ReactNode;
     // A strip under the app bar for a state the whole list is in.
@@ -36,7 +43,7 @@ export function Screen({
     tabs,
     search,
     onBack,
-    backIcon = 'arrow_back',
+    backIcon = ArrowBackIcon,
     backTitle,
     actions,
     notice,
@@ -48,8 +55,35 @@ export function Screen({
     const { goBack, takeScreenFocus } = useNavigation();
     const { t } = useTranslation();
     const root = useRef<HTMLDivElement>(null);
-    const hasToolbar = toolbar != null;
     const withPlayer = player ?? !secondary;
+    // On a phone held sideways a screen that keeps the mini player has its
+    // toolbar in the mini player's bar, which goes up with the sheet; the screen
+    // then has no bar of its own at the bottom. A pull on the toolbar pulls the sheet.
+    const { toolbarSlot, toolbarGesture } = usePlayerPanel();
+    const barMerged = useMediaQuery(media.barMerged);
+    const toolbarInPlayer = toolbar != null && withPlayer && barMerged && toolbarSlot !== null;
+    const hasToolbar = toolbar != null && !toolbarInPlayer;
+
+    // The toolbar keeps one place in the tree wherever it shows, so that what it
+    // has open, such as a dialog with what was typed in it, outlives a turn of the
+    // phone: it is drawn in an element of its own, which goes from the one bar to
+    // the other. Its dialogs stand in the screen, as moving one would close it.
+    const [places, setPlaces] = useState<{ toolbar: HTMLElement; dialogs: HTMLElement } | null>(null);
+    const footer = useRef<HTMLElement>(null);
+    const takePlaces = useCallback((dialogs: HTMLElement | null) => {
+        if (!dialogs) return;
+        const place = document.createElement('div');
+        place.className = styles.place;
+        setPlaces({ toolbar: place, dialogs });
+        return () => place.remove();
+    }, []);
+    useLayoutEffect(() => {
+        const bar = toolbarInPlayer ? toolbarSlot : footer.current;
+        if (!places || !bar || places.toolbar.parentElement === bar) return;
+        // A menu closes without a word when its element is moved; closed first, it tells.
+        places.toolbar.querySelectorAll<HTMLElement>(':popover-open').forEach(shown => shown.hidePopover());
+        bar.append(places.toolbar);
+    }, [places, toolbarInPlayer, toolbarSlot]);
 
     // The focus asked for this screen goes to its list, else to the screen itself;
     // checked after each render, as the asking may come before the screen shows.
@@ -83,11 +117,11 @@ export function Screen({
                         className={clsx(styles.nav, detail && styles.navDocked)}
                         onClick={onBack ?? goBack}
                     >
-                        <Icon>{backIcon}</Icon>
+                        <Icon icon={backIcon} />
                     </IconButton>
                 ) : (
                     <IconButton title={t('nav.menu')} className={styles.nav} onClick={open}>
-                        <Icon>menu</Icon>
+                        <Icon icon={MenuIcon} />
                     </IconButton>
                 )}
                 {tabs && <div className={styles.tabs}>{tabs}</div>}
@@ -111,7 +145,18 @@ export function Screen({
                 </div>
             )}
             <div className={styles.body}>{children}</div>
-            {hasToolbar && <footer className={styles.toolbar}>{toolbar}</footer>}
+            {toolbar != null && (
+                <footer ref={footer} className={clsx(styles.toolbar, toolbarInPlayer && styles.away)} />
+            )}
+            {toolbar != null &&
+                places &&
+                createPortal(
+                    <div className={styles.place} {...(toolbarInPlayer ? toolbarGesture : undefined)}>
+                        <DialogHostContext value={places.dialogs}>{toolbar}</DialogHostContext>
+                    </div>,
+                    places.toolbar,
+                )}
+            <div ref={takePlaces} className={styles.place} />
         </div>
     );
 }

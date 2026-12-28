@@ -1,0 +1,222 @@
+@use "../../_styles/mixins" as mixins;
+
+// The blocks of the devices span the width: no room is kept for a scrollbar while nothing scrolls, so that they stand
+// in the middle.
+.dialog {
+    --dialog-scrollbar-gutter: auto;
+}
+
+.heading {
+    display: block;
+    margin: 16px 0 4px;
+    font-size: 14px;
+    font-weight: var(--font-weight-medium);
+    color: var(--color-text-secondary);
+}
+
+.empty {
+    margin: 8px 0;
+    color: var(--color-text-secondary);
+}
+
+.requests,
+.sessions {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+// The kind of a device, in a circle before its name: a tint of the accent, which shows on the dialog and on the
+// block of a request alike, in both themes.
+.avatar {
+    --icon-size: 22px;
+
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--color-accent) 18%, transparent);
+    color: var(--color-accent);
+}
+
+// A device that waits, in a tinted block a little wider than the rows below, its
+// icon and text where theirs are.
+.request {
+    margin: 8px -12px 0;
+    padding: 12px 12px 4px;
+    border-radius: 16px;
+    background: var(--color-selection-soft);
+
+    // Without the buttons.
+    &[data-allowed] {
+        padding-bottom: 12px;
+    }
+
+    // Opens the dialog of the device.
+    &[data-pressable] {
+        cursor: pointer;
+
+        @include mixins.hover-capable {
+            &:hover {
+                background-image: linear-gradient(var(--color-hover) 0 0);
+            }
+        }
+    }
+
+    &[data-pressed] {
+        background-image: linear-gradient(var(--color-pressed) 0 0);
+    }
+}
+
+// The icon of an allowed device sends out rings until the device comes, as the
+// device's own screen does while it waits; within the padding of the block.
+.kind {
+    position: relative;
+    display: flex;
+    flex: none;
+
+    &[data-waiting] {
+        @include mixins.waiting-rings(1.5);
+    }
+}
+
+@include mixins.waiting-ring-keyframes;
+
+.row {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+}
+
+// The row of a connected device, which opens it.
+.sessionRow {
+    @include mixins.wide-row-button;
+
+    display: flex;
+    align-items: center;
+    gap: 16px;
+}
+
+.head {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.label {
+    font-size: 13px;
+    color: var(--color-text-secondary);
+}
+
+.name {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
+    font-weight: var(--font-weight-medium);
+    overflow-wrap: anywhere;
+}
+
+.chip {
+    padding: 0 6px;
+    border: 1px solid var(--color-accent);
+    border-radius: 8px;
+    font-size: 11px;
+    line-height: 16px;
+    color: var(--color-accent);
+}
+
+.details {
+    font-size: 13px;
+    color: var(--color-text-secondary);
+    overflow-wrap: anywhere;
+}
+
+.chevron {
+    color: var(--color-text-secondary);
+}
+
+.actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    padding-top: 8px;
+}
+
+// What is to be known before the device is let in or put out: a tinted block a little wider than the rest, its icon
+// under the middle of the device's and its text where the name of the device starts.
+.note {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    margin: 8px -12px;
+    padding: 12px;
+    border-radius: 16px;
+    background: var(--color-selection-soft);
+}
+
+// A column as wide as the circle of the device's icon.
+.noteIcon {
+    --icon-size: 24px;
+
+    display: flex;
+    justify-content: center;
+    flex: none;
+    width: 40px;
+    color: var(--color-accent);
+}
+
+.noteText {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
+.noteHint {
+    font-size: 14px;
+    color: var(--color-text-secondary);
+}
+
+.nameField {
+    width: 100%;
+}
+
+// Apart from what the buttons of the dialog save or allow, under it.
+.apart {
+    width: 100%;
+    margin-top: 16px;
+}
+
+.permissions {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+// As in the player's Android app: a switch stands after its label.
+.permission {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    min-height: 44px;
+    cursor: pointer;
+
+    &[data-disabled] {
+        color: var(--color-text-secondary);
+        cursor: default;
+    }
+}
+
+.error {
+    margin: 8px 0;
+    color: var(--color-accent);
+}

@@ -20,6 +20,28 @@ export class HttpError extends Error {
     }
 }
 
+// The Android app did not save a file: the user did not let it write to the
+// device's storage, or it could not.
+export class AppSaveError extends Error {
+    constructor(readonly reason: 'denied' | 'failed') {
+        super(`The app did not save the file: ${reason}`);
+        this.name = 'AppSaveError';
+    }
+}
+
+// The Android app did not send files: it could not, the user picked more `files`
+// than it sends at once, its `limit`, or a folder with no file in it.
+export class AppUploadError extends Error {
+    constructor(
+        readonly reason: 'failed' | 'tooMany' | 'empty',
+        readonly files = 0,
+        readonly limit?: number,
+    ) {
+        super(`The app did not send the files: ${reason}`);
+        this.name = 'AppUploadError';
+    }
+}
+
 export class NetworkError extends Error {
     constructor(cause: unknown) {
         super('Network error', { cause });
@@ -49,5 +71,10 @@ export function errorMessage(error: unknown, t: TFunction): string {
             ? t(`errors.status.${error.status}`)
             : t('errors.http', { status: error.status });
     if (error instanceof NetworkError) return t('errors.network');
+    if (error instanceof AppSaveError) return t(`errors.appSave.${error.reason}`);
+    if (error instanceof AppUploadError) {
+        if (error.reason === 'tooMany') return t('upload.tooManyInApp', { files: error.files, limit: error.limit });
+        return t(error.reason === 'empty' ? 'upload.nothing' : 'errors.appUpload');
+    }
     return error instanceof Error ? error.message : String(error);
 }

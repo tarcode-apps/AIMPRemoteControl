@@ -1,4 +1,6 @@
+import type { Locator } from '@playwright/test';
 import { expect, test } from './fixtures';
+import { textBaseline } from './pages/app';
 import { EffectsPage } from './pages/effects-page';
 import { t } from './strings';
 
@@ -30,8 +32,7 @@ test.describe('equalizer', () => {
         expect(shown).toBeLessThan(8);
         await expect.poll(() => api.effects().then(state => state.equalizer.bands[0].gain)).toBeCloseTo(shown, 1);
 
-        // From band 5 at -6 dB to band 9 at +6 dB in one movement: the bands between
-        // get the gains in between.
+        // In one movement: the bands between get the gains in between.
         await effects.stroke([await effects.pointAt(5, -6), await effects.pointAt(9, 6)]);
         await expect
             .poll(async () => (await api.effects()).equalizer.bands.slice(5, 10).map(band => band.gain))
@@ -91,6 +92,24 @@ test.describe('equalizer', () => {
         await expect(effects.dialog).toBeHidden();
         await expect.poll(() => api.effects().then(state => state.equalizer.preset)).toBe('Rock');
         await expect(effects.subtitle).toHaveText('Rock');
+    });
+
+    test('a phone held sideways shows the equalizer whole, and the presets with all of their title on one line', async ({
+        app,
+        page,
+    }) => {
+        test.skip(app.drawerDocked, 'a phone is what is held sideways');
+        // As low as the bars of the system leave a small phone.
+        await page.setViewportSize({ width: 850, height: 330 });
+        await expect.poll(() => effects.area.evaluate(area => area.scrollHeight - area.clientHeight)).toBe(0);
+
+        await effects.openPresets();
+        const title = effects.dialog.getByRole('heading');
+        const line = await textBaseline(title);
+        expect(await textBaseline(effects.dialogButton(t('actions.cancel')))).toBeCloseTo(line, 0);
+        const middle = async (of: Locator) => (await of.boundingBox())!.y + (await of.boundingBox())!.height / 2;
+        const manage = effects.dialog.getByRole('button', { name: t('effects.managePresets') });
+        expect(Math.abs((await middle(manage)) - (await middle(title)))).toBeLessThan(1.5);
     });
 
     test('an effect slider sets its effect and a held one takes it back', async ({ api }) => {
@@ -165,12 +184,25 @@ test.describe('equalizer presets', () => {
         await expect.poll(async () => (await api.effects()).equalizer.bands[0].gain).toBeLessThan(-5);
 
         await effects.managePresets();
-        await effects
-            .presetRow(renamed)
-            .getByRole('button', { name: t('effects.removePreset') })
-            .click();
+        const removeButton = effects.presetRow(renamed).getByRole('button', { name: t('effects.removePreset') });
+        const confirmRemoval = effects.topDialog.getByRole('button', { name: t('actions.delete'), exact: true });
+
+        // A failure is told in the question, and is gone from it the next time.
+        const message = 'The preset is held by the test';
+        const removal = '**/api/v1/effects/presets/remove';
+        await effects.page.route(removal, route =>
+            route.fulfill({ status: 500, json: { error: { code: 'presetFailed', message } } }),
+        );
+        await removeButton.click();
+        await confirmRemoval.click();
+        await expect(effects.topDialog).toContainText(message);
+        await effects.topDialog.getByRole('button', { name: t('actions.cancel') }).click();
+        await effects.page.unroute(removal);
+        await removeButton.click();
         await expect(effects.topDialog).toContainText(t('effects.removePresetConfirm', { name: renamed }));
-        await effects.topDialog.getByRole('button', { name: t('actions.delete'), exact: true }).click();
+        await expect(effects.topDialog).not.toContainText(message);
+
+        await confirmRemoval.click();
         await expect(effects.presetRow(renamed)).toHaveCount(0);
         expect(await api.presetNames()).not.toContain(renamed);
     });

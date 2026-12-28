@@ -55,6 +55,9 @@ namespace player
 
 	PlayerState GetPlayerState(IAIMPCore *core);
 
+	// Whether the player plays or is paused without an item named.
+	bool PlaysUnnamedItem(IAIMPCore *core);
+
 	// Where the player's own window stands: the playing track, or while stopped
 	// the active playlist and its focused item, if any.
 	struct Cursor

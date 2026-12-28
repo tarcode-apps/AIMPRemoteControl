@@ -1,1 +1,2 @@
-export { Icon, type IconProps } from './Icon';
+export { AppSymbolIcon, appSymbolPlay, appSymbolWaves } from './AppSymbolIcon';
+export { Icon, type IconProps, type IconSvg } from './Icon';

@@ -1,6 +1,6 @@
 #include "effectsController.h"
 
-#include "apiErrors.h"
+#include "server/apiErrors.h"
 
 #include <algorithm>
 #include <cctype>
@@ -11,13 +11,13 @@
 #include "helpers/requestHelpers.h"
 #include "mainThreadRunner.h"
 #include "player/effects.h"
-#include "stateUpdateEvents.h"
+#include "player/playerFeatures.h"
+#include "player/stateUpdateEvents.h"
 
 namespace
 {
 	using webapi::OptionalField;
 
-	constexpr double GainRangeDb = 15.0;
 	constexpr std::size_t MaxPresetNameLength = 100;
 
 	std::size_t CharacterCount(const std::string &utf8)
@@ -31,30 +31,40 @@ namespace
 		return std::round(value * 1000.0) / 1000.0;
 	}
 
+	bool Within(double value, const player::ValueRange &range)
+	{
+		return value >= range.Min && value <= range.Max;
+	}
+
 	// A number field within the player's range for it.
-	std::optional<float> RangeField(const nlohmann::json &body, const char *name, double min, double max)
+	std::optional<float> RangeField(const nlohmann::json &body, const char *name, const player::ValueRange &range)
 	{
 		const std::optional<double> value = OptionalField<double>(body, name, &nlohmann::json::is_number);
-		if (value && (*value < min || *value > max))
+		if (value && !Within(*value, range))
 			throw ApiError(400, "invalidBody");
 		return value ? std::optional<float>(static_cast<float>(*value)) : std::nullopt;
 	}
 
-	player::EffectsPatch PatchBody(const nlohmann::json &body)
+	nlohmann::json RangeJson(const player::ValueRange &range)
+	{
+		return {{"min", range.Min}, {"max", range.Max}, {"step", range.Step}};
+	}
+
+	player::EffectsPatch PatchBody(const nlohmann::json &body, const player::SoundRanges &ranges)
 	{
 		if (!body.is_object() || body.empty())
 			throw ApiError(400, "invalidBody");
 		player::EffectsPatch patch;
-		patch.Balance = RangeField(body, "balance", -1, 1);
-		patch.Speed = RangeField(body, "speed", 0.5, 3);
-		patch.Tempo = RangeField(body, "tempo", 0.5, 3);
-		patch.Pitch = RangeField(body, "pitch", -10, 10);
-		patch.Echo = RangeField(body, "echo", 0, 1);
-		patch.Reverb = RangeField(body, "reverb", 0, 1);
-		patch.Flanger = RangeField(body, "flanger", 0, 1);
-		patch.Chorus = RangeField(body, "chorus", 0, 1);
-		patch.TrueBass = RangeField(body, "trueBass", 0, 2);
-		patch.Enhancer = RangeField(body, "enhancer", 1, 5);
+		patch.Balance = RangeField(body, "balance", ranges.Balance);
+		patch.Speed = RangeField(body, "speed", ranges.Speed);
+		patch.Tempo = RangeField(body, "tempo", ranges.Tempo);
+		patch.Pitch = RangeField(body, "pitch", ranges.Pitch);
+		patch.Echo = RangeField(body, "echo", ranges.Echo);
+		patch.Reverb = RangeField(body, "reverb", ranges.Reverb);
+		patch.Flanger = RangeField(body, "flanger", ranges.Flanger);
+		patch.Chorus = RangeField(body, "chorus", ranges.Chorus);
+		patch.TrueBass = RangeField(body, "trueBass", ranges.TrueBass);
+		patch.Enhancer = RangeField(body, "enhancer", ranges.Enhancer);
 		if (!body.contains("equalizer"))
 			return patch;
 
@@ -64,7 +74,7 @@ namespace
 		patch.EqualizerActive = OptionalField<bool>(equalizer, "active", &nlohmann::json::is_boolean);
 		patch.EqualizerAuto = OptionalField<bool>(equalizer, "auto", &nlohmann::json::is_boolean);
 		patch.Preamp = OptionalField<double>(equalizer, "preamp", &nlohmann::json::is_number);
-		if (patch.Preamp && std::fabs(*patch.Preamp) > GainRangeDb)
+		if (patch.Preamp && !Within(*patch.Preamp, ranges.Preamp))
 			throw ApiError(400, "invalidBody");
 		if (!equalizer.contains("bands"))
 			return patch;
@@ -76,7 +86,7 @@ namespace
 				!band["gain"].is_number())
 				throw ApiError(400, "invalidBody");
 			const player::BandGain gain{band["index"].get<int>(), band["gain"].get<double>()};
-			if (gain.Index < 0 || std::fabs(gain.Gain) > GainRangeDb)
+			if (gain.Index < 0 || !Within(gain.Gain, ranges.BandGain))
 				throw ApiError(400, "invalidBody");
 			patch.Bands.push_back(gain);
 		}
@@ -151,9 +161,25 @@ void webapi::EffectsController::Register(IEndpointRouteBuilder &endpoints)
 	endpoints.MapApi(HttpMethod::Get, "/api/v1/effects", [core = FCore, &events = FEvents](const ApiRequest &) -> nlohmann::json
 			   { return ToJson(core, events); });
 
-	endpoints.MapApi(HttpMethod::Patch, "/api/v1/effects", [core = FCore, &events = FEvents](const ApiRequest &request) -> nlohmann::json
+	endpoints.MapApi(HttpMethod::Get, "/api/v1/effects/ranges", [&ranges = FFeatures.Sound](const ApiRequest &) -> nlohmann::json
+			   { return {
+					 {"balance", RangeJson(ranges.Balance)},
+					 {"speed", RangeJson(ranges.Speed)},
+					 {"tempo", RangeJson(ranges.Tempo)},
+					 {"pitch", RangeJson(ranges.Pitch)},
+					 {"echo", RangeJson(ranges.Echo)},
+					 {"reverb", RangeJson(ranges.Reverb)},
+					 {"flanger", RangeJson(ranges.Flanger)},
+					 {"chorus", RangeJson(ranges.Chorus)},
+					 {"trueBass", RangeJson(ranges.TrueBass)},
+					 {"enhancer", RangeJson(ranges.Enhancer)},
+					 {"preamp", RangeJson(ranges.Preamp)},
+					 {"bandGain", RangeJson(ranges.BandGain)},
+				 }; });
+
+	endpoints.MapApi(HttpMethod::Patch, "/api/v1/effects", [core = FCore, &features = FFeatures, &events = FEvents](const ApiRequest &request) -> nlohmann::json
 			   {
-		const player::EffectsPatch patch = PatchBody(request.Body);
+		const player::EffectsPatch patch = PatchBody(request.Body, features.Sound);
 		bool badBand = false;
 		const bool ok = RunOnMainThread(core, [&]
 										{

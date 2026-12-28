@@ -1,0 +1,28 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            // Builds the debug app, installs it on the device over adb (or on the
+            // emulator, started when there is no device) and starts it.
+            "label": "Deploy Android app",
+            "type": "shell",
+            "command": "powershell",
+            "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${workspaceFolder}\\deploy.ps1"],
+            "problemMatcher": [
+                {
+                    "owner": "kotlin",
+                    "fileLocation": "absolute",
+                    "severity": "error",
+                    "pattern": { "regexp": "^e: file:///(.+?):(\\d+):(\\d+) (.*)$", "file": 1, "line": 2, "column": 3, "message": 4 }
+                },
+                {
+                    "owner": "kotlin",
+                    "fileLocation": "absolute",
+                    "severity": "warning",
+                    "pattern": { "regexp": "^w: file:///(.+?):(\\d+):(\\d+) (.*)$", "file": 1, "line": 2, "column": 3, "message": 4 }
+                }
+            ],
+            "group": "build"
+        }
+    ]
+}

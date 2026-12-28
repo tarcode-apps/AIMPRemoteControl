@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <charconv>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -93,16 +94,23 @@ namespace
 			k->Release();
 		}
 
+		// Writes what was set to the disk now, not when the player closes.
+		void Flush() { FConfig->FlushCache(); }
+
 	private:
 		IAIMPCore *FCore;
 		IAIMPServiceConfig *FConfig = nullptr;
 	};
 
 	constexpr const char *KeyPlayerName = R"(AIMPRemoteControl\PlayerName)";
+	constexpr const char *KeyOldAppEnabled = R"(AIMPRemoteControl\OldApp\Enabled)";
 	constexpr const char *KeyAuthEnabled = R"(AIMPRemoteControl\Auth\Enabled)";
 	constexpr const char *KeyAuthUsername = R"(AIMPRemoteControl\Auth\Username)";
 	constexpr const char *KeyAuthHa1 = R"(AIMPRemoteControl\Auth\HA1)";
 	constexpr const char *KeyAuthNonceKey = R"(AIMPRemoteControl\Auth\NonceKey)";
+	constexpr const char *KeyAccessMode = R"(AIMPRemoteControl\Access\Mode)";
+	constexpr const char *KeyAccessNotifyRequests = R"(AIMPRemoteControl\Access\NotifyRequests)";
+	constexpr const char *KeyAccessSessions = R"(AIMPRemoteControl\Access\Sessions)";
 	constexpr const char *KeyFeatPhysicalDeletion = R"(AIMPRemoteControl\Features\PhysicalDeletion)";
 	constexpr const char *KeyFeatDownloadTracks = R"(AIMPRemoteControl\Features\DownloadTracks)";
 	constexpr const char *KeyFeatUploadTracks = R"(AIMPRemoteControl\Features\UploadTracks)";
@@ -110,6 +118,10 @@ namespace
 	constexpr const char *KeyFeatScheduler = R"(AIMPRemoteControl\Features\Scheduler)";
 	constexpr const char *KeyFeatBrowseFiles = R"(AIMPRemoteControl\Features\BrowseFiles)";
 	constexpr const char *KeyNetExcludedInterfaces = R"(AIMPRemoteControl\Network\ExcludedInterfaces)";
+	constexpr const char *KeyUpdatesCheck = R"(AIMPRemoteControl\Updates\Check)";
+	constexpr const char *KeyUpdatesLastCheck = R"(AIMPRemoteControl\Updates\LastCheck)";
+	constexpr const char *KeyUpdatesAvailable = R"(AIMPRemoteControl\Updates\Available)";
+	constexpr const char *KeyUpdatesAvailableDay = R"(AIMPRemoteControl\Updates\AvailableDay)";
 	constexpr char InterfaceListSeparator = '|';
 
 	std::vector<std::string> SplitList(const std::string &joined, char separator)
@@ -168,16 +180,37 @@ Settings Settings::Load(IAIMPCore *core)
 		return s;
 
 	s.PlayerName = Settings::PlayerNameForStorage(store.GetString(KeyPlayerName));
-	s.Auth.Enabled = store.GetInt(KeyAuthEnabled, 0) != 0;
-	s.Auth.Username = store.GetString(KeyAuthUsername);
-	s.Auth.Ha1 = store.GetString(KeyAuthHa1);
-	// Made once and kept at once, so that every reader of the settings signs alike.
-	s.Auth.NonceKey = store.GetString(KeyAuthNonceKey);
-	if (s.Auth.NonceKey.empty())
+	Settings::AuthSettings &auth = s.OldApp.Auth;
+	auth.Enabled = store.GetInt(KeyAuthEnabled, 0) != 0;
+	auth.Username = store.GetString(KeyAuthUsername);
+	auth.Ha1 = store.GetString(KeyAuthHa1);
+	auth.NonceKey = store.GetString(KeyAuthNonceKey);
+	// What a profile does not say yet is decided once and kept at once, before the nonce key below makes every
+	// profile look like one a version has run with: 2.0 left its nonce key there at its first start, and 1.3 the
+	// switch of the password when its options were first applied; a 1.3 whose options never were is not told from
+	// a new player. A new player starts closed to the others and without the old app. One the plugin ran with
+	// keeps what it had: the old app, which may be in use with it, and a mode by its password, which closed it to
+	// the others.
+	const bool earlier = !auth.NonceKey.empty() || store.GetInt(KeyAuthEnabled, -1) != -1;
+	const auto decided = [&](const char *key, bool fallback)
 	{
-		s.Auth.NonceKey = Settings::AuthSettings::NewNonceKey();
-		store.SetString(KeyAuthNonceKey, s.Auth.NonceKey);
+		int value = store.GetInt(key, -1);
+		if (value == -1)
+		{
+			value = fallback ? 1 : 0;
+			store.SetInt(key, value);
+		}
+		return value != 0;
+	};
+	s.OldApp.Enabled = decided(KeyOldAppEnabled, earlier);
+	s.Access.Mode = decided(KeyAccessMode, !earlier || auth.IsActive()) ? AccessMode::Approval : AccessMode::Open;
+	// Made once and kept at once, so that every reader of the settings signs alike.
+	if (auth.NonceKey.empty())
+	{
+		auth.NonceKey = Settings::AuthSettings::NewNonceKey();
+		store.SetString(KeyAuthNonceKey, auth.NonceKey);
 	}
+	s.Access.NotifyRequests = store.GetInt(KeyAccessNotifyRequests, 1) != 0;
 	s.Features.PhysicalDeletion = store.GetInt(KeyFeatPhysicalDeletion, 0) != 0;
 	s.Features.DownloadTracks = store.GetInt(KeyFeatDownloadTracks, 1) != 0;
 	s.Features.UploadTracks = store.GetInt(KeyFeatUploadTracks, 0) != 0;
@@ -185,6 +218,7 @@ Settings Settings::Load(IAIMPCore *core)
 	s.Features.Scheduler = store.GetInt(KeyFeatScheduler, 0) != 0;
 	s.Features.BrowseFiles = store.GetInt(KeyFeatBrowseFiles, 0) != 0;
 	s.Network.ExcludedInterfaces = SplitList(store.GetString(KeyNetExcludedInterfaces), InterfaceListSeparator);
+	s.Updates.Check = store.GetInt(KeyUpdatesCheck, 1) != 0;
 	return s;
 }
 
@@ -198,10 +232,13 @@ void Settings::Save(IAIMPCore *core) const
 		store.Delete(KeyPlayerName);
 	else
 		store.SetString(KeyPlayerName, PlayerName);
-	store.SetInt(KeyAuthEnabled, Auth.Enabled ? 1 : 0);
-	store.SetString(KeyAuthUsername, Auth.Username);
-	store.SetString(KeyAuthHa1, Auth.Ha1);
-	store.SetString(KeyAuthNonceKey, Auth.NonceKey);
+	store.SetInt(KeyOldAppEnabled, OldApp.Enabled ? 1 : 0);
+	store.SetInt(KeyAuthEnabled, OldApp.Auth.Enabled ? 1 : 0);
+	store.SetString(KeyAuthUsername, OldApp.Auth.Username);
+	store.SetString(KeyAuthHa1, OldApp.Auth.Ha1);
+	store.SetString(KeyAuthNonceKey, OldApp.Auth.NonceKey);
+	store.SetInt(KeyAccessMode, Access.Mode == AccessMode::Approval ? 1 : 0);
+	store.SetInt(KeyAccessNotifyRequests, Access.NotifyRequests ? 1 : 0);
 	store.SetInt(KeyFeatPhysicalDeletion, Features.PhysicalDeletion ? 1 : 0);
 	store.SetInt(KeyFeatDownloadTracks, Features.DownloadTracks ? 1 : 0);
 	store.SetInt(KeyFeatUploadTracks, Features.UploadTracks ? 1 : 0);
@@ -212,6 +249,69 @@ void Settings::Save(IAIMPCore *core) const
 		store.Delete(KeyNetExcludedInterfaces);
 	else
 		store.SetString(KeyNetExcludedInterfaces, JoinList(Network.ExcludedInterfaces, InterfaceListSeparator));
+	store.SetInt(KeyUpdatesCheck, Updates.Check ? 1 : 0);
+}
+
+UpdateRecord UpdateRecord::Load(IAIMPCore *core)
+{
+	UpdateRecord r;
+	ConfigStore store(core);
+	if (!store)
+		return r;
+	// Kept as text: a number of the config has 32 bits.
+	const std::string lastCheck = store.GetString(KeyUpdatesLastCheck);
+	std::from_chars(lastCheck.data(), lastCheck.data() + lastCheck.size(), r.LastCheck);
+	r.Available = store.GetString(KeyUpdatesAvailable);
+	r.AvailableDay = store.GetString(KeyUpdatesAvailableDay);
+	return r;
+}
+
+void UpdateRecord::Save(IAIMPCore *core) const
+{
+	ConfigStore store(core);
+	if (!store)
+		return;
+	store.SetString(KeyUpdatesLastCheck, std::to_string(LastCheck));
+	if (Available.empty())
+		store.Delete(KeyUpdatesAvailable);
+	else
+		store.SetString(KeyUpdatesAvailable, Available);
+	if (AvailableDay.empty())
+		store.Delete(KeyUpdatesAvailableDay);
+	else
+		store.SetString(KeyUpdatesAvailableDay, AvailableDay);
+}
+
+std::string LoadStoredSessions(IAIMPCore *core)
+{
+	ConfigStore store(core);
+	return store ? store.GetString(KeyAccessSessions) : std::string();
+}
+
+void SaveStoredSessions(IAIMPCore *core, const std::string &sessions)
+{
+	ConfigStore store(core);
+	if (!store)
+		return;
+	store.SetString(KeyAccessSessions, sessions);
+	// A device that was let in, or one that was put out, stays so if the player does not get to close.
+	store.Flush();
+}
+
+AccessRules Settings::Rules() const
+{
+	return {Access.Mode, Features.DefaultPermissions(), Access.NotifyRequests};
+}
+
+Permissions Settings::FeatureSettings::DefaultPermissions() const
+{
+	Permissions permissions;
+	permissions.PhysicalDeletion = PhysicalDeletion;
+	permissions.DownloadTracks = DownloadTracks;
+	permissions.UploadTracks = UploadTracks;
+	permissions.Scheduler = Scheduler;
+	permissions.BrowseFiles = BrowseFiles;
+	return permissions;
 }
 
 std::string Settings::EffectivePlayerName() const

@@ -28,6 +28,7 @@ import { useOnChange } from '@/app/_hooks/useOnChange';
 import { useFavoriteActions } from '@/app/_state/useFavoriteActions';
 import { useTrackActions } from '@/app/_state/useTrackActions';
 import { media } from '@/app/_styles/media';
+import DeleteIcon from '@iconify-icons/material-symbols/delete';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import clsx from 'clsx';
 import { useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
@@ -75,7 +76,7 @@ export function QueuePage() {
     const rowMenu = useRowMenu((item: QueueItem) => [
         trackActions.infoItem(item),
         favoriteActions.favoriteMenuItem({ ...item, revision: revisions.get(item.playlistId) }),
-        { label: t('queue.remove'), icon: 'delete', onSelect: () => mode.removeFromQueue([item]) },
+        { label: t('queue.remove'), icon: DeleteIcon, onSelect: () => mode.removeFromQueue([item]) },
     ]);
 
     const drag = usePlaylistDrag({
@@ -190,6 +191,7 @@ export function QueuePage() {
             <section
                 ref={scrollRef}
                 className={clsx(styles.page, active.byKeyboard && styles.keyboard)}
+                data-edge-to-edge
                 aria-label={t('screens.queue')}
                 role="listbox"
                 tabIndex={0}
@@ -232,6 +234,7 @@ export function QueuePage() {
                                     id={rowId(index)}
                                     role="option"
                                     data-testid="item-row"
+                                    data-pressable
                                     aria-selected={isActive}
                                     title={item.dead ? t('playlist.dead') : undefined}
                                     className={clsx(

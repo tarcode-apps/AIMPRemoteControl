@@ -1,6 +1,6 @@
 #include "queueController.h"
 
-#include "apiErrors.h"
+#include "server/apiErrors.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -12,7 +12,7 @@
 #include "helpers/requestHelpers.h"
 #include "mainThreadRunner.h"
 #include "player/queue.h"
-#include "stateUpdateEvents.h"
+#include "player/stateUpdateEvents.h"
 
 namespace
 {
@@ -84,11 +84,11 @@ void webapi::QueueController::Register(IEndpointRouteBuilder &endpoints)
 									  { return player::MoveQueueItems(core, move.first, move.second); }));
 		return nlohmann::json::object(); });
 
-	endpoints.MapApi(HttpMethod::Delete, "/api/v1/queue", [core = FCore, &events = FEvents](const ApiRequest &request) -> nlohmann::json
+	endpoints.MapApi(HttpMethod::Delete, "/api/v1/queue", [core = FCore, &features = FFeatures, &events = FEvents](const ApiRequest &request) -> nlohmann::json
 			   {
 		CheckQueueRevision(request.Body, events);
 		ThrowUnlessOk(RunOnMainThread(core, [&]
-									  { return player::ClearQueue(core); }));
+									  { return player::ClearQueue(core, features); }));
 		return nlohmann::json::object(); });
 
 	endpoints.MapApi(HttpMethod::Patch, "/api/v1/queue", [core = FCore](const ApiRequest &request) -> nlohmann::json

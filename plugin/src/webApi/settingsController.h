@@ -2,24 +2,18 @@
 
 #include <nlohmann/json.hpp>
 
-#include "apiController.h"
+#include "server/apiController.h"
 
-struct Settings;
-class SharedSettings;
+struct Permissions;
 
 namespace webapi
 {
 	class SettingsController : public IApiController
 	{
 	public:
-		explicit SettingsController(const SharedSettings &settings) : FSettings(settings) {}
-
 		void Register(IEndpointRouteBuilder &endpoints) override;
 
-		// What the client may know of the plugin's settings.
-		static nlohmann::json ToJson(const Settings &settings);
-
-	private:
-		const SharedSettings &FSettings;
+		// What a client may know of the plugin's settings, with what it may do itself; also the `settings` event.
+		static nlohmann::json ToJson(const Permissions &permissions);
 	};
 }

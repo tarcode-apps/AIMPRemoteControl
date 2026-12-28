@@ -1,0 +1,178 @@
+@use "../../_styles/breakpoints" as breakpoints;
+@use "../../_styles/mixins" as mixins;
+
+// The groups stand one under another on a phone, in two columns where a tablet
+// has the room, and each in a column of its own on a wide screen. The dialog is
+// as wide as its columns need. In a low window they stand one under another
+// again, beside the preview.
+$wide-from: 768px;
+$tall: "(min-height: #{breakpoints.$sideways-max-height + 1px})";
+$two-columns: "(min-width: #{$wide-from}) and #{$tall}";
+$three-columns: "(min-width: #{breakpoints.$drawer-wide-from}) and #{$tall}";
+
+// Its preview stands under the title as close as the title's own lines do;
+// beside the settings, level with the first checkbox of theirs.
+.dialog {
+    --dialog-header-gap: 0px;
+
+    @include mixins.low-and-wide {
+        --dialog-header-gap: 12px;
+    }
+
+    @media (min-width: $wide-from) {
+        --dialog-width: 880px;
+    }
+
+    @media #{$three-columns} {
+        --dialog-width: 1240px;
+    }
+}
+
+.sections {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+        "grouping"
+        "formatting"
+        "view"
+        "playback";
+
+    @media #{$two-columns} {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        grid-template-rows: auto auto 1fr;
+        grid-template-areas:
+            "grouping view"
+            "formatting view"
+            "playback view";
+    }
+
+    @media #{$three-columns} {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        grid-template-rows: auto 1fr;
+        grid-template-areas:
+            "grouping formatting view"
+            "playback formatting view";
+    }
+}
+
+.section {
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+
+.grouping {
+    grid-area: grouping;
+}
+
+.formatting {
+    grid-area: formatting;
+}
+
+.view {
+    grid-area: view;
+}
+
+.playback {
+    grid-area: playback;
+}
+
+// A group stands a little apart from the one above it; a line parts it from the
+// column before it.
+@mixin beside {
+    margin: 0 0 0 24px;
+    padding: 0 0 0 24px;
+    border-left: 1px solid var(--color-divider);
+}
+
+.formatting,
+.view,
+.playback {
+    margin-top: 8px;
+}
+
+@media #{$two-columns} {
+    .view {
+        @include beside;
+    }
+}
+
+@media #{$three-columns} {
+    .formatting {
+        @include beside;
+    }
+}
+
+// The checkbox that makes the group the playlist's own, in the colour of the
+// player's own captions.
+.head {
+    font-weight: var(--font-weight-medium);
+    color: var(--color-accent);
+}
+
+// Under the setting it depends on, by the width of a checkbox and the gap after it.
+.indent {
+    margin-left: 36px;
+}
+
+.field {
+    margin-bottom: 8px;
+}
+
+.fieldLabel {
+    display: block;
+    margin-top: 6px;
+    font-size: 12px;
+    color: var(--color-text-secondary);
+}
+
+// The tempo of the playlist: its slider and, at the end of the row, what it is set to.
+.tempo {
+    // The dialog is of the colour a slider draws the rest of its track in.
+    --slider-track-color: color-mix(in srgb, var(--color-text) 18%, transparent);
+
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    min-height: 44px;
+}
+
+.tempoValue {
+    flex: none;
+    min-width: 3.2em;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    color: var(--color-text-secondary);
+}
+
+.error {
+    margin: 8px 0 0;
+    color: var(--color-accent);
+}
+
+// The first rows of the playlist on the page's own ground. They are the list's
+// own rows, which take their place from these, and are only looked at.
+.preview {
+    --row-inset: 0px;
+    --row-padding: 16px;
+
+    border-radius: 8px;
+    background: var(--color-bg);
+    overflow: hidden;
+    pointer-events: none;
+
+    @include mixins.drawer-modal {
+        --row-padding: 12px;
+    }
+}
+
+// Where it scrolls away with the settings, it stands apart from them as it does above them.
+.scrolled {
+    margin-bottom: 8px;
+}
+
+// The list places its rows itself, each from the top of its box.
+.previewSlot {
+    position: relative;
+}

@@ -90,6 +90,47 @@ namespace
 		return std::filesystem::exists(std::filesystem::symlink_status(path, ec));
 	}
 
+	// Fails when the new name is taken.
+	bool RenameToNew(const std::filesystem::path &file, const std::filesystem::path &target)
+	{
+#ifdef _WIN32
+		// Not over an empty file created to hold the name: antivirus and the like
+		// open a file as soon as it is there, and Windows replaces no open one.
+		return ::MoveFileExW(file.c_str(), target.c_str(), 0) != 0;
+#else
+		if (!CreateNewFile(target))
+			return false;
+		std::error_code ec;
+		std::filesystem::rename(file, target, ec);
+		if (!ec)
+			return true;
+		std::filesystem::remove(target, ec);
+		return false;
+#endif
+	}
+
+	// The first of `folder / name`, "name (2)", "name (3)"… that `take` takes;
+	// empty when it fails on a free one.
+	template <typename Take>
+	std::filesystem::path TakeUniqueName(const std::filesystem::path &folder, const std::filesystem::path &name, Take take)
+	{
+		for (int n = 1;; ++n)
+		{
+			std::filesystem::path target = folder / name;
+			if (n > 1)
+			{
+				std::filesystem::path numbered = name.stem();
+				numbered += " (" + std::to_string(n) + ")";
+				numbered += name.extension();
+				target = folder / numbered;
+			}
+			if (take(target))
+				return target;
+			if (!Taken(target))
+				return {};
+		}
+	}
+
 	// `parent / name`, numbered like CreateUniqueFile and created here, so that no
 	// other upload takes it; empty when it could not be created.
 	std::filesystem::path CreateUniqueFolder(const std::filesystem::path &parent, const std::filesystem::path &name)
@@ -141,21 +182,13 @@ std::string player::SanitizeFileName(const std::string &utf8)
 
 std::filesystem::path player::CreateUniqueFile(const std::filesystem::path &folder, const std::filesystem::path &name)
 {
-	for (int n = 1;; ++n)
-	{
-		std::filesystem::path target = folder / name;
-		if (n > 1)
-		{
-			std::filesystem::path numbered = name.stem();
-			numbered += " (" + std::to_string(n) + ")";
-			numbered += name.extension();
-			target = folder / numbered;
-		}
-		if (CreateNewFile(target))
-			return target;
-		if (!Taken(target))
-			return {};
-	}
+	return TakeUniqueName(folder, name, CreateNewFile);
+}
+
+std::filesystem::path player::RenameToUnique(const std::filesystem::path &file, const std::filesystem::path &name)
+{
+	return TakeUniqueName(file.parent_path(), name, [&](const std::filesystem::path &target)
+						  { return RenameToNew(file, target); });
 }
 
 // A relative folder would be the player's working one.

@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Forum topic
+    url: https://aimp.ru/forum/index.php?topic=78138.0
+    about: Questions and discussion, in Russian.
+  - name: Vulnerability
+    url: https://github.com/tarcode-apps/AIMPRemoteControl/security/advisories/new
+    about: Report it privately, not in a public issue.

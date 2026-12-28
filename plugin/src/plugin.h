@@ -1,19 +1,26 @@
 #pragma once
 
+#include "access/accessControl.h"
 #include "apiPlugin.h"
 #include "IUnknownImpl.h"
-#include "listenerStatus.h"
 #include "networkWatcher.h"
-#include "optionsFrame.h"
+#include "oldApp/oldApp.h"
 #include "player/playerFeatures.h"
-#include "rpcApi/helpers/remoteControlIdManager.h"
-#include "remoteControlServer.h"
-#include "serviceDiscoveryServer.h"
-#include "sleepTimer.h"
-#include "stateUpdateEvents.h"
+#include "player/sleepTimer.h"
+#include "player/stateUpdateEvents.h"
+#include "server/listenerStatus.h"
+#include "server/mdnsAnnouncer.h"
+#include "server/ownHostNames.h"
+#include "server/remoteControlServer.h"
+#include "settings.h"
+#include "ui/accessNotifier.h"
+#include "ui/optionsFrame.h"
+#include "updates/updateCheck.h"
 #include "webApi/helpers/coverIndex.h"
 
 #include <memory>
+#include <mutex>
+#include <thread>
 
 class AIMPPlugin : public IUnknownImpl<IAIMPPlugin>
 {
@@ -29,14 +36,26 @@ private:
 	player::PlayerFeatures FFeatures;
 	ListenerStatus FListenerStatus;
 	OptionsFrame *FOptionsFrame = nullptr;
-	AIMPServiceDiscoveryServer FDiscoveryServer;
+	OldApp FOldApp;
+	MdnsAnnouncer FMdnsAnnouncer;
 	std::unique_ptr<AIMPRemoteControlServer> FRemoteControlServer;
-	RemoteControlIdManager FIdManager;
+	// The names of the computer, which the server checks requests by and the options page shows. Made by Initialize
+	// and kept to the end: the page may still ask after Finalize.
+	std::unique_ptr<OwnHostNames> FHostNames;
 	SharedSettings FSettings;
+	AccessControl FAccess;
+	// Held by the tasks that tell it of a request too: one may run after Finalize.
+	std::shared_ptr<AccessNotifier> FNotifier;
+	// Held from the reading of the sessions to the posting of their save, so that the saves run in the order of
+	// what they hold.
+	std::mutex FSessionSaveOrder;
+	// Looks at the requests now and then: one that grew too old is noticed only when the list is looked at.
+	std::jthread FRequestSweep;
 	NetworkWatcher FNetworkWatcher;
 	StateUpdateEvents FStateEvents;
 	std::unique_ptr<webapi::CoverIndex> FCoverIndex;
 	SleepTimer FSleepTimer;
+	UpdateCheck FUpdates;
 };
 
 // Export

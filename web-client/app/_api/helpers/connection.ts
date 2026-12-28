@@ -23,16 +23,28 @@ const initial: Connection = { online: true, checking: false, closed: false, retr
 let current = initial;
 const listeners = new Set<() => void>();
 let handlers: Handlers | undefined;
+// Queries wait for the event stream to open first: what changes while they are
+// answered is then told by it.
+let queriesStarted = false;
+
+const tellQueries = () => onlineManager.setOnline(queriesStarted && current.online);
 
 // The browser's own online events know nothing of a player in the local
 // network, which needs neither the internet nor DNS: queries pause and resume
 // by the connection to the player alone.
 onlineManager.setEventListener(() => undefined);
+tellQueries();
 
 export function updateConnection(change: Partial<Connection>) {
     current = { ...current, ...change };
-    onlineManager.setOnline(current.online);
+    tellQueries();
     for (const listener of listeners) listener();
+}
+
+// The stream opened, or the player refused the page and there is none to wait for.
+export function startQueries() {
+    queriesStarted = true;
+    tellQueries();
 }
 
 export function connectionState(): Connection {

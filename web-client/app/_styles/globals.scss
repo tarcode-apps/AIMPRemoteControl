@@ -1,18 +1,6 @@
-@use "@fontsource-utils/scss" as fontsource;
-@use "@fontsource-variable/material-symbols-outlined/scss" as material-symbols;
 @use "colors";
 @use "mixins";
 @use "typography";
-
-@include fontsource.faces(
-    $metadata: material-symbols.$metadata,
-    $directory: "~@fontsource-variable/material-symbols-outlined/files",
-    $axes: (
-        fill,
-        wght,
-    ),
-    $display: block
-);
 
 // Registered so that a script reading it through getComputedStyle gets a resolved
 // length instead of the raw calc() expression.
@@ -20,6 +8,103 @@
     syntax: "<length>";
     inherits: true;
     initial-value: 0px;
+}
+
+// How far the player's sheet is up, 0 to 1. Registered so that it can be
+// animated: what the sheet draws by it moves as the sheet does, whether a
+// finger pulls it or it slides on its own. Not inherited: it changes every
+// frame, and an inherited value would have every element of the player's styled
+// anew each time. The few that use it, and those on the way down to them, take
+// it with `inherit`.
+@property --sheet-progress {
+    syntax: "<number>";
+    inherits: false;
+    initial-value: 0;
+}
+
+// What PlayerPanel.tsx measures for the sheet's way, in px. Numbers whose start
+// values make the way end where it does without them: before the first measure,
+// as on a page opened with the player up, the cover is in its place, square.
+@property --sheet-way {
+    syntax: "<number>";
+    inherits: true;
+    initial-value: 0;
+}
+
+@property --cover-x {
+    syntax: "<number>";
+    inherits: true;
+    initial-value: 0;
+}
+
+@property --cover-y {
+    syntax: "<number>";
+    inherits: true;
+    initial-value: 0;
+}
+
+@property --cover-start {
+    syntax: "<number>";
+    inherits: true;
+    initial-value: 1;
+}
+
+@property --cover-size {
+    syntax: "<number>";
+    inherits: true;
+    initial-value: 1;
+}
+
+// The steps of the player's cover's way as the sheet comes up, see
+// NowPlaying.module.scss. Registered as numbers, each is worked out once a frame;
+// left as text, each var() would be spelled out again in those that use it, and
+// the transform would be a formula of hundreds of terms to work out every frame.
+@property --cover-way {
+    syntax: "<number>";
+    inherits: false;
+    initial-value: 0;
+}
+
+@property --cover-ease {
+    syntax: "<number>";
+    inherits: false;
+    initial-value: 0;
+}
+
+@property --cover-lead {
+    syntax: "<number>";
+    inherits: false;
+    initial-value: 0;
+}
+
+@property --cover-growth {
+    syntax: "<number>";
+    inherits: false;
+    initial-value: 0;
+}
+
+@property --cover-now {
+    syntax: "<number>";
+    inherits: false;
+    initial-value: 0;
+}
+
+@property --cover-bottom {
+    syntax: "<number>";
+    inherits: false;
+    initial-value: 0;
+}
+
+@property --cover-scale {
+    syntax: "<number>";
+    inherits: false;
+    initial-value: 0;
+}
+
+@property --cover-grown {
+    syntax: "<number>";
+    inherits: false;
+    initial-value: 0;
 }
 
 // Registered so that it can be animated: everything at the top moves with it.
@@ -76,6 +161,19 @@ html {
     height: 100%;
 }
 
+// Under a modal dialog the page is as tall as the window and stays where it is:
+// in a window too low for the page, such as over the on-screen keyboard, a
+// finger on the dialog would scroll it, and the scrollbar would show its length.
+html:has(dialog:modal) {
+    overflow: hidden;
+
+    body {
+        height: 100%;
+        min-height: 0;
+        overflow-y: clip;
+    }
+}
+
 body {
     font-family: var(--font-family);
     font-size: var(--font-size-body);
@@ -86,11 +184,19 @@ body {
     background: var(--color-bg);
     color: var(--color-text);
     -webkit-tap-highlight-color: transparent;
+    // The interface is not a document: nothing of it takes a text selection, on a
+    // hold or a drag, but what says so itself with `user-select: text`. That is
+    // the text of a field, the user's wherever the field sits, and lyrics. What
+    // else is worth copying is copied by a click (`_components/clipboard`). The
+    // controls say `none` again, for where they stand in such text.
+    user-select: none;
 }
 
-// The interface is not a document: its bars, lists and controls take no text
-// selection (each sets `user-select: none`), and the text meant to be read or
-// copied says so again. A field's text is the user's wherever the field sits.
+// A modal dialog is given `text` by the browser itself, whatever the page says.
+dialog {
+    user-select: none;
+}
+
 input,
 textarea {
     user-select: text;

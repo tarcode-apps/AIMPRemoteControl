@@ -63,7 +63,7 @@ namespace player
 	// gets in the resulting queue. They keep their relative order.
 	MutationResult MoveQueueItems(IAIMPCore *core, std::vector<std::int32_t> positions, std::int32_t target);
 
-	MutationResult ClearQueue(IAIMPCore *core);
+	MutationResult ClearQueue(IAIMPCore *core, const PlayerFeatures &features);
 
 	// A suspended queue is kept but not played from.
 	MutationResult SetQueueSuspended(IAIMPCore *core, bool suspended);

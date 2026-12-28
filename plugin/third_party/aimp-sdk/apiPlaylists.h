@@ -26,6 +26,7 @@ static const GUID IID_IAIMPPlaylistListener2 = {0x41494D50, 0x506C, 0x734C, 0x73
 static const GUID IID_IAIMPPlaylistQueue = {0x41494D50, 0x506C, 0x7351, 0x75, 0x65, 0x75, 0x65, 0x00, 0x00, 0x00, 0x00};
 static const GUID IID_IAIMPPlaylistQueue2 = {0x41494D50, 0x506C, 0x7351, 0x75, 0x65, 0x75, 0x65, 0x32, 0x00, 0x00, 0x00};
 static const GUID IID_IAIMPPlaylistQueueListener = {0x41494D50, 0x506C, 0x7351, 0x75, 0x65, 0x75, 0x65, 0x4C, 0x73, 0x74, 0x00};
+static const GUID IID_IAIMPPlaylistQueue3 = {0x41494D50, 0x506C, 0x7351, 0x75, 0x65, 0x75, 0x65, 0x33, 0x00, 0x00, 0x00};
 static const GUID IID_IAIMPExtensionPlaylistManagerListener = {0x41494D50, 0x4578, 0x7450, 0x6C, 0x73, 0x4D, 0x61, 0x6E, 0x4C, 0x74, 0x72};
 static const GUID IID_IAIMPServicePlaylistManager = {0x41494D50, 0x5372, 0x7650, 0x6C, 0x73, 0x4D, 0x61, 0x6E, 0x00, 0x00, 0x00};
 static const GUID IID_IAIMPServicePlaylistManager2 = {0x41494D50, 0x536D, 0x504C, 0x4D, 0x6E, 0x67, 0x72, 0x32, 0x00, 0x00, 0x00};
@@ -71,6 +72,7 @@ const int AIMP_PLAYLIST_PROPID_GROUPPING                = 10;
 const int AIMP_PLAYLIST_PROPID_GROUPPING_OVERRIDEN      = 11;
 const int AIMP_PLAYLIST_PROPID_GROUPPING_TEMPLATE       = 12;
 const int AIMP_PLAYLIST_PROPID_GROUPPING_AUTOMERGING    = 13;
+const int AIMP_PLAYLIST_PROPID_GROUPPING_AUTOCOLLAPSE   = 14; // v6.00 RC3
 const int AIMP_PLAYLIST_PROPID_FORMATING_OVERRIDEN      = 20;
 const int AIMP_PLAYLIST_PROPID_FORMATING_LINE1_TEMPLATE = 21;
 const int AIMP_PLAYLIST_PROPID_FORMATING_LINE2_TEMPLATE = 22;
@@ -89,6 +91,8 @@ const int AIMP_PLAYLIST_PROPID_PLAYINGINDEX             = 52;
 const int AIMP_PLAYLIST_PROPID_SIZE                     = 53;
 const int AIMP_PLAYLIST_PROPID_DURATION                 = 54;
 const int AIMP_PLAYLIST_PROPID_DURATION_REMAINING       = 55; // v5.40
+const int AIMP_PLAYLIST_PROPID_SHUFFLE					= 56; // v6.00 RC3
+const int AIMP_PLAYLIST_PROPID_TEMPO					= 57; // v6.00 RC3
 const int AIMP_PLAYLIST_PROPID_PREIMAGE                 = 60;
 
 // Flags for IAIMPPlaylist.Add & IAIMPPlaylist.AddList
@@ -162,6 +166,34 @@ const int AIMP_PREIMAGEFACTORY_FLAG_CONTEXTDEPENDENT = 1;
 static const TChar AIMP_PREIMAGEFACTORY_FOLDERS_ID[] 		= TEXT("TAIMPPlaylistFoldersPreimage");
 static const TChar AIMP_PREIMAGEFACTORY_MUSICLIBRARY_ID[] 	= TEXT("TAIMPMLPlaylistPreimage");
 static const TChar AIMP_PREIMAGEFACTORY_PLAYLIST_ID[] 		= TEXT("TAIMPPlaylistBasedPreimage");
+
+// Property IDs for IAIMPPropertyList from IAIMPServicePlaylistManager (v6.0 RC3)
+const int AIMP_SERVICE_PLMAN_PROPID_ALLOW_INCREMENTAL_SEARCH      = 1;
+const int AIMP_SERVICE_PLMAN_PROPID_ALLOW_UNDO                    = 2;
+const int AIMP_SERVICE_PLMAN_PROPID_AUTOSCAN_NEW_FILES            = 10;
+const int AIMP_SERVICE_PLMAN_PROPID_AUTOSORT                      = 11;
+const int AIMP_SERVICE_PLMAN_PROPID_AUTOSORT_NEW_FILES            = 12;
+const int AIMP_SERVICE_PLMAN_PROPID_FORMATING_LINE1_TEMPLATE      = 20;
+const int AIMP_SERVICE_PLMAN_PROPID_FORMATING_LINE2_TEMPLATE      = 21;
+const int AIMP_SERVICE_PLMAN_PROPID_GROUPPING                     = 30;
+const int AIMP_SERVICE_PLMAN_PROPID_GROUPPING_AUTOCOLLAPSE        = 31;
+const int AIMP_SERVICE_PLMAN_PROPID_GROUPPING_AUTOMERGING         = 32;
+const int AIMP_SERVICE_PLMAN_PROPID_GROUPPING_TEMPLATE            = 33;
+const int AIMP_SERVICE_PLMAN_PROPID_VIEW_DURATION                 = 40;
+const int AIMP_SERVICE_PLMAN_PROPID_VIEW_EXPAND_BUTTONS           = 41;
+const int AIMP_SERVICE_PLMAN_PROPID_VIEW_MARKS                    = 42;
+const int AIMP_SERVICE_PLMAN_PROPID_VIEW_NUMBERS                  = 43;
+const int AIMP_SERVICE_PLMAN_PROPID_VIEW_NUMBERS_ABSOLUTE         = 44;
+const int AIMP_SERVICE_PLMAN_PROPID_VIEW_SECOND_LINE              = 45;
+const int AIMP_SERVICE_PLMAN_PROPID_VIEW_SWITCHES                 = 46;
+const int AIMP_SERVICE_PLMAN_PROPID_VIEW_THUMBNAILS               = 47;
+const int AIMP_SERVICE_PLMAN_PROPID_DELETE_PLAYLIST_ON_CLOSING    = 50;
+const int AIMP_SERVICE_PLMAN_PROPID_SAVE_ABSOLUTE_PATHS           = 51;
+const int AIMP_SERVICE_PLMAN_PROPID_SAVE_DEFAULT_PLAYLIST         = 52;
+const int AIMP_SERVICE_PLMAN_PROPID_SAVE_EMPTY_PLAYLISTS          = 53;
+const int AIMP_SERVICE_PLMAN_PROPID_SHOW_REMAINING_DURATION       = 54;
+const int AIMP_SERVICE_PLMAN_PROPID_SHOW_SELECTED_SUMMARY         = 55;
+const int AIMP_SERVICE_PLMAN_PROPID_SHUFFLEMODE_FOR_EACH_PLAYLIST = 56;
 
 /* IAIMPPlaylistItem */
 
@@ -285,6 +317,16 @@ class IAIMPPlaylistQueue2: public IAIMPPlaylistQueue
 		// Listener
 		virtual HRESULT WINAPI ListenerAdd(IAIMPPlaylistQueueListener* AListener) = 0;
 		virtual HRESULT WINAPI ListenerRemove(IAIMPPlaylistQueueListener* AListener) = 0;
+};
+
+/* IAIMPPlaylistQueue3 */
+
+class IAIMPPlaylistQueue3: public IAIMPPlaylistQueue2
+{
+	public:
+		virtual HRESULT WINAPI Clear() = 0;
+		virtual HRESULT WINAPI Load(IAIMPConfig* Source, IAIMPString* SourceSection) = 0;
+		virtual HRESULT WINAPI Save(IAIMPConfig* Target, IAIMPString* TargetSection) = 0;
 };
 
 /* IAIMPPlaylistProperties */

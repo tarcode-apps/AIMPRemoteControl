@@ -2,12 +2,14 @@
 
 #include <string>
 
-#include "apiController.h"
+#include "server/apiController.h"
 
+class AccessControl;
 class IAIMPCore;
 class SharedSettings;
 class SleepTimer;
 class StateUpdateEvents;
+class UpdateCheck;
 
 namespace player
 {
@@ -22,7 +24,7 @@ namespace webapi
 	{
 	public:
 		EventsController(IAIMPCore *core, const player::PlayerFeatures &features, StateUpdateEvents &events, CoverIndex &covers,
-						 const SharedSettings &settings, const SleepTimer &timer);
+						 const SharedSettings &settings, const SleepTimer &timer, const UpdateCheck &updates, AccessControl &access);
 
 		void Register(IEndpointRouteBuilder &endpoints) override;
 
@@ -33,6 +35,8 @@ namespace webapi
 		CoverIndex &FCovers;
 		const SharedSettings &FSettings;
 		const SleepTimer &FTimer;
+		const UpdateCheck &FUpdates;
+		AccessControl &FAccess;
 		const std::string FAIMPVersion;
 	};
 }

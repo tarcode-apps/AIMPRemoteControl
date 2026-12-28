@@ -1,20 +1,20 @@
 #include "coversController.h"
 
-#include "apiErrors.h"
+#include "server/apiErrors.h"
 
 #include <optional>
 #include <string>
 #include <utility>
 
-#include "player/albumArt.h"
 #include "apiFileManager.h"
 #include "helpers/contentDisposition.h"
 #include "helpers/coverIndex.h"
 #include "helpers/requestHelpers.h"
 #include "mainThreadRunner.h"
+#include "player/albumArt.h"
 #include "player/covers.h"
 #include "player/playerState.h"
-#include "stateUpdateEvents.h"
+#include "player/stateUpdateEvents.h"
 
 namespace
 {

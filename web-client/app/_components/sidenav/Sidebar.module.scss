@@ -5,7 +5,6 @@
     flex-direction: column;
     min-height: 100%;
     padding: var(--safe-top) 0 var(--safe-bottom);
-    user-select: none;
 }
 
 .list {
@@ -33,6 +32,11 @@
     &.active {
         background: var(--color-selection-soft);
         color: var(--color-accent);
+    }
+
+    // Under a finger, as the items of a menu (PressFeedback).
+    &[data-pressed] {
+        background: var(--color-selection);
     }
 
     &:focus-visible {
@@ -133,14 +137,10 @@
 
         .row:hover &,
         .row:focus-within &,
-        &.menuButtonOpen {
+        &[aria-expanded="true"] {
             opacity: 1;
         }
     }
-}
-
-.menuButtonOpen {
-    --icon-button-background: var(--color-hover);
 }
 
 .error {

@@ -1,0 +1,168 @@
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="app_name" translatable="false">AIMP Remote Control</string>
+
+    <string name="players_saved">My players</string>
+    <string name="players_found">Found in the network</string>
+    <string name="players_searching">Searching</string>
+    <string name="players_search_failed">The search did not start: error %1$s</string>
+    <string name="players_nobody_found">No new players found</string>
+    <string name="players_empty_title">Searching for players in the network</string>
+    <string name="players_empty_text">Once these are done, the player will appear here by itself.</string>
+    <string name="players_setup_aimp">Install AIMP on a computer.</string>
+    <string name="players_setup_plugin">Install the Remote Control plugin in AIMP and turn it on in the player\'s settings, under Plugins.</string>
+    <string name="players_setup_network">Connect the computer and this device to the same Wi-Fi network.</string>
+    <string name="players_get_plugin">Where to get the plugin?</string>
+    <string name="players_add">Add</string>
+    <string name="players_add_manually">Add manually</string>
+    <string name="local_network_refused">No access to the local network: players can be neither found nor reached.</string>
+    <string name="local_network_allow">Allow</string>
+    <string name="webview_outdated">Players open in Android System WebView %1$d or later. Update it, or turn it on in the system settings.</string>
+    <string name="webview_update">Update</string>
+
+    <string name="player_online">Online</string>
+    <string name="player_offline">Offline</string>
+    <!-- The line under the player's name in the media notification while nothing plays. -->
+    <string name="player_stopped">Stopped</string>
+    <!-- The button of the media notification that leaves the player and closes the app; the web client's word. -->
+    <string name="notification_disconnect">Disconnect</string>
+    <string name="notification_favorite_add">Add to favorites</string>
+    <string name="notification_favorite_remove">Remove from favorites</string>
+    <string name="player_checking">Checking…</string>
+    <string name="player_auto_connect">Auto-connect</string>
+    <string name="player_call_lower">Down to %1$d%%</string>
+    <string name="player_connect">Connect</string>
+    <string name="player_connecting">Connecting…</string>
+    <string name="player_unreachable">The player does not answer</string>
+    <!-- At an address of https://: what answers has a certificate the system does not trust, or one of another name. -->
+    <string name="player_foreign_name">The player does not take this name: use an address or a network name from its settings</string>
+    <string name="player_untrusted">The certificate at this address did not pass the check</string>
+    <string name="player_outdated">Update the plugin in AIMP to version %1$s or later</string>
+    <string name="player_more">More: %1$s</string>
+    <string name="player_edit">Edit</string>
+    <string name="player_delete">Delete</string>
+
+    <!-- The words of the web client's own request for access, and of the plugin's settings: "With approval". -->
+    <string name="access_needed">Access needed</string>
+    <!-- What the lock beside a player's name stands for. -->
+    <string name="access_by_approval">Access with approval</string>
+    <string name="access_title">Access to the player</string>
+    <string name="access_sending">Sending the request…</string>
+    <string name="access_allow_at_player">Allow the connection on the computer with AIMP.</string>
+    <string name="access_allow_at_player_or_device">Allow the connection on the computer with AIMP or on another connected device.</string>
+    <string name="access_device_name">Device name</string>
+    <string name="access_device_address">Address</string>
+    <!-- The device's address, and the name the request came through where that is not the computer's own. -->
+    <string name="access_address_via">%1$s through %2$s</string>
+    <string name="access_cancel_request">Cancel request</string>
+    <string name="access_declined">The request was declined.</string>
+    <string name="access_expired">Nobody answered the request.</string>
+    <string name="access_channel">Requests for access</string>
+    <string name="access_channel_description">Devices that wait to be allowed to connect to the player</string>
+    <!-- As the plugin's own notification has them. -->
+    <string name="access_request_title">Request for access</string>
+
+    <string name="edit_new_player">New player</string>
+    <string name="edit_name">Name</string>
+    <string name="edit_name_placeholder">The name from the plugin\'s settings</string>
+    <string name="edit_address_placeholder">For example, 192.168.0.100</string>
+    <string name="edit_icon">Icon</string>
+    <string name="edit_address">Address</string>
+    <string name="edit_address_required">Enter the address</string>
+    <string name="edit_address_invalid">A computer name or an IP address without a port; https:// before it for an encrypted connection</string>
+    <!-- The other form of the kept address, offered under the field: its IP address or its name in the router's DNS. -->
+    <string name="edit_address_ip" translatable="false">IP: %1$s</string>
+    <string name="edit_address_dns" translatable="false">DNS: %1$s</string>
+    <string name="edit_address_use">Put in the address</string>
+    <string name="edit_port">Port</string>
+    <string name="edit_port_invalid" translatable="false">1–65535</string>
+    <string name="edit_section_launch">When the app starts</string>
+    <string name="edit_auto_connect">Connect automatically</string>
+    <string name="edit_auto_connect_hint">One player only: the others lose this setting</string>
+    <string name="edit_delete">Delete the player</string>
+
+    <string name="delete_title">Delete the player?</string>
+    <string name="delete_text">It will be removed from the list with its settings.</string>
+
+    <string name="call_title">During a call</string>
+    <string name="call_nothing">Nothing</string>
+    <string name="call_lower">Quieter</string>
+    <string name="call_pause">Pause</string>
+    <string name="call_volume">Volume during a call</string>
+    <string name="call_volume_value">%1$d%%</string>
+    <string name="call_volume_hint">The volume comes back after the call</string>
+    <string name="call_nothing_hint">Calls do not affect the player</string>
+    <string name="call_pause_hint">Playback is paused for the time of the call</string>
+    <string name="call_refused">No access to calls: the action is not taken during a call.</string>
+    <string name="call_allow">Allow</string>
+    <string name="calls_channel">Calls</string>
+    <string name="calls_channel_description">Players a call made quieter or paused</string>
+    <string name="call_lowered">Volume lowered to %1$d%% for the call</string>
+    <string name="call_paused">Paused for the call</string>
+    <string name="call_restore">Restore</string>
+    <string name="call_resume">Resume</string>
+
+    <string name="downloads_channel">Downloads</string>
+    <string name="downloads_channel_description">Files saved from the players</string>
+    <string name="download_running">Downloading</string>
+    <string name="download_done">Downloaded</string>
+    <string name="download_failed">Download failed</string>
+    <string name="transfer_no_player">The player is no longer in the app</string>
+    <string name="transfer_no_answer">The player does not answer</string>
+    <string name="download_file_gone">The file was deleted</string>
+    <string name="download_not_written">Could not write the file: the device may be out of space</string>
+    <string name="transfer_refused">The player refused: HTTP %1$d</string>
+    <string name="download_changing">The file keeps changing on the computer</string>
+    <string name="download_waiting">No connection to the player: the download goes on once it answers</string>
+    <string name="transfer_resume">Continue</string>
+
+    <string name="uploads_channel">Uploads</string>
+    <string name="uploads_channel_description">Files sent to the players</string>
+    <string name="upload_running">Uploading</string>
+    <string name="upload_done">Uploaded</string>
+    <string name="upload_failed">Upload failed</string>
+    <!-- The same for any number, as the web client has it. -->
+    <string name="upload_more" tools:ignore="PluralsCandidate">%1$s and %2$d more</string>
+    <string name="upload_waiting">No connection to the player: the upload starts again once it answers</string>
+    <string name="upload_file_gone">A file to send is no longer on the device</string>
+    <string name="upload_folder_gone">The picked folder is no longer on the device</string>
+    <string name="upload_file_changed">Could not read %1$s: the file was deleted or changed</string>
+    <string name="upload_no_length">The size of %1$s is unknown: it cannot be sent</string>
+    <string name="upload_unknown">The files were sent, but the player\'s answer did not come: check the playlist</string>
+    <string name="upload_broken">The player keeps breaking the upload off</string>
+    <string name="upload_disabled">Uploading files is not allowed for this device</string>
+    <string name="upload_too_large">The files are larger than the player takes at once (%1$s)</string>
+    <string name="upload_too_many">Too many files: %1$d, the player takes up to %2$d at once</string>
+    <plurals name="shared_waiting">
+        <item quantity="one">%d shared file waits to be sent: connect to a player</item>
+        <item quantity="other">%d shared files wait to be sent: connect to a player</item>
+    </plurals>
+    <string name="shared_drop">Don\'t send</string>
+    <!-- What the system's Share offers the app as. -->
+    <string name="share_target">Upload to AIMP</string>
+
+    <string name="icon_desktop">Computer</string>
+    <string name="icon_laptop">Laptop</string>
+    <string name="icon_living_room">Living room</string>
+    <string name="icon_study">Study</string>
+    <string name="icon_bedroom">Bedroom</string>
+    <string name="icon_kitchen">Kitchen</string>
+    <string name="icon_garage">Garage</string>
+    <string name="icon_home">Home</string>
+    <string name="icon_speaker">Speaker</string>
+    <string name="icon_tv">TV</string>
+    <string name="icon_headphones">Headphones</string>
+    <string name="icon_music">Music</string>
+
+    <string name="menu_more">More</string>
+    <string name="about_title">About</string>
+    <string name="about_version">Version</string>
+    <string name="about_source">Source code</string>
+    <string name="about_licenses">Licenses</string>
+    <string name="license_modules">Modules</string>
+
+    <string name="action_save">Save</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_retry">Retry</string>
+    <string name="action_back">Back</string>
+    <string name="action_close">Close</string>
+</resources>

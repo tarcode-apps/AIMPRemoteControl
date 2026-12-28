@@ -7,6 +7,9 @@ import { Screen } from '@/app/_components/pages';
 import screenStyles from '@/app/_components/pages/Screen.module.scss';
 import { useMediaQuery } from '@/app/_hooks/useMediaQuery';
 import { media } from '@/app/_styles/media';
+import ArrowUpwardIcon from '@iconify-icons/material-symbols/arrow-upward';
+import ErrorIcon from '@iconify-icons/material-symbols/error';
+import HomeIcon from '@iconify-icons/material-symbols/home';
 import { Suspense } from 'react';
 import { useTranslation } from 'react-i18next';
 import { FilesList } from './_components/FilesList';
@@ -45,18 +48,18 @@ function FilesScreen() {
             }
             subtitle={mode.path || (mode.playlist && t('files.addingTo', { name: mode.playlist.name }))}
             onBack={inFolder ? mode.up : undefined}
-            backIcon={inFolder ? 'arrow_upward' : undefined}
+            backIcon={inFolder ? ArrowUpwardIcon : undefined}
             backTitle={inFolder ? t('files.up') : undefined}
             actions={
                 inFolder && (
                     <>
                         {docked && (
                             <IconButton title={t('files.up')} onClick={mode.up}>
-                                <Icon>arrow_upward</Icon>
+                                <Icon icon={ArrowUpwardIcon} />
                             </IconButton>
                         )}
                         <IconButton title={t('files.home')} onClick={mode.home}>
-                            <Icon>home</Icon>
+                            <Icon icon={HomeIcon} />
                         </IconButton>
                     </>
                 )
@@ -64,7 +67,7 @@ function FilesScreen() {
             notice={
                 mode.addError && (
                     <>
-                        <Icon className={screenStyles.noticeIcon}>error</Icon>
+                        <Icon className={screenStyles.noticeIcon} icon={ErrorIcon} />
                         <span className={screenStyles.noticeText}>{errorMessage(mode.addError, t)}</span>
                     </>
                 )

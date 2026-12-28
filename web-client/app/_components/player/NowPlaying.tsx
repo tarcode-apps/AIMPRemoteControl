@@ -12,6 +12,26 @@ import { usePlaylistSelection } from '@/app/_state/PlaylistSelection';
 import { useFavoriteActions } from '@/app/_state/useFavoriteActions';
 import { useTrackActions } from '@/app/_state/useTrackActions';
 import { formatDuration } from '@/app/_utils/format';
+import ArticleIcon from '@iconify-icons/material-symbols/article';
+import ExpandMoreIcon from '@iconify-icons/material-symbols/expand-more';
+import FavoriteIcon from '@iconify-icons/material-symbols/favorite';
+import FavoriteOutlineIcon from '@iconify-icons/material-symbols/favorite-outline';
+import MenuIcon from '@iconify-icons/material-symbols/menu';
+import MoreHorizIcon from '@iconify-icons/material-symbols/more-horiz';
+import NoSoundIcon from '@iconify-icons/material-symbols/no-sound';
+import PauseIcon from '@iconify-icons/material-symbols/pause';
+import PlayArrowIcon from '@iconify-icons/material-symbols/play-arrow';
+import QueueMusicIcon from '@iconify-icons/material-symbols/queue-music';
+import RepeatIcon from '@iconify-icons/material-symbols/repeat';
+import RepeatOneIcon from '@iconify-icons/material-symbols/repeat-one';
+import SensorsIcon from '@iconify-icons/material-symbols/sensors';
+import ShuffleIcon from '@iconify-icons/material-symbols/shuffle';
+import StopIcon from '@iconify-icons/material-symbols/stop';
+import TitleIcon from '@iconify-icons/material-symbols/title';
+import VolumeDownIcon from '@iconify-icons/material-symbols/volume-down';
+import VolumeMuteIcon from '@iconify-icons/material-symbols/volume-mute';
+import VolumeOffIcon from '@iconify-icons/material-symbols/volume-off';
+import VolumeUpIcon from '@iconify-icons/material-symbols/volume-up';
 import clsx from 'clsx';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -26,6 +46,7 @@ import { useDrawer } from '../sidenav';
 import { useErrorToast } from '../toast';
 import { Lyrics } from './Lyrics';
 import { Marquee } from './Marquee';
+import { miniCoverSize } from './MiniPlayer';
 import styles from './NowPlaying.module.scss';
 import { PlayButton } from './PlayButton';
 import { usePlayerPanel } from './PlayerPanel';
@@ -47,9 +68,9 @@ const minSlideTime = 200;
 const parseLyricsShown = (stored: unknown) => (typeof stored === 'boolean' ? stored : undefined);
 
 function volumeIcon(volume: number, mute: boolean) {
-    if (mute) return 'volume_off';
-    if (volume < 0.05) return 'volume_mute';
-    return volume < 0.3 ? 'volume_down' : 'volume_up';
+    if (mute) return VolumeOffIcon;
+    if (volume < 0.05) return VolumeMuteIcon;
+    return volume < 0.3 ? VolumeDownIcon : VolumeUpIcon;
 }
 
 export function NowPlaying() {
@@ -135,7 +156,7 @@ export function NowPlaying() {
                   ? 'player.trackTitle'
                   : 'player.lyrics',
         ),
-        icon: !roomy && lyricsShown ? 'title' : 'article',
+        icon: !roomy && lyricsShown ? TitleIcon : ArticleIcon,
         onSelect: () => setLyricsShown(!lyricsShown),
     };
 
@@ -148,7 +169,7 @@ export function NowPlaying() {
                   menuSeparator,
                   {
                       label: t('player.goToPlaylist'),
-                      icon: 'queue_music',
+                      icon: QueueMusicIcon,
                       onSelect: () => showTrack(playingRef),
                   },
                   menuSeparator,
@@ -242,7 +263,7 @@ export function NowPlaying() {
         <div className={styles.nowPlaying}>
             <header className={styles.header}>
                 <IconButton title={t('nav.menu')} className={styles.nav} onClick={open}>
-                    <Icon>menu</Icon>
+                    <Icon icon={MenuIcon} />
                 </IconButton>
                 {track && !track.isUrl && !volumeOpen && (
                     <Rating
@@ -263,7 +284,7 @@ export function NowPlaying() {
                             disabled={!track?.isUrl || !online}
                             onClick={() => patchPlayer({ radioCapture: !capturing })}
                         >
-                            <Icon>sensors</Icon>
+                            <Icon icon={SensorsIcon} />
                         </IconButton>
                     )}
                     <div ref={volumeRef} className={clsx(styles.volumeArea, volumeOpen && styles.volumeOpen)}>
@@ -278,7 +299,7 @@ export function NowPlaying() {
                                         patchPlayer({ mute: !mute });
                                     }}
                                 >
-                                    <Icon>no_sound</Icon>
+                                    <Icon icon={NoSoundIcon} />
                                 </IconButton>
                                 <Slider
                                     title={t('player.volume')}
@@ -298,17 +319,21 @@ export function NowPlaying() {
                             disabled={!online}
                             onClick={() => setVolumeOpen(!volumeOpen)}
                         >
-                            <Icon>{volumeIcon(shownVolume, mute)}</Icon>
+                            <Icon icon={volumeIcon(shownVolume, mute)} />
                         </IconButton>
                     </div>
                     <IconButton title={t('player.collapse')} className={styles.collapse} onClick={collapse}>
-                        <Icon>expand_more</Icon>
+                        <Icon icon={ExpandMoreIcon} />
                     </IconButton>
                 </div>
             </header>
             <div ref={coverArea} className={styles.cover}>
                 {/* Loaded while the sheet is closed too, so that it opens on the image rather than the placeholder. */}
-                <TrackCover hash={track?.coverHash} className={clsx(styles.coverBox, !online && styles.offline)} />
+                <div className={clsx(styles.coverBox, !online && styles.offline)}>
+                    <TrackCover hash={track?.coverHash} className={styles.coverImage} />
+                    {/* The mini player's image, which the cover grows out of. */}
+                    <TrackCover hash={track?.coverHash} size={miniCoverSize} className={styles.coverPreview} />
+                </div>
                 {roomy && lyricsShown && track && (
                     <Lyrics
                         className={styles.coverLyrics}
@@ -318,134 +343,141 @@ export function NowPlaying() {
                     />
                 )}
             </div>
-            <div className={styles.track}>
-                {favoriteItem ? (
-                    <IconButton
-                        title={favoriteItem.label}
-                        className={clsx(styles.sideButton, styles.sideStart, isFavorite && styles.on)}
-                        onClick={favoriteItem.onSelect}
-                    >
-                        <Icon className={clsx(!isFavorite && styles.unfilled)}>favorite</Icon>
-                    </IconButton>
-                ) : (
-                    <span />
-                )}
-                <div className={styles.lines}>
-                    {roomy ? (
-                        titleLines
+            <div className={styles.side}>
+                <div className={styles.track}>
+                    {favoriteItem ? (
+                        <IconButton
+                            title={favoriteItem.label}
+                            className={clsx(styles.sideButton, styles.sideStart, isFavorite && styles.on)}
+                            onClick={favoriteItem.onSelect}
+                        >
+                            <Icon icon={isFavorite ? FavoriteIcon : FavoriteOutlineIcon} />
+                        </IconButton>
                     ) : (
-                        <div
-                            ref={pagerBox}
-                            className={clsx(styles.pager, pager.dragging && styles.dragging)}
-                            role="group"
-                            aria-label={t('player.lyricsPages')}
-                            {...pager.handlers}
-                        >
-                            <div
-                                className={clsx(styles.page, lyricsShown ? styles.otherPage : styles.pageInView)}
-                                aria-hidden={lyricsShown}
-                            >
-                                {titleLines}
-                            </div>
-                            <div
-                                className={clsx(styles.page, lyricsShown ? styles.pageInView : styles.otherPage)}
-                                aria-hidden={!lyricsShown}
-                            >
-                                {track && (
-                                    <Lyrics
-                                        playlistId={track.playlistId}
-                                        fileUri={track.fileUri}
-                                        enabled={lyricsShown || pager.dragging}
-                                    />
-                                )}
-                            </div>
-                        </div>
+                        <span />
                     )}
+                    <div className={styles.lines}>
+                        {roomy ? (
+                            titleLines
+                        ) : (
+                            <div
+                                ref={pagerBox}
+                                className={clsx(styles.pager, pager.dragging && styles.dragging)}
+                                role="group"
+                                aria-label={t('player.lyricsPages')}
+                                {...pager.handlers}
+                            >
+                                <div
+                                    className={clsx(styles.page, lyricsShown ? styles.otherPage : styles.pageInView)}
+                                    aria-hidden={lyricsShown}
+                                >
+                                    {titleLines}
+                                </div>
+                                <div
+                                    className={clsx(styles.page, lyricsShown ? styles.pageInView : styles.otherPage)}
+                                    aria-hidden={!lyricsShown}
+                                >
+                                    {track && (
+                                        <Lyrics
+                                            playlistId={track.playlistId}
+                                            fileUri={track.fileUri}
+                                            enabled={lyricsShown || pager.dragging}
+                                        />
+                                    )}
+                                </div>
+                            </div>
+                        )}
+                    </div>
+                    {playing ? (
+                        <Menu
+                            title={t('player.trackMenu')}
+                            icon={MoreHorizIcon}
+                            items={trackMenu}
+                            buttonClassName={clsx(styles.sideButton, styles.sideEnd)}
+                        />
+                    ) : (
+                        <span />
+                    )}
+                    {removal.dialogs}
+                    {download.dialogs}
                 </div>
-                {playing ? (
-                    <Menu
-                        title={t('player.trackMenu')}
-                        icon="more_horiz"
-                        items={trackMenu}
-                        buttonClassName={clsx(styles.sideButton, styles.sideEnd)}
-                    />
-                ) : (
-                    <span />
-                )}
-                {removal.dialogs}
-                {download.dialogs}
-            </div>
-            <div className={styles.controls}>
-                <IconButton
-                    title={t('player.shuffle')}
-                    className={clsx(styles.toggle, styles.sideButton, styles.sideStart, player?.shuffle && styles.on)}
-                    disabled={!online}
-                    onClick={() => player && patchPlayer({ shuffle: !player.shuffle })}
-                >
-                    <Icon>shuffle</Icon>
-                </IconButton>
-                <SkipButton direction="previous" className={styles.wide} />
-                {docked ? (
-                    <>
-                        <IconButton
-                            title={t('player.stop')}
-                            disabled={!online}
-                            className={clsx(transport.button, styles.wide)}
-                            onClick={() => runCommand('stop')}
-                        >
-                            <Icon>stop</Icon>
-                        </IconButton>
-                        <IconButton
-                            title={t('player.play')}
-                            disabled={!online}
-                            className={clsx(transport.button, styles.big)}
-                            onClick={() => runCommand('play')}
-                        >
-                            <Icon>play_arrow</Icon>
-                        </IconButton>
-                        <IconButton
-                            title={t('player.pause')}
-                            disabled={!online}
-                            className={clsx(transport.button, styles.wide)}
-                            onClick={() => runCommand('pause')}
-                        >
-                            <Icon>pause</Icon>
-                        </IconButton>
-                    </>
-                ) : (
-                    <PlayButton className={styles.big} />
-                )}
-                <SkipButton direction="next" className={styles.wide} />
-                <IconButton
-                    title={t('player.repeat')}
-                    className={clsx(
-                        styles.toggle,
-                        styles.repeat,
-                        styles.sideButton,
-                        styles.sideEnd,
-                        repeat !== 'off' && styles.on,
+                <div className={styles.controls}>
+                    <IconButton
+                        title={t('player.shuffle')}
+                        className={clsx(
+                            styles.toggle,
+                            styles.sideButton,
+                            styles.sideStart,
+                            player?.shuffle && styles.on,
+                        )}
+                        disabled={!online}
+                        onClick={() => player && patchPlayer({ shuffle: !player.shuffle })}
+                    >
+                        <Icon icon={ShuffleIcon} />
+                    </IconButton>
+                    <SkipButton direction="previous" className={styles.wide} />
+                    {docked ? (
+                        <>
+                            <IconButton
+                                title={t('player.stop')}
+                                disabled={!online}
+                                className={clsx(transport.button, styles.wide)}
+                                onClick={() => runCommand('stop')}
+                            >
+                                <Icon icon={StopIcon} />
+                            </IconButton>
+                            <IconButton
+                                title={t('player.play')}
+                                disabled={!online}
+                                className={clsx(transport.button, styles.big)}
+                                onClick={() => runCommand('play')}
+                            >
+                                <Icon icon={PlayArrowIcon} />
+                            </IconButton>
+                            <IconButton
+                                title={t('player.pause')}
+                                disabled={!online}
+                                className={clsx(transport.button, styles.wide)}
+                                onClick={() => runCommand('pause')}
+                            >
+                                <Icon icon={PauseIcon} />
+                            </IconButton>
+                        </>
+                    ) : (
+                        <PlayButton className={styles.big} />
                     )}
-                    disabled={!online}
-                    onClick={() => patchPlayer({ repeat: repeatCycle[repeat] })}
-                >
-                    {/* The font has no crossed-out repeat, so the stroke is drawn over it. */}
-                    <span className={clsx(styles.repeatIcon, repeat === 'off' && styles.struck)}>
-                        <Icon>{repeat === 'track' ? 'repeat_one' : 'repeat'}</Icon>
-                    </span>
-                </IconButton>
-            </div>
-            <Slider
-                title={t('player.position')}
-                value={position}
-                max={duration}
-                // A stream has no length to seek in.
-                disabled={duration <= 0 || !online}
-                onCommit={value => patchPlayer({ position: value })}
-            />
-            <div className={styles.times}>
-                <span>{track ? formatDuration(position) : t('player.noTime')}</span>
-                <span data-testid="track-position">{numbers()}</span>
-                <span>{track ? formatDuration(duration) : t('player.noTime')}</span>
+                    <SkipButton direction="next" className={styles.wide} />
+                    <IconButton
+                        title={t('player.repeat')}
+                        className={clsx(
+                            styles.toggle,
+                            styles.repeat,
+                            styles.sideButton,
+                            styles.sideEnd,
+                            repeat !== 'off' && styles.on,
+                        )}
+                        disabled={!online}
+                        onClick={() => patchPlayer({ repeat: repeatCycle[repeat] })}
+                    >
+                        {/* The font has no crossed-out repeat, so the stroke is drawn over it. */}
+                        <span className={clsx(styles.repeatIcon, repeat === 'off' && styles.struck)}>
+                            <Icon icon={repeat === 'track' ? RepeatOneIcon : RepeatIcon} />
+                        </span>
+                    </IconButton>
+                </div>
+                <Slider
+                    title={t('player.position')}
+                    value={position}
+                    max={duration}
+                    // A stream has no length to seek in.
+                    disabled={duration <= 0 || !online}
+                    onCommit={value => patchPlayer({ position: value })}
+                />
+                <div className={styles.times}>
+                    <span>{track ? formatDuration(position) : t('player.noTime')}</span>
+                    <span data-testid="track-position">{numbers()}</span>
+                    <span>{track ? formatDuration(duration) : t('player.noTime')}</span>
+                </div>
             </div>
         </div>
     );

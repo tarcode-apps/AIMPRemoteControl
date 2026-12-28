@@ -38,6 +38,9 @@ import { useNavigation } from '@/app/_state/Navigation';
 import { useFavoriteActions } from '@/app/_state/useFavoriteActions';
 import { useTrackActions } from '@/app/_state/useTrackActions';
 import { media } from '@/app/_styles/media';
+import HeartPlusIcon from '@iconify-icons/material-symbols/heart-plus';
+import PlaylistAddIcon from '@iconify-icons/material-symbols/playlist-add';
+import PlaylistPlayIcon from '@iconify-icons/material-symbols/playlist-play';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import clsx from 'clsx';
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
@@ -172,17 +175,17 @@ export function SearchPage() {
         return [
             {
                 label: t('playlist.enqueue'),
-                icon: 'playlist_add',
+                icon: PlaylistAddIcon,
                 onSelect: () => enqueueGroup(false),
             },
             {
                 label: t('playlist.enqueueFirst'),
-                icon: 'playlist_play',
+                icon: PlaylistPlayIcon,
                 onSelect: () => enqueueGroup(true),
             },
             {
                 label: t('favorites.add'),
-                icon: 'heart_plus',
+                icon: HeartPlusIcon,
                 onSelect: () => {
                     const selection = mode.groupSelection(group);
                     if (selection) void favoriteActions.addSelection(selection).catch(showError);
@@ -338,6 +341,7 @@ export function SearchPage() {
                             id={rowId(index)}
                             role="option"
                             data-testid="item-row"
+                            data-pressable
                             aria-selected={isActive}
                             title={hit?.dead ? t('playlist.dead') : undefined}
                             className={clsx(
@@ -377,6 +381,7 @@ export function SearchPage() {
         <section
             ref={scrollRef}
             className={clsx(styles.page, active.byKeyboard && styles.keyboard)}
+            data-edge-to-edge
             aria-label={t('search.title')}
             role="listbox"
             tabIndex={0}

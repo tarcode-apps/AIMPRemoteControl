@@ -1,0 +1,3 @@
+/node_modules/
+# What the tests create: the throwaway player, media, results
+/runtime/

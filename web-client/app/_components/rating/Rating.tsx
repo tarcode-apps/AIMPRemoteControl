@@ -1,5 +1,7 @@
 'use client';
 
+import StarIcon from '@iconify-icons/material-symbols/star';
+import StarOutlineIcon from '@iconify-icons/material-symbols/star-outline';
 import clsx from 'clsx';
 import { useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -145,7 +147,7 @@ export function Rating({ mark, rating, displayingMark, onChange, size = 'row', c
                         key={star}
                         className={clsx(styles.slot, fill > 0 && (hollow ? styles.hollow : styles.filled))}
                     >
-                        {partial && <Icon className={styles.outline}>star</Icon>}
+                        {partial && <Icon className={styles.outline} icon={StarOutlineIcon} />}
                         {fill > 0 && (
                             <Icon
                                 className={styles.star}
@@ -154,9 +156,8 @@ export function Rating({ mark, rating, displayingMark, onChange, size = 'row', c
                                         ? ({ clipPath: `inset(0 ${(1 - fill) * 100}% 0 0)` } as CSSProperties)
                                         : undefined
                                 }
-                            >
-                                star
-                            </Icon>
+                                icon={hollow ? StarOutlineIcon : StarIcon}
+                            />
                         )}
                     </span>
                 );

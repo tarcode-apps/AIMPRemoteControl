@@ -5,6 +5,8 @@ import { selectionOfTracks, useRemoveItems } from '@/app/_api/items';
 import { usePlaylists } from '@/app/_api/playlists';
 import { useSettings } from '@/app/_api/settings';
 import type { ItemsSelection } from '@/app/_api/types';
+import DeleteIcon from '@iconify-icons/material-symbols/delete';
+import PlaylistRemoveIcon from '@iconify-icons/material-symbols/playlist-remove';
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { TextButton } from '../buttons';
@@ -85,7 +87,7 @@ export function useItemRemoval(): ItemRemoval {
         const entries: MenuItem[] = [
             {
                 label: t('playlist.removeFromPlaylist'),
-                icon: 'playlist_remove',
+                icon: PlaylistRemoveIcon,
                 disabled,
                 onSelect: () => start(removal, false),
             },
@@ -93,7 +95,7 @@ export function useItemRemoval(): ItemRemoval {
         if (canDelete)
             entries.push({
                 label: t('playlist.deleteFromDisk'),
-                icon: 'delete',
+                icon: DeleteIcon,
                 disabled: disabled || noFile,
                 onSelect: () => start(removal, true),
             });

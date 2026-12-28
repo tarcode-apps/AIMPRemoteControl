@@ -1,6 +1,6 @@
 #include "itemsController.h"
 
-#include "apiErrors.h"
+#include "server/apiErrors.h"
 
 #include <cstddef>
 #include <string>
@@ -13,8 +13,8 @@
 #include "helpers/requestHelpers.h"
 #include "mainThreadRunner.h"
 #include "player/playlistItems.h"
-#include "settings.h"
-#include "stateUpdateEvents.h"
+#include "player/stateUpdateEvents.h"
+#include "server/requestScope.h"
 
 namespace
 {
@@ -65,11 +65,11 @@ void webapi::ItemsController::Register(IEndpointRouteBuilder &endpoints)
 		ThrowUnlessOk(result, body, failedPlaylist);
 		return {{"count", summary.Count}, {"duration", summary.Duration}, {"size", summary.Size}}; });
 
-	endpoints.MapApi(HttpMethod::Post, "/api/v1/items/remove", [core = FCore, &events = FEvents, &settings = FSettings](const ApiRequest &request) -> nlohmann::json
+	endpoints.MapApi(HttpMethod::Post, "/api/v1/items/remove", [core = FCore, &events = FEvents](const ApiRequest &request) -> nlohmann::json
 			   {
 		const RequestSelection body = SelectionBody(request.Body);
 		const bool physically = OptionalField<bool>(request.Body, "physically", &nlohmann::json::is_boolean).value_or(false);
-		if (physically && !settings.Get().Features.PhysicalDeletion)
+		if (physically && !requestScope::Permissions().PhysicalDeletion)
 			throw ApiError(403, "physicalDeletionDisabled");
 		CheckSelectionRevisions(body, events);
 		std::size_t failedPlaylist = 0;

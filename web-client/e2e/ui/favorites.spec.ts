@@ -1,4 +1,4 @@
-import type { TestPlaylist } from '../fixtures';
+import type { TestPlaylist } from '@plugin-tests/fixtures';
 import { expect, test } from './fixtures';
 import type { App } from './pages/app';
 import { PlaylistScreen } from './pages/playlist-screen';
@@ -34,6 +34,13 @@ test.describe('favorites', () => {
         await favorites.play('Bravo');
         await expect.poll(async () => (await api.player()).track?.index).toBe(1);
         expect((await api.player()).track?.playlistId).toBe(playlist.id);
+    });
+
+    test('Go to the playing track opens it in its playlist', async ({ api, app }) => {
+        await api.play(playlist.id, 0);
+        const favorites = await openFavorites(app);
+        await favorites.more(t('playlist.goToPlaying'));
+        await expect(screen.row('Alpha')).toHaveAttribute('aria-selected', 'true');
     });
 
     test('a track removed from its playlist stays, dimmed', async ({ api, app }) => {
@@ -77,7 +84,16 @@ test.describe('favorites', () => {
         await expect(favorites.row('Bravo')).toBeHidden();
         await expect(favorites.row('Alpha')).toBeVisible();
 
+        // Clear asks first, and Cancel leaves them.
+        const question = app.page.getByRole('dialog', { name: t('favorites.clear') });
         await favorites.more(t('favorites.clear'));
+        await question.getByRole('button', { name: t('actions.cancel') }).click();
+        await expect(question).toBeHidden();
+        await expect(favorites.row('Alpha')).toBeVisible();
+
+        await favorites.more(t('favorites.clear'));
+        await question.getByRole('button', { name: t('actions.clear') }).click();
+        await expect(question).toBeHidden();
         await expect(favorites.list.getByText(t('favorites.empty'))).toBeVisible();
     });
 });

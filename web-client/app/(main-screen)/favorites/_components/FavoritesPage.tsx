@@ -35,6 +35,10 @@ import { useFavoriteRelink, useFavorites, type FavoriteRecord } from '@/app/_sta
 import { useNavigation } from '@/app/_state/Navigation';
 import { useTrackActions } from '@/app/_state/useTrackActions';
 import { media } from '@/app/_styles/media';
+import HeartMinusIcon from '@iconify-icons/material-symbols/heart-minus';
+import ManageSearchIcon from '@iconify-icons/material-symbols/manage-search';
+import PlaylistAddIcon from '@iconify-icons/material-symbols/playlist-add';
+import PlaylistPlayIcon from '@iconify-icons/material-symbols/playlist-play';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import clsx from 'clsx';
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
@@ -151,14 +155,14 @@ export function FavoritesPage() {
         const { record, located } = entry;
         const remove = {
             label: t('favorites.remove'),
-            icon: 'heart_minus',
+            icon: HeartMinusIcon,
             onSelect: () => mode.removeFavorites([entry]),
         };
         if (!located)
             return [
                 {
                     label: t('favorites.find'),
-                    icon: 'manage_search',
+                    icon: ManageSearchIcon,
                     onSelect: () => {
                         startRelink(record.fileUri);
                         mode.leaveThen(() => openSecondScreen(`/search/?q=${encodeURIComponent(record.displayText)}`));
@@ -192,19 +196,19 @@ export function FavoritesPage() {
         return [
             {
                 label: t('playlist.enqueue'),
-                icon: 'playlist_add',
+                icon: PlaylistAddIcon,
                 disabled: noTracks,
                 onSelect: () => enqueueMembers(false),
             },
             {
                 label: t('playlist.enqueueFirst'),
-                icon: 'playlist_play',
+                icon: PlaylistPlayIcon,
                 disabled: noTracks,
                 onSelect: () => enqueueMembers(true),
             },
             {
                 label: t('favorites.remove'),
-                icon: 'heart_minus',
+                icon: HeartMinusIcon,
                 onSelect: () => mode.removeFavorites(members),
             },
             menuSeparator,
@@ -320,6 +324,7 @@ export function FavoritesPage() {
             <section
                 ref={scrollRef}
                 className={clsx(styles.page, active.byKeyboard && styles.keyboard)}
+                data-edge-to-edge
                 aria-label={t('screens.favorites')}
                 role="listbox"
                 tabIndex={0}
@@ -383,6 +388,7 @@ export function FavoritesPage() {
                                     id={rowId(index)}
                                     role="option"
                                     data-testid="item-row"
+                                    data-pressable
                                     aria-selected={isActive}
                                     title={
                                         !located

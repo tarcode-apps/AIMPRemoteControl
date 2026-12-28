@@ -1,13 +1,17 @@
 import type { Viewport } from 'next';
 import { ApiProvider } from './_api/helpers/ApiProvider';
+import { AccessGate, AccessRequestDialog, ConnectionsDialogHost } from './_components/access';
+import { PressFeedback, TouchCancel } from './_components/buttons';
 import { ConnectionBanner } from './_components/connection';
 import { AppKeys } from './_components/keys';
 import { PlayerPanel, PlayerPanelProvider } from './_components/player';
+import { SharedFilesDialog } from './_components/playlists';
 import { Drawer, DrawerContainer, DrawerContent, Sidebar } from './_components/sidenav';
 import { DocumentTitle } from './_components/title';
 import { ToastProvider } from './_components/toast';
 import { DetectLanguage } from './_i18n/DetectLanguage';
 import { fallbackLanguage } from './_i18n/resources';
+import { FavoritesRefusals } from './_state/FavoritesRefusals';
 import { FileDragProvider } from './_state/FileDrag';
 import { NavigationProvider } from './_state/Navigation';
 import { PlaylistSelectionProvider } from './_state/PlaylistSelection';
@@ -37,27 +41,35 @@ export default function RootLayout({
                 <DetectLanguage />
                 <DocumentTitle />
                 <AppKeys />
+                <PressFeedback />
+                <TouchCancel />
                 <ApiProvider>
                     <ConnectionBanner />
-                    <ToastProvider>
-                        <NavigationProvider>
-                            <PlaylistSelectionProvider>
-                                <UploadsProvider>
-                                    <FileDragProvider>
-                                        <PlayerPanelProvider>
-                                            <DrawerContainer>
-                                                <Drawer>
-                                                    <Sidebar />
-                                                </Drawer>
-                                                <DrawerContent>{children}</DrawerContent>
-                                                <PlayerPanel />
-                                            </DrawerContainer>
-                                        </PlayerPanelProvider>
-                                    </FileDragProvider>
-                                </UploadsProvider>
-                            </PlaylistSelectionProvider>
-                        </NavigationProvider>
-                    </ToastProvider>
+                    <AccessGate>
+                        <ToastProvider>
+                            <FavoritesRefusals />
+                            <NavigationProvider>
+                                <PlaylistSelectionProvider>
+                                    <UploadsProvider>
+                                        <FileDragProvider>
+                                            <PlayerPanelProvider>
+                                                <DrawerContainer>
+                                                    <Drawer>
+                                                        <Sidebar />
+                                                    </Drawer>
+                                                    <DrawerContent>{children}</DrawerContent>
+                                                    <PlayerPanel />
+                                                </DrawerContainer>
+                                                <SharedFilesDialog />
+                                                <AccessRequestDialog />
+                                                <ConnectionsDialogHost />
+                                            </PlayerPanelProvider>
+                                        </FileDragProvider>
+                                    </UploadsProvider>
+                                </PlaylistSelectionProvider>
+                            </NavigationProvider>
+                        </ToastProvider>
+                    </AccessGate>
                 </ApiProvider>
             </body>
         </html>

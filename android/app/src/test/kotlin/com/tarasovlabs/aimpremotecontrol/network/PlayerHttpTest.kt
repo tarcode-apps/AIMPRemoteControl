@@ -101,21 +101,17 @@ class PlayerHttpTest {
         val stub = PlayerStub("token")
         val http = player(stub)
         assertEquals(200, status(http))
-        val port = server.port
-        server.close()
 
-        MockWebServer().use { other ->
-            // Another player at the address, as in another network, with no request failed in between: it is
-            // asked for a proof first, and told nothing.
-            val stranger = PlayerStub("other")
-            other.dispatcher = stranger
-            other.start(port)
-            LocalNetworks.changed()
+        // Another player at the address, as in another network, with no request failed in between: it is asked
+        // for a proof first, and told nothing. The server stays: Linux does not give its port to a new one at once.
+        val stranger = PlayerStub("other")
+        server.dispatcher = stranger
+        patient.connectionPool.evictAll()
+        LocalNetworks.changed()
 
-            assertEquals(401, status(http))
-            assertEquals(listOf<String?>(null), stranger.seen)
-            assertEquals(listOf<String?>(null), stranger.proofs)
-        }
+        assertEquals(401, status(http))
+        assertEquals(listOf<String?>(null), stranger.seen)
+        assertEquals(listOf<String?>(null), stranger.proofs)
     }
 
     @Test

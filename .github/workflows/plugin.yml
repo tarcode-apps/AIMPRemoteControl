@@ -209,14 +209,14 @@ jobs:
           sparse-checkout-cone-mode: false
 
       # The release's text is its section of CHANGELOG.md, from its heading
-      # "## <version> — <date>" to the next one.
+      # "## Plugin <version> — <date>" to the next one.
       - name: Take the release notes from the changelog
         run: |
           set -eu
           version="${GITHUB_REF_NAME#plugin-v}"
-          awk -v head="## $version " 'index($0, "## ") == 1 { if (on) exit; on = index($0, head) == 1; next } on' CHANGELOG.md > release-notes.md
+          awk -v head="## Plugin $version " 'index($0, "## ") == 1 { if (on) exit; on = index($0, head) == 1; next } on' CHANGELOG.md > release-notes.md
           if ! grep -q '[^[:space:]]' release-notes.md; then
-            echo "::error::CHANGELOG.md has no section for $version" >&2
+            echo "::error::CHANGELOG.md has no section 'Plugin $version'" >&2
             exit 1
           fi
           cat release-notes.md

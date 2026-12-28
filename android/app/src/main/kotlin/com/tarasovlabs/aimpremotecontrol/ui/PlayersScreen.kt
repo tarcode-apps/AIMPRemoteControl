@@ -4,6 +4,7 @@ import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -68,14 +69,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.LinkAnnotation
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextLinkStyles
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -90,7 +85,7 @@ import kotlin.math.sin
  * a low one has no title row.
  */
 @Composable
-fun PlayersScreen(viewModel: PlayersViewModel, onEdit: (id: String?) -> Unit) {
+fun PlayersScreen(viewModel: PlayersViewModel, onEdit: (id: String?) -> Unit, onLicenses: () -> Unit) {
     val context = LocalContext.current
     val layout = rememberWindowLayout()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -116,6 +111,7 @@ fun PlayersScreen(viewModel: PlayersViewModel, onEdit: (id: String?) -> Unit) {
 
     var callActionOf by rememberSaveable { mutableStateOf<String?>(null) }
     var deleting by rememberSaveable { mutableStateOf<String?>(null) }
+    var about by rememberSaveable { mutableStateOf(false) }
 
     @Composable
     fun Saved(item: SavedPlayerItem) {
@@ -195,7 +191,21 @@ fun PlayersScreen(viewModel: PlayersViewModel, onEdit: (id: String?) -> Unit) {
         // The titles of the parts say what the list is: the row above them names the app. A low window has
         // no room for it.
         topBar = {
-            if (!layout.low) ScreenTopBar(title = stringResource(R.string.app_name), low = false, large = true)
+            if (!layout.low) {
+                ScreenTopBar(
+                    title = stringResource(R.string.app_name),
+                    low = false,
+                    large = true,
+                    actions = {
+                        MoreMenu(
+                            description = stringResource(R.string.menu_more),
+                            actions = listOf(
+                                MenuAction(stringResource(R.string.about_title), R.drawable.ic_info) { about = true }
+                            )
+                        )
+                    }
+                )
+            }
         },
         contentWindowInsets = screenInsets
     ) { innerPadding ->
@@ -314,12 +324,16 @@ fun PlayersScreen(viewModel: PlayersViewModel, onEdit: (id: String?) -> Unit) {
             onCancel = { deleting = null }
         )
     }
+    if (about) AboutDialog(onLicenses = onLicenses, onClose = { about = false })
 }
 
 private const val DotCount = 3
-private const val DotPeriod = 1400
-private const val DotLag = 0.18f
-private const val DotLit = 0.35f
+
+// In milliseconds: from a dot to the next one, a dot's own light, and the dark before they start over.
+private const val DotLag = 320
+private const val DotLit = 560
+private const val DotPause = 4000
+private const val DotsLit = DotLag * (DotCount - 1) + DotLit
 
 /**
  * An ellipsis whose dots light up in turn after a title, for a search that goes on by itself: quieter than a
@@ -328,10 +342,16 @@ private const val DotLit = 0.35f
 @Composable
 private fun SearchingDots(description: String) {
     val color = MaterialTheme.colorScheme.onSurfaceVariant
-    val phase = rememberInfiniteTransition().animateFloat(
+    val time = rememberInfiniteTransition().animateFloat(
         initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(DotPeriod, easing = LinearEasing))
+        targetValue = DotsLit.toFloat(),
+        // Still through the pause: nothing is drawn anew in it.
+        animationSpec = infiniteRepeatable(
+            keyframes {
+                durationMillis = DotsLit + DotPause
+                DotsLit.toFloat() at DotsLit
+            }
+        )
     )
     // On the baseline of the title, as the dots of an ellipsis are.
     Canvas(
@@ -343,8 +363,8 @@ private fun SearchingDots(description: String) {
         val radius = size.height / 2
         val step = (size.width - size.height) / (DotCount - 1)
         repeat(DotCount) { dot ->
-            val at = (phase.value - dot * DotLag + 1f) % 1f
-            val lit = if (at < DotLit) sin(PI.toFloat() * at / DotLit) else 0f
+            val at = (time.value - dot * DotLag).coerceIn(0f, DotLit.toFloat())
+            val lit = sin(PI.toFloat() * at / DotLit)
             drawCircle(
                 color = color.copy(alpha = 0.3f + 0.7f * lit),
                 radius = radius,
@@ -607,17 +627,9 @@ private fun NoPlayers(
     }
 }
 
-/** Where to get the plugin, as a link in the text rather than a button: it leaves the app. */
 @Composable
 private fun PluginLink() {
-    val text = stringResource(R.string.players_get_plugin)
-    val style = TextLinkStyles(
-        style = SpanStyle(color = MaterialTheme.colorScheme.primary, textDecoration = TextDecoration.Underline)
-    )
-    Text(
-        buildAnnotatedString { withLink(LinkAnnotation.Url(PluginPage, style)) { append(text) } },
-        style = MaterialTheme.typography.labelLarge
-    )
+    TextLink(stringResource(R.string.players_get_plugin), PluginPage)
 }
 
 // Where the plugin is to be had: its page in the player's catalogue of add-ons.

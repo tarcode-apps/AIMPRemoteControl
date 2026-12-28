@@ -19,6 +19,16 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
+        // The texts of the licenses (app/build.gradle.kts): org.spdx.licenses:<SPDX id>:<version of the list>@txt.
+        exclusiveContent {
+            forRepository {
+                ivy("https://raw.githubusercontent.com/spdx/license-list-data/") {
+                    patternLayout { artifact("v[revision]/text/[module].[ext]") }
+                    metadataSources { artifact() }
+                }
+            }
+            filter { includeGroup("org.spdx.licenses") }
+        }
     }
 }
 

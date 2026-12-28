@@ -1,9 +1,8 @@
 # Android bridge
 
 The contract between the Android app and the web client it shows in its web view. The two are released apart: the client
-comes with the plugin, from the player itself, and the app from a store. Either may be older than the other, so each
-says what it can do and neither assumes more. [android-app-plan.md](android-app-plan.md) says what the app is and which
-stage adds what to this contract.
+comes with the plugin, from the player itself, and the app is installed on the device. Either may be older than the
+other, so each says what it can do and neither assumes more.
 
 ## How the two meet
 

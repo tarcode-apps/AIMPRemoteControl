@@ -618,6 +618,32 @@ class BridgeSessionTest {
         assertEquals("empty", answer()!!.text("error"))
     }
 
+    // As a page may that asks from the answer itself.
+    private fun tellAgainAsAnswered(message: String) = session.receive(message.format(1)) {
+        told.add(it)
+        tell(message.format(2))
+    }
+
+    @Test
+    fun takesAnUploadAsTheOneBeforeIsAnswered() {
+        player()
+        uploading = { Uploaded.Started(3) }
+
+        tellAgainAsAnswered("""{"type":"upload","id":%d,"path":"/api/v1/playlists/upload"}""")
+
+        repeat(2) { assertEquals(3, answer()!!.getValue("files").jsonPrimitive.int) }
+    }
+
+    @Test
+    fun takesALeaveAsTheOneBeforeIsAnswered() {
+        player()
+        leaving = { throw HttpStatusException(500) }
+
+        tellAgainAsAnswered("""{"type":"leave","id":%d}""")
+
+        repeat(2) { assertEquals(500, answer()!!.getValue("status").jsonPrimitive.int) }
+    }
+
     @Test
     fun hasTheUserPickTheFilesOfOneUploadAtATime() {
         player()

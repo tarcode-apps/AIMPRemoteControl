@@ -2,8 +2,6 @@ package com.tarasovlabs.aimpremotecontrol.ui
 
 import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
-import android.content.Context
-import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
 import android.net.http.SslError
@@ -409,13 +407,3 @@ private fun keyboardRoom(): State<Int> {
 }
 
 private fun HttpUrl.isOriginOf(address: Uri): Boolean = address.toString().toHttpUrlOrNull()?.let(::sameOrigin) == true
-
-/** Opens a link in the browser. Only an address of the web: a page starts nothing else on the device. */
-private fun openOutside(context: Context, link: Uri) {
-    if (link.scheme != "http" && link.scheme != "https") return
-    try {
-        context.startActivity(Intent(Intent.ACTION_VIEW, link).addCategory(Intent.CATEGORY_BROWSABLE))
-    } catch (e: ActivityNotFoundException) {
-        Log.w(Tag, "nothing on the device opens a link: ${e.message}")
-    }
-}

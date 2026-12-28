@@ -25,21 +25,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -345,42 +337,13 @@ fun IconTile(@DrawableRes icon: Int, size: Dp, active: Boolean, modifier: Modifi
 
 @Composable
 private fun PlayerMenu(title: String, onEdit: () -> Unit, onDelete: () -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    val tint = MaterialTheme.colorScheme.onSurfaceVariant
-
-    Box {
-        // While its menu is open the button looks hovered, as in the web client.
-        IconButton(
-            onClick = { open = true },
-            colors = IconButtonDefaults.iconButtonColors(
-                containerColor = if (open) tint.copy(alpha = 0.08f) else Color.Transparent
-            )
-        ) {
-            Icon(
-                painterResource(R.drawable.ic_more_vert),
-                contentDescription = stringResource(R.string.player_more, title),
-                tint = tint
-            )
-        }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.player_edit)) },
-                leadingIcon = { Icon(painterResource(R.drawable.ic_edit), contentDescription = null) },
-                onClick = {
-                    open = false
-                    onEdit()
-                }
-            )
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.player_delete)) },
-                leadingIcon = { Icon(painterResource(R.drawable.ic_delete), contentDescription = null) },
-                onClick = {
-                    open = false
-                    onDelete()
-                }
-            )
-        }
-    }
+    MoreMenu(
+        description = stringResource(R.string.player_more, title),
+        actions = listOf(
+            MenuAction(stringResource(R.string.player_edit), R.drawable.ic_edit, onEdit),
+            MenuAction(stringResource(R.string.player_delete), R.drawable.ic_delete, onDelete)
+        )
+    )
 }
 
 @Composable

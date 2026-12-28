@@ -24,6 +24,9 @@ catalog bundle», артефакт `aimp_remote_control-catalog`).
 | `aimp_remote_control-catalog.zip` | модератору каталога: весь комплект из таблицы выше | <https://github.com/tarcode-apps/AIMPRemoteControl/releases/latest/download/aimp_remote_control-catalog.zip> |
 
 Ссылки вида `releases/latest/download/<имя>` всегда ведут на файл последнего релиза, так что в теме их менять не нужно.
+Последним на GitHub считается только релиз плагина: релизы приложения для Android
+([android.yml](../../.github/workflows/android.yml)) им не становятся, и на них ведёт отдельная ссылка
+<https://github.com/tarcode-apps/AIMPRemoteControl/releases?q=android-v>.
 
 Тема плагина на форуме — <https://aimp.ru/forum/index.php?topic=78138.0>; она же в поле `Topic:` файла описания.
 
@@ -51,12 +54,14 @@ catalog bundle», артефакт `aimp_remote_control-catalog`).
 В каталог идут только эти два. Полный — снимок веб-клиента с английским интерфейсом: здесь он лежит как
 `aimp_remote_control_web_en.png`, а имя `_full` получает в комплекте. Все снимки в этой папке:
 
-| Файл                                | Что на нём                  | Где показан                            |
-| ----------------------------------- | --------------------------- | -------------------------------------- |
-| `aimp_remote_control_web_en.png`    | веб-клиент в браузере       | README репозитория, каталог (по клику) |
-| `aimp_remote_control_web_ru.png`    | то же с русским интерфейсом | тема на форуме, первый снимок          |
-| `aimp_remote_control_plugin_ru.png` | страница настроек плагина   | тема на форуме, второй снимок          |
-| `aimp_remote_control_plugin_en.png` | то же с английским          | пока нигде, лежит парой к русскому     |
+| Файл                                 | Что на нём                              | Где показан                            |
+| ------------------------------------ | --------------------------------------- | -------------------------------------- |
+| `aimp_remote_control_web_en.png`     | веб-клиент в браузере                   | README репозитория, каталог (по клику) |
+| `aimp_remote_control_web_ru.png`     | то же с русским интерфейсом             | тема на форуме, первый снимок          |
+| `aimp_remote_control_android_ru.jpg` | список плееров в приложении для Android | тема на форуме, второй снимок          |
+| `aimp_remote_control_android_en.jpg` | то же с английским                      | пока нигде, лежит парой к русскому     |
+| `aimp_remote_control_plugin_ru.png`  | страница настроек плагина               | тема на форуме, третий снимок          |
+| `aimp_remote_control_plugin_en.png`  | то же с английским                      | пока нигде, лежит парой к русскому     |
 
 Отдельного места для второй картинки нет — обе кладутся в тот же комплект, разложит их модератор. PNG каталог принимает
 наравне с JPG; если JPG, то качество 85–90 % без субдискретизации цвета. Плагину без большого снимка оставляют одну
@@ -75,13 +80,14 @@ msedge --headless --disable-gpu --force-device-scale-factor=1 \
 SVG страница подтягивает по ссылке, так что превью не разъедется с иконкой плагина.
 
 В теме на форуме снимки стоят по ссылке с картинкохостинга: правила советуют размещать картинки на imgbb,
-hostingkartinok или imgur. Сейчас оба залиты на imgbb; заменив снимок здесь, залейте его заново и поправьте ссылку в
+hostingkartinok или imgur. Сейчас все залиты на imgbb; заменив снимок здесь, залейте его заново и поправьте ссылку в
 [forum-topic.txt](forum-topic.txt).
 
 ## Порядок
 
-1. Поднять версию в `plugin/src/pluginInfo.h`, дописать её в [CHANGELOG.md](../../CHANGELOG.md) и в раздел «Изменения» в
-   [forum-topic.txt](forum-topic.txt): правила раздела требуют перечислять изменения новой версии в самой теме.
+1. Поднять версию в `plugin/src/pluginInfo.h`, дописать её раздел `## Plugin <версия>` в
+   [CHANGELOG.md](../../CHANGELOG.md) и в раздел «Изменения» в [forum-topic.txt](forum-topic.txt): правила раздела
+   требуют перечислять изменения новой версии в самой теме.
 2. Собрать релиз (тег `plugin-v<версия>`, например `plugin-v2.0.0`; версия должна совпадать с `plugin/src/pluginInfo.h`)
    — CI выложит в Releases `.aimppack` и `aimp_remote_control-catalog.zip` и соберёт артефакт
    `aimp_remote_control-forum-topic`.

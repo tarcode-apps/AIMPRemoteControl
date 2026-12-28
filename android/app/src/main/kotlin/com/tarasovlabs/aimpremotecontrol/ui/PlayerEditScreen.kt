@@ -29,7 +29,6 @@ import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -243,11 +242,7 @@ fun PlayerEditScreen(
             ScreenTopBar(
                 title = player?.title ?: stringResource(R.string.edit_new_player),
                 low = layout.low,
-                navigationIcon = {
-                    IconButton(onClick = onClose) {
-                        Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = stringResource(R.string.action_back))
-                    }
-                },
+                navigationIcon = { BackButton(onClose) },
                 actions = { TextButton(onClick = ::save) { Text(stringResource(R.string.action_save)) } }
             )
         },

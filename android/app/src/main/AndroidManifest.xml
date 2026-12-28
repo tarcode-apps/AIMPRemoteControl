@@ -81,6 +81,17 @@
             android:launchMode="singleTop"
             android:windowSoftInputMode="adjustResize" />
 
+        <!-- What the app has of others: the list, and over it the license of one. -->
+        <activity
+            android:name=".LicensesActivity"
+            android:exported="false"
+            android:launchMode="singleTop" />
+
+        <activity
+            android:name=".LicenseActivity"
+            android:exported="false"
+            android:launchMode="singleTop" />
+
         <!-- Not for other apps: the system reaches the session through its notification, not this service. -->
         <service
             android:name=".playback.PlaybackService"

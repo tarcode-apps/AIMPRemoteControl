@@ -1,0 +1,55 @@
+name: Bug report
+description: Something does not work as it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Можно писать по-русски.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens
+      description: The steps to repeat it, what you expected and what you got. Screenshots help.
+    validations:
+      required: true
+  - type: dropdown
+    id: client
+    attributes:
+      label: What you control the player with
+      multiple: true
+      options:
+        - Browser on a computer
+        - Browser on a phone or tablet
+        - Android app of this repository
+        - Old AIMP Remote Control app
+        - Nothing, the bug is in the plugin itself
+    validations:
+      required: true
+  - type: input
+    id: plugin
+    attributes:
+      label: Plugin version
+      description: In a browser, a click on the name of the player shows it.
+      placeholder: 3.0.0
+    validations:
+      required: true
+  - type: input
+    id: aimp
+    attributes:
+      label: AIMP version
+      placeholder: 5.40 build 2732
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: System of the player
+      placeholder: Windows 11, Ubuntu 24.04
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: The other device
+      description: The one you control the player from, its system, and the version of the browser or of the app.
+      placeholder: Pixel 8, Android 16, Chrome 143

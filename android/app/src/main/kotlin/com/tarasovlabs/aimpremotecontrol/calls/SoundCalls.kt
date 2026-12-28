@@ -33,7 +33,7 @@ enum class SoundOfCall {
 /**
  * What the phone's sound is of: [usages] of what plays, [sources] of what records, and the system's [mode]. A
  * messenger's call rings with the usage of a ringtone, with no mode of its own; talking, it has the mode of a
- * call, a voice and the microphone of one (`docs/android-app-plan.md`, Calls).
+ * call, a voice and the microphone of one.
  */
 fun soundOfCall(usages: Collection<Int>, sources: Collection<Int>, mode: Int): SoundOfCall = when {
     mode in PhoneCallModes -> SoundOfCall.Phone

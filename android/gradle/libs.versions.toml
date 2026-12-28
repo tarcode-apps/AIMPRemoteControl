@@ -9,6 +9,8 @@ media3 = "1.11.2"
 serialization = "1.13.0"
 okhttp = "5.5.1"
 webkit = "1.18.0"
+licensee = "1.14.1"
+spdxLicenses = "3.27.0"
 junit = "4.13.2"
 
 [libraries]
@@ -31,3 +33,4 @@ junit = { group = "junit", name = "junit", version.ref = "junit" }
 android-application = { id = "com.android.application", version.ref = "agp" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
+licensee = { id = "app.cash.licensee", version.ref = "licensee" }

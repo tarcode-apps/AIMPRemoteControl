@@ -8,6 +8,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.tarasovlabs.aimpremotecontrol.licenses
 import com.tarasovlabs.aimpremotecontrol.playback.PlaybackSession
 import com.tarasovlabs.aimpremotecontrol.playerSettings
 import com.tarasovlabs.aimpremotecontrol.players.Player
@@ -43,7 +44,11 @@ fun AppRoot(viewModel: PlayersViewModel = viewModel(factory = PlayersViewModel.F
             onLoadFailed = { reason -> viewModel.loadFailed(connected.id, reason) }
         )
     } else {
-        PlayersScreen(viewModel = viewModel, onEdit = { context.startActivity(context.playerSettings(it)) })
+        PlayersScreen(
+            viewModel = viewModel,
+            onEdit = { context.startActivity(context.playerSettings(it)) },
+            onLicenses = { context.startActivity(context.licenses()) }
+        )
     }
     // Over the list, or over the page of the player that is asked from there.
     val state by viewModel.uiState.collectAsStateWithLifecycle()

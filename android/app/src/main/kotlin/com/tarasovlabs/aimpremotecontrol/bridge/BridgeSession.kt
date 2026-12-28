@@ -20,8 +20,8 @@ import java.net.HttpURLConnection
 import java.util.Base64
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
@@ -316,10 +316,10 @@ class BridgeSession(
     private val downloadsAsked = AtomicInteger()
 
     // The user picks the files of one upload at a time.
-    private val picking = AtomicBoolean()
+    private val picking = AtomicReference<Any?>()
 
     // The player is asked to end the session once at a time, however often the page asks.
-    private val leaving = AtomicBoolean()
+    private val leaving = AtomicReference<Any?>()
 
     @Volatile
     private var listening: Job? = null
@@ -492,28 +492,48 @@ class BridgeSession(
      */
     private fun leave(message: JsonObject, reply: (String) -> Unit) {
         val id = message.primitive("id")?.longOrNull ?: return log("a leave without an id")
-        if (!leaving.compareAndSet(false, true)) return reply(failure(id, "busy", LeaveType))
+        inTurn(leaving, reply, busy = failure(id, "busy", LeaveType)) { left(id) }
+    }
+
+    private suspend fun left(id: Long): String = try {
+        onLeave()
+        buildJsonObject {
+            put("type", LeaveType)
+            put("id", id)
+        }.toString()
+    } catch (e: HttpStatusException) {
+        buildJsonObject {
+            put("type", LeaveType)
+            put("id", id)
+            put("status", e.code)
+        }.toString()
+    } catch (_: IOException) {
+        failure(id, "network", LeaveType)
+    } catch (_: SecurityException) {
+        // The local network is behind a permission the user has taken back.
+        failure(id, "network", LeaveType)
+    }
+
+    /**
+     * Answers the page with what [answer] tells, where nothing else has the [turn], and with [busy] where something
+     * has. The turn is given back before the page is answered: it may ask again as soon as it is.
+     */
+    private fun inTurn(
+        turn: AtomicReference<Any?>,
+        reply: (String) -> Unit,
+        busy: String,
+        answer: suspend () -> String
+    ) {
+        val own = Any()
+        if (!turn.compareAndSet(null, own)) return reply(busy)
         scope.launch(page) {
-            val left = try {
-                onLeave()
-                buildJsonObject {
-                    put("type", LeaveType)
-                    put("id", id)
-                }.toString()
-            } catch (e: HttpStatusException) {
-                buildJsonObject {
-                    put("type", LeaveType)
-                    put("id", id)
-                    put("status", e.code)
-                }.toString()
-            } catch (_: IOException) {
-                failure(id, "network", LeaveType)
-            } catch (_: SecurityException) {
-                // The local network is behind a permission the user has taken back.
-                failure(id, "network", LeaveType)
-            }
-            reply(left)
-        }.invokeOnCompletion { leaving.set(false) }
+            val answered = answer()
+            turn.compareAndSet(own, null)
+            reply(answered)
+        }.invokeOnCompletion {
+            // The page went before it was answered. Otherwise the turn may be another's by now.
+            turn.compareAndSet(own, null)
+        }
     }
 
     private fun download(message: JsonObject, reply: (String) -> Unit) {
@@ -584,8 +604,7 @@ class BridgeSession(
     private fun upload(message: JsonObject, reply: (String) -> Unit) {
         val id = message.primitive("id")?.longOrNull ?: return log("an upload without an id")
         val ask = uploadAsk(message) ?: return reply(failure(id, "refused", UploadType))
-        if (!picking.compareAndSet(false, true)) return reply(failure(id, "busy", UploadType))
-        scope.launch(page) { reply(uploaded(id, ask)) }.invokeOnCompletion { picking.set(false) }
+        inTurn(picking, reply, busy = failure(id, "busy", UploadType)) { uploaded(id, ask) }
     }
 
     /** The message that answers the page's upload: how many files the app sends, or why it sends none. */

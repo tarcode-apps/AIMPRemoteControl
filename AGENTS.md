@@ -1,11 +1,12 @@
 # Agent guide
 
 Instructions for AI coding agents (and a fast on-ramp for contributors). Start with [README.md](README.md) for what the
-project is; this file adds the constraints and conventions that are not obvious from the code.
+project is and [CONTRIBUTING.md](CONTRIBUTING.md) for building, testing and debugging it; this file adds the constraints
+and conventions that are not obvious from the code.
 
 ## What matters most
 
-- **The wire protocol is frozen.** The Android app (v2.0.31) is unmaintained and will never update, so compatibility
+- **The wire protocol is frozen.** The old Android app (v2.0.31) is unmaintained and will never update, so compatibility
   with it is the prime directive. [docs/remote-control-protocol.md](docs/remote-control-protocol.md) is the contract —
   read it before changing anything in `plugin/src/oldApp/` or the server. The `Version` command must keep reporting
   protocol version `1.2.0.5`; deliberate differences from the original plugin are called out in the protocol doc.
@@ -31,8 +32,8 @@ project is; this file adds the constraints and conventions that are not obvious 
 
 ## Building
 
-The repository holds the plugin in `plugin/` (C++ sources, its tests, build scripts), the web client in `web-client/`
-and the docs both share in `docs/`, with the AIMP addons catalog files in `docs/catalog/`.
+The repository holds the plugin in `plugin/` (C++ sources, its tests, build scripts), the web client in `web-client/`,
+the Android app in `android/` and the docs they share in `docs/`, with the AIMP addons catalog files in `docs/catalog/`.
 
 Clone with `--recurse-submodules`; without the submodules the build fails on a missing header. Then, from the repo root:
 
@@ -42,9 +43,10 @@ Clone with `--recurse-submodules`; without the submodules the build fails on a m
 
 Artifacts land in `plugin/dist/<platform>/`: the binary plus `plugin/Langs/` and `THIRD-PARTY-NOTICES.txt` (generated at
 configure time from the submodules' license files). CI (`.github/workflows/plugin.yml`, on `plugin-v*` tags and manual
-dispatch) runs the same scripts and packages everything into an `.aimppack`. A release is the tag `plugin-v<version>`
-with the version of `plugin/src/pluginInfo.h`; the workflow refuses a tag that differs and takes the release notes from
-the version's section of [CHANGELOG.md](CHANGELOG.md), which must be there.
+dispatch) runs the same scripts and packages everything into an `.aimppack`. The plugin and the app are released apart,
+by the tags `plugin-v<version>` and `android-v<version>`, as [RELEASING.md](RELEASING.md) tells. A release of the app
+must never be GitHub's latest one: the links to the plugin on the forum and in the catalog are those of
+`releases/latest`.
 
 Notes:
 
@@ -148,9 +150,9 @@ Things that bite:
 - **The ranges of the sound are told in one place**, `PlayerFeatures::Sound`, filled in `player/playerFeatures.cpp` by
   the player's build until the player tells them itself. The web API checks by it and hands it out
   (`GET /api/v1/effects/ranges`), the old app's percents are scaled by it, and the web client keeps no range of its own.
-- **Long polling.** The app keeps up to four `SubscribeOnAIMPStateUpdateEvent` requests pending (~10 min each) and opens
-  a new TCP connection per request. Related: the digest-auth nonce lifetime (15 min) is deliberately longer than the
-  long-poll timeout. Long polls and SSE streams each hold a worker, so they take a `requestScope::LongRequestSlot`
+- **Long polling.** The old app keeps up to four `SubscribeOnAIMPStateUpdateEvent` requests pending (~10 min each) and
+  opens a new TCP connection per request. Related: the digest-auth nonce lifetime (15 min) is deliberately longer than
+  the long-poll timeout. Long polls and SSE streams each hold a worker, so they take a `requestScope::LongRequestSlot`
   (capped per client and per listener) and wait with `requestScope::Cancelled`, which ends them when their listener
   closes; `plugin/src/server/requestScope.h` explains the thread-local request context.
 - **Limits are asymmetric.** JSON-RPC bodies are capped at 16 MB, only registered upload endpoints may receive up to 16
@@ -194,10 +196,10 @@ Things that bite:
   are limited to one verification per second per client address (`FailedAttemptInterval`); the limiter deliberately
   re-challenges instead of sleeping, because a sleep would tie up a worker thread from the same httplib pool the long
   polls already draw on. Digest takes `qop=auth` only, and an `nc` used twice is answered with `stale=true`, never a
-  plain `401`: the app sends repeats of its own, resends silently on `stale` and fails with "Unauthorized" on a plain
-  challenge (verified against captures of the app). A download Android's DownloadManager resumes with the app's one
-  header fails; that was accepted. The signed `uri` is compared to the request as a resource, not as text (the Next dev
-  proxy drops an empty `?`), and a mismatch is a `400`, never a challenge: a challenge makes a browser ask for the
+  plain `401`: the old app sends repeats of its own, resends silently on `stale` and fails with "Unauthorized" on a
+  plain challenge (verified against captures of the app). A download Android's DownloadManager resumes with the app's
+  one header fails; that was accepted. The signed `uri` is compared to the request as a resource, not as text (the Next
+  dev proxy drops an empty `?`), and a mismatch is a `400`, never a challenge: a challenge makes a browser ask for the
   password again. It is told only under a right signature: before that it would confirm the user name to anyone.
 - **The web client.** `web-client/` is a Next.js app (App Router, `output: 'export'`), built separately from the plugin:
   `npm run build` writes `web-client/out/`, and the `web-client` job in CI packages that as the plugin's `wwwroot/`. The
@@ -251,4 +253,4 @@ Things that bite:
 - Markdown is wrapped at 120 columns by Prettier (`.prettierrc.json` at the root and in `web-client/`; code blocks are
   left alone). Prettier is installed in `web-client/`: run `npx prettier --write ../README.md` and the like from there.
 - C++20, no exceptions policy surprises: exceptions are used (`RpcError` maps to protocol error codes from the doc's
-  Errors table); pick existing error codes, never invent new ones the app doesn't know.
+  Errors table); pick existing error codes, never invent new ones the old app doesn't know.

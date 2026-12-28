@@ -141,8 +141,16 @@
     <string name="icon_headphones">Наушники</string>
     <string name="icon_music">Музыка</string>
 
+    <string name="menu_more">Ещё</string>
+    <string name="about_title">О приложении</string>
+    <string name="about_version">Версия</string>
+    <string name="about_source">Исходный код</string>
+    <string name="about_licenses">Лицензии</string>
+    <string name="license_modules">Модули</string>
+
     <string name="action_save">Сохранить</string>
     <string name="action_cancel">Отмена</string>
     <string name="action_retry">Повторить</string>
     <string name="action_back">Назад</string>
+    <string name="action_close">Закрыть</string>
 </resources>

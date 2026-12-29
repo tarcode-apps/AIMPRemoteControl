@@ -39,18 +39,14 @@ jobs:
 
   linux:
     name: linux-x64
-    runs-on: ubuntu-latest
+    # Not the latest: the plugin needs the glibc it is built with, or a later one.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
         with:
           submodules: recursive
 
-      # cmake and g++ come with the runner image; ninja does not.
-      - name: Install build tools
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y ninja-build
-
+      # g++, cmake and ninja come with the runner image.
       - name: Build
         run: bash plugin/build-linux.sh --release
 

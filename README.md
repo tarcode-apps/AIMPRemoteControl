@@ -63,11 +63,11 @@ browsing and uploading.
 
 ## Requirements
 
-|         | Required                                                                                                   |
-| ------- | ---------------------------------------------------------------------------------------------------------- |
-| AIMP    | 5.00 or later                                                                                              |
-| Windows | 10 or later, 32-bit or 64-bit                                                                              |
-| Linux   | 64-bit, glibc 2.38 and the libstdc++ of GCC 13 or later: Ubuntu 24.04, Debian 13, Fedora 39, Linux Mint 22 |
+|         | Required                                                                       |
+| ------- | ------------------------------------------------------------------------------ |
+| AIMP    | 5.00 or later                                                                  |
+| Windows | 10 or later, 32-bit or 64-bit                                                  |
+| Linux   | 64-bit, glibc 2.38 or later: Ubuntu 24.04, Debian 13, Fedora 39, Linux Mint 22 |
 
 The plugin does not start in an older player or on an older system, although AIMP itself runs on systems older than
 these.

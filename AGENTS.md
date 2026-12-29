@@ -23,12 +23,14 @@ and conventions that are not obvious from the code.
   `wwwroot/` is refused. Endpoints of the frozen protocol are registered explicitly and match before the static
   fallback, which is registered last on purpose. Client-side routes survive a reload because the static export emits
   `<route>/index.html` for every page.
-- **Windows Release links the CRT statically** (`AIMP_MSVC_STATIC_RUNTIME`, `/MT`): the plugin ships to machines without
-  the VC++ Redistributable. Don't add dependencies that break this.
+- **The compiler's runtime is linked statically**: `/MT` on Windows (`AIMP_MSVC_STATIC_RUNTIME`), as the plugin ships to
+  machines without the VC++ Redistributable, and libstdc++ with libgcc on Linux, where the system's may be older than
+  the compiler. Don't add dependencies that break this.
 - **The systems are newer than the player's own.** Windows 10 and later: `IsSupportedSystem` in `plugin.cpp` keeps the
   plugin from starting on Windows 8, and Windows 7 cannot load it, as the compiler's library imports what it lacks.
-  Linux with glibc 2.38 and the libstdc++ of GCC 13, which is what CI builds on. The README and `docs/catalog/` say so;
-  keep them in step when the toolchain or the CI image changes.
+  Linux with glibc 2.38: glibc is the system's, and a plugin built on a newer one may ask for more, so CI builds on
+  Ubuntu 24.04 and not on the latest. The README and `docs/catalog/` say so; keep them in step when the toolchain or the
+  CI image changes.
 
 ## Building
 
@@ -58,9 +60,10 @@ Notes:
   (once; anything else in their place stops them unless `-Force` / `--force`, which replaces links and renames anything
   else), build for the player's own architecture and start it again. The player is `AIMP_DIR`, else the running or
   installed one on Windows and `/opt/aimp` on Linux; enable the plugin in AIMP options once. `.\plugin\deploy-wsl.ps1`
-  does the Linux round for the AIMP in WSL from Windows. The VS Code debug configs (`.vscode/`, on the repository) run
-  them first; Visual Studio's (`plugin/launch.vs.json`, with `plugin/` opened, where its `CMakeLists.txt` is) exist for
-  both Windows and WSL.
+  does the Linux round for the AIMP in WSL from Windows, in a copy of the sources on the disk of WSL that it brings in
+  step on every run: building on `/mnt/<drive>` takes several times longer. The VS Code debug configs (`.vscode/`, on
+  the repository) run them first; Visual Studio's (`plugin/launch.vs.json`, with `plugin/` opened, where its
+  `CMakeLists.txt` is) exist for both Windows and WSL.
 - The build scripts clear `plugin/dist/<platform>/` by deleting its entries **except reparse points**, so a developer's
   `wwwroot` link into `web-client/out` survives a rebuild. Do not simplify that back to `rm -rf` /
   `Remove-Item -Recurse` on the directory itself.

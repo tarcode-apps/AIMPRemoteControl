@@ -43,7 +43,7 @@ public:
 	BOOL WINAPI OnMouseWheel(IUnknown *, INT32 WheelDelta, INT32, INT32, WORD) override
 	{
 		FFrame.ScrollAddressBox(WheelDelta < 0);
-		return TRUE;
+		return true;
 	}
 
 private:

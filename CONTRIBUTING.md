@@ -41,8 +41,10 @@ architecture; set `AIMP_DIR` for another one.
 ./plugin/deploy-linux.sh        # --debug, --no-start, --force; /opt/aimp by default
 ```
 
-The AIMP in WSL is deployed from Windows with `.\plugin\deploy-wsl.ps1` (same options as `deploy-windows.ps1`); it runs
-`deploy-linux.sh` there and starts the player through a `wsl.exe` that stays open with it.
+The AIMP in WSL is deployed from Windows with `.\plugin\deploy-wsl.ps1` (same options as `deploy-windows.ps1`, and
+`-Clean` for a full rebuild). It copies the sources to `~/.cache/aimp-remote-control` on the disk of WSL, where a build
+is several times faster than on `/mnt/c`, runs `deploy-linux.sh` there and starts the player through a `wsl.exe` that
+stays open with it. Edit the sources in the repository only: every run brings the copy in step.
 
 After moving the repository, `-Force` / `--force` points the links at the new place; a real folder found where a link
 belongs is renamed, not removed.

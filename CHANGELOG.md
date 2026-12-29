@@ -43,6 +43,7 @@ The player now decides which devices control it, and there is a new Android app.
 - A check for updates, once a day; it can be turned off.
 - The player is announced in the local network (mDNS) for the new app.
 - Pitch and tempo go as far as the running version of AIMP lets them.
+- On Linux the plugin no longer depends on the version of the system's C++ library.
 - Fixed: on Windows a file uploaded from the old app could be left without the name of its track.
 
 ## Plugin 2.0.1 — 2026-11-23

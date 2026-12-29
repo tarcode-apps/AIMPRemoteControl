@@ -73,7 +73,10 @@ if (MSVC)
     "PLUGIN_FILE_NAME=\"$<TARGET_FILE_NAME:AIMPRemoteControlPlugin>\""
     "PLUGIN_INTERNAL_NAME=\"$<TARGET_FILE_BASE_NAME:AIMPRemoteControlPlugin>\"")
 elseif (CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  # The compiler's libraries go into the plugin, as the MSVC runtime does: the
+  # user's libstdc++ may be older than the compiler. glibc stays the system's.
   target_link_options(AIMPRemoteControlPlugin PRIVATE
+    -static-libstdc++ -static-libgcc
     "-Wl,-z,relro,-z,now"
     "-Wl,--version-script=${CMAKE_SOURCE_DIR}/src/plugin.map")
   set_property(TARGET AIMPRemoteControlPlugin APPEND
@@ -213,8 +216,12 @@ set_property(TARGET AIMPRemoteControlCode PROPERTY CXX_STANDARD_REQUIRED ON)
 # The four heavy third-party headers dominate compile time of every TU that
 # touches networking or JSON. Precompiling them roughly halves an incremental
 # rebuild of such a TU (measured: 7.1s -> 3.1s) at no cost to clean builds.
-target_precompile_headers(AIMPRemoteControlCode PRIVATE
-  <asio.hpp> <httplib.h> <nlohmann/json.hpp> <cxx/jsonrpc/server.hpp>)
+# MSVC only: with httplib in the header GCC generates some 550 functions of it in
+# every source, an empty one included; without httplib the header gains nothing.
+if (MSVC)
+  target_precompile_headers(AIMPRemoteControlCode PRIVATE
+    <asio.hpp> <httplib.h> <nlohmann/json.hpp> <cxx/jsonrpc/server.hpp>)
+endif()
 
 # No C++20 modules here; without this CMake 4.x runs a scan pass of the
 # compiler over every source anyway (~8% of a clean build).

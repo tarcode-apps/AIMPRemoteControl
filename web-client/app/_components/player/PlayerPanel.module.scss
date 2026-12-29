@@ -27,8 +27,9 @@
         }
 
         // The screen says whether it keeps the mini player, see Screen's `player`;
-        // the full player shows over any screen.
-        body:not(:global(.has-player)) &:not(.expanded, .moving, .dragging) {
+        // the full player shows over any screen. One that does not keep it opens in
+        // the full player's place at once: there is no mini player to go down to.
+        body:not(:global(.has-player)) &:not(.expanded, .dragging) {
             display: none;
         }
 

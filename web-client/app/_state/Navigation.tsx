@@ -8,6 +8,7 @@ import {
     createContext,
     useContext,
     useEffect,
+    useEffectEvent,
     useRef,
     useState,
     useSyncExternalStore,
@@ -46,6 +47,14 @@ type Router = ReturnType<typeof useRouter>;
 function storedDepth(): number | undefined {
     const depth = window.history.state?.[depthKey];
     return typeof depth === 'number' ? depth : undefined;
+}
+
+function entryDepth(): number {
+    return storedDepth() ?? playerDepth;
+}
+
+function isCurrentPath(href: string): boolean {
+    return new URL(href, window.location.href).pathname === window.location.pathname;
 }
 
 // An entry's state without the marks of the layers open on it.
@@ -88,24 +97,32 @@ function subscribeDepth(onChange: () => void) {
 
 // Only to another route: one that changes the query alone would not show in
 // `pathname`, and the pending depth would land on a later entry.
-function navigateTo(router: Router, pending: RefObject<number | null>, href: string, depth: number, replace: boolean) {
-    if (new URL(href, window.location.href).pathname === window.location.pathname) return;
+function navigateTo(
+    router: Router,
+    pending: RefObject<number | null>,
+    href: string,
+    depth: number,
+    replace: boolean,
+): boolean {
+    if (isCurrentPath(href)) return false;
     // A screen not loaded before comes from the player, and when that fails Next
     // loads the whole page instead, which leaves the browser's error page.
     if (!connectionState().online) {
         flashConnectionBanner();
-        return;
+        return false;
     }
     pending.current = depth;
     if (replace) router.replace(href);
     else router.push(href);
+    return true;
 }
 
 export type NavigationContextValue = {
-    // The depth of the current entry: the player, a main screen or a second one.
+    // The depth of the current entry: the player, a main, a second or a detail screen.
     depth: number;
-    // On the way back to the player, which covers the screens it passes.
-    returning: boolean;
+    // The player covers the screens passed on the way back to it, and the main
+    // screen put under a second one opened from it, until that one shows.
+    covering: boolean;
     // Inside a popstate: whether it is a step of a navigation unwinding the
     // history entry by entry, which a screen's own history must leave alone.
     walking(): boolean;
@@ -160,25 +177,25 @@ export function NavigationProvider({ children }: { children: ReactNode }) {
         () => storedDepth() ?? pending.current ?? playerDepth,
         () => playerDepth,
     );
-    const [returning, setReturning] = useState(false);
-    // Going back entry by entry, layer marks included, down to `depth`.
-    const walk = useRef<{ depth: number; then(): void } | null>(null);
+    const [covering, setCovering] = useState(false);
+    // Going back entry by entry, layer marks included, down to `depth`. `then`
+    // tells whether it goes on to another screen from there.
+    const walk = useRef<{ depth: number; then(): boolean } | null>(null);
+    // Whether the detail screen was opened over a second one.
+    const overSecond = useRef(false);
     // A page opened on a second or a detail screen gets the player and a main
     // screen put under it.
     const reopen = useRef<{ href: string; depth: number } | null>(null);
     const started = useRef(false);
-    const sheet = useRef(!docked);
-    useEffect(() => {
-        sheet.current = !docked;
-    }, [docked]);
 
     const navigate = (href: string, depth: number, replace: boolean) =>
         navigateTo(router, pending, href, depth, replace);
-    // After the router has taken the entry gone back to, which it would otherwise
-    // put over what `then` navigates to.
-    const walkTo = (depth: number, then: () => void = () => {}) => {
-        walk.current = { depth, then: () => window.setTimeout(then) };
-        window.history.back();
+    const walkTo = (depth: number, then: () => boolean = () => false) => {
+        walk.current = { depth, then };
+        // The second screen's entry is not stepped on when the way goes on: the
+        // browser would show its address.
+        const skips = overSecond.current && entryDepth() === detailDepth && depth < secondDepth;
+        window.history.go(skips ? -2 : -1);
     };
 
     useEffect(() => {
@@ -196,6 +213,7 @@ export function NavigationProvider({ children }: { children: ReactNode }) {
         if (pending.current !== null) {
             writeDepth(pending.current);
             pending.current = null;
+            setCovering(false);
         } else if (storedDepth() === undefined) writeDepth(playerDepth);
         remember();
         const target = reopen.current;
@@ -206,31 +224,37 @@ export function NavigationProvider({ children }: { children: ReactNode }) {
         }
     }, [pathname, router, secondScreen, detailScreen, docked]);
 
+    const onPopState = useEffectEvent((event: PopStateEvent) => {
+        const depth = entryDepth();
+        const step = walk.current;
+        if (step && depth > step.depth) {
+            remember();
+            window.history.back();
+            return;
+        }
+        walk.current = null;
+        if (!step) setCovering(false);
+        const left = shown;
+        // Under the sheet the player's entry becomes the main screen just left,
+        // so the router has nothing to change while the sheet comes up.
+        if (depth === playerDepth && !docked && left?.state[depthKey] === mainDepth) {
+            event.stopImmediatePropagation();
+            window.history.replaceState({ ...left.state, [depthKey]: playerDepth }, '', left.url);
+            notifyDepth();
+        }
+        remember();
+        // The entry gone back to is only passed: the router, which would show its
+        // screen for a moment, does not hear of it.
+        if (step?.then()) {
+            event.stopImmediatePropagation();
+            notifyDepth();
+        }
+    });
     useEffect(() => {
         // Before the router's own listener, which would show the entry's screen.
-        const onPopState = (event: PopStateEvent) => {
-            const depth = storedDepth() ?? playerDepth;
-            const step = walk.current;
-            if (step && depth > step.depth) {
-                remember();
-                window.history.back();
-                return;
-            }
-            walk.current = null;
-            if (!step) setReturning(false);
-            const left = shown;
-            // Under the sheet the player's entry becomes the main screen just left,
-            // so the router has nothing to change while the sheet comes up.
-            if (depth === playerDepth && sheet.current && left?.state[depthKey] === mainDepth) {
-                event.stopImmediatePropagation();
-                window.history.replaceState({ ...left.state, [depthKey]: playerDepth }, '', left.url);
-                notifyDepth();
-            }
-            remember();
-            step?.then();
-        };
-        window.addEventListener('popstate', onPopState, { capture: true });
-        return () => window.removeEventListener('popstate', onPopState, { capture: true });
+        const listener = (event: PopStateEvent) => onPopState(event);
+        window.addEventListener('popstate', listener, { capture: true });
+        return () => window.removeEventListener('popstate', listener, { capture: true });
     }, []);
 
     const leavePlayer = () => {
@@ -238,32 +262,36 @@ export function NavigationProvider({ children }: { children: ReactNode }) {
     };
     const goToPlayer = () => {
         if (depth === playerDepth) return;
-        setReturning(true);
-        walkTo(playerDepth, () => setReturning(false));
+        setCovering(true);
+        walkTo(playerDepth, () => {
+            setCovering(false);
+            return false;
+        });
     };
 
-    const entryDepth = () => storedDepth() ?? playerDepth;
     // From the player's entry: the main screen is shown under the sheet, or
     // pushed in place of it when it is another.
     const openMainFromPlayer = (href: string) => {
-        if (new URL(href, window.location.href).pathname === window.location.pathname) {
-            if (!docked) pushMain();
-        } else navigate(href, mainDepth, false);
+        if (!isCurrentPath(href)) navigate(href, mainDepth, false);
+        else if (!docked) pushMain();
     };
-    // A walk back from a detail screen lands wherever it was opened from.
-    const openMainAfterWalk = (href: string) => {
-        if (entryDepth() === playerDepth) openMainFromPlayer(href);
-        else navigate(href, mainDepth, true);
+    // The main screen comes under the second one in the history alone: a sheet
+    // going down to it would show it for a moment.
+    const openSecondFromPlayer = (href: string) => {
+        if (!navigate(href, secondDepth, false) || docked) return;
+        setCovering(true);
+        pushMain();
     };
-    const openSecondAfterWalk = (href: string) => {
-        const at = entryDepth();
-        if (at === playerDepth && !docked) pushMain();
-        navigate(href, secondDepth, at === secondDepth);
+    // A walk back from a detail screen lands wherever it was opened from. On the
+    // player's entry the sheet would come up, had it no main screen over it.
+    const openAfterWalk = (href: string, depth: number) => {
+        if (entryDepth() === playerDepth && !docked) pushMain();
+        return navigate(href, depth, entryDepth() === depth);
     };
 
     const value: NavigationContextValue = {
         depth,
-        returning,
+        covering,
         walking: () => walk.current !== null,
         entryDepth,
         goToPlayer,
@@ -271,15 +299,17 @@ export function NavigationProvider({ children }: { children: ReactNode }) {
         openScreen: href => {
             if (depth === playerDepth) openMainFromPlayer(href);
             else if (depth === mainDepth) navigate(href, mainDepth, true);
-            else walkTo(mainDepth, () => openMainAfterWalk(href));
+            else walkTo(mainDepth, () => openAfterWalk(href, mainDepth));
         },
         openSecondScreen: href => {
-            if (depth === playerDepth) leavePlayer();
-            if (depth < secondDepth) navigate(href, secondDepth, false);
-            else if (depth === secondDepth) navigate(href, secondDepth, true);
-            else walkTo(secondDepth, () => openSecondAfterWalk(href));
+            if (depth === playerDepth) openSecondFromPlayer(href);
+            else if (depth <= secondDepth) navigate(href, secondDepth, depth === secondDepth);
+            else walkTo(secondDepth, () => openAfterWalk(href, secondDepth));
         },
-        openDetailScreen: href => navigate(href, detailDepth, depth === detailDepth),
+        openDetailScreen: href => {
+            if (navigate(href, detailDepth, depth === detailDepth) && depth !== detailDepth)
+                overSecond.current = depth === secondDepth;
+        },
         // A screen down, past the marks of any layers open on this one.
         goBack: () => {
             if (depth === mainDepth) goToPlayer();

@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test';
 import type { TestPlaylist } from '@plugin-tests/fixtures';
 import os from 'node:os';
 import { expect, test } from './fixtures';
+import type { ListScreen } from './pages/list-screen';
 import { PlaylistScreen } from './pages/playlist-screen';
 import { t } from './strings';
 
@@ -16,7 +17,10 @@ test.describe('navigation', () => {
         page.evaluate(() => document.activeElement?.closest('[data-testid="drawer"]') !== null);
 
     test.beforeEach(async ({ app, playlists }) => {
-        playlist = await playlists.create({ tracks: [{ title: 'Alpha' }, { title: 'Bravo' }, { title: 'Charlie' }] });
+        // The first is long enough not to end during a test.
+        playlist = await playlists.create({
+            tracks: [{ title: 'Alpha', seconds: 60 }, { title: 'Bravo' }, { title: 'Charlie' }],
+        });
         screen = new PlaylistScreen(app, playlist.name);
         await screen.open();
     });
@@ -147,6 +151,100 @@ test.describe('navigation', () => {
         // Home is the main screen, on whichever playlist the player has selected.
         await expect(app.main.getByRole('listbox').first()).toBeVisible();
         await expect(page).toHaveURL(/\/$/);
+    });
+
+    test('the docked drawer opens a screen from the track information with no other shown between', async ({
+        api,
+        app,
+        page,
+        player,
+    }) => {
+        // On a mobile too: a tablet's window, where the player is still a sheet.
+        if (!app.drawerDocked) await page.setViewportSize({ width: 1000, height: 800 });
+        await api.enqueue(playlist.id, [0]);
+        // What was on screen, frame by frame, while `open` led to a screen.
+        const shownWhile = async (open: () => Promise<void>) => {
+            const seen = await page.evaluateHandle(() => {
+                const sheet = document.querySelector('[data-testid="now-playing"]')!.parentElement!;
+                const seen = { screens: [] as string[], frame: 0 };
+                const look = () => {
+                    const { position, display, transform } = getComputedStyle(sheet);
+                    const covers = position === 'fixed' && display !== 'none' && new DOMMatrix(transform).m42 < 1;
+                    const screen = covers ? 'player' : (document.querySelector('main h1')?.textContent ?? '');
+                    if (seen.screens.at(-1) !== screen) seen.screens.push(screen);
+                    seen.frame = requestAnimationFrame(look);
+                };
+                look();
+                return seen;
+            });
+            await open();
+            return seen.evaluate(({ screens, frame }) => {
+                cancelAnimationFrame(frame);
+                return screens;
+            });
+        };
+        const openPlaylist = async () => {
+            await app.navigationLink(playlist.name).or(app.navigation.getByText(playlist.name)).first().click();
+            await expect(screen.row('Alpha')).toBeInViewport();
+        };
+        const info = t('trackInfo.title');
+        const timer = t('screens.timer');
+        const favorites = t('screens.favorites');
+        const openInfo = async (list: ListScreen = screen) => {
+            await list.rowAction('Alpha', t('trackInfo.open'));
+            await expect(app.heading).toHaveText(info);
+        };
+        const openInfoFromQueue = async () => openInfo(await app.openListScreen(t('screens.queue'), t('queue.title')));
+        const openInfoFromPlayer = async () => {
+            await player.chooseFromTrackMenu(t('trackInfo.open'));
+            await expect(app.heading).toHaveText(info);
+        };
+
+        await openInfo();
+        expect(await shownWhile(() => app.openScreen(timer))).toEqual([info, timer]);
+        await page.goBack();
+        await expect(screen.row('Alpha')).toBeInViewport();
+
+        await openInfo();
+        await page.reload();
+        await expect(app.heading).toHaveText(info);
+        expect(await shownWhile(() => app.openScreen(favorites))).toEqual([info, favorites]);
+
+        await openInfoFromQueue();
+        expect(await shownWhile(() => app.openScreen(timer))).toEqual([info, timer]);
+        await page.goBack();
+        await expect(app.heading).toHaveText(favorites);
+
+        // To a main screen from there the queue is not even gone through: the browser
+        // would show its address.
+        const passed = await page.evaluateHandle(() => {
+            const passed: string[] = [];
+            window.addEventListener('popstate', () => passed.push(window.location.pathname), { capture: true });
+            return passed;
+        });
+        await openInfoFromQueue();
+        expect(await shownWhile(openPlaylist)).toEqual([info, playlist.name]);
+        await openInfoFromQueue();
+        expect(await shownWhile(() => app.openScreen(favorites))).toEqual([info, favorites]);
+        // Once each time, as the menu closes before the information opens; the app
+        // keeps the back that ends on the main screen to itself.
+        expect(await passed.jsonValue()).toEqual(['/queue/', '/queue/']);
+
+        await api.play(playlist.id, 0);
+        if (!app.playerDocked) await player.expand();
+        await openInfoFromPlayer();
+        expect(await shownWhile(() => app.openScreen(timer))).toEqual([info, timer]);
+        await page.goBack();
+        await expect(app.heading).toHaveText(favorites);
+        if (app.playerDocked) return;
+        await expect(player.mini).toBeInViewport();
+        await page.goBack();
+        await expect(player.full).toBeInViewport({ ratio: 0.9 });
+
+        await openInfoFromPlayer();
+        expect(await shownWhile(openPlaylist)).toEqual([info, playlist.name]);
+        await page.goBack();
+        await expect(player.full).toBeInViewport({ ratio: 0.9 });
     });
 
     test('the playlists are one stop of the Tab key, which the arrows walk', async ({ app, page }) => {

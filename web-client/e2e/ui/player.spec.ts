@@ -134,6 +134,51 @@ test.describe('player', () => {
         await expect(player.title).toHaveText('Alpha');
     });
 
+    test('the sheet goes down only to a screen that keeps the mini player', async ({ app, page, player }) => {
+        test.skip(app.playerDocked, 'a docked player has no sheet');
+        // Whether the sheet was seen on its way while `open` led to a screen.
+        const slides = async (open: () => Promise<void>) => {
+            const seen = await page.evaluateHandle(() => {
+                const sheet = document.querySelector('[data-testid="now-playing"]')!.parentElement!;
+                const seen = { midway: false, frame: 0 };
+                const look = () => {
+                    const { display, transform } = getComputedStyle(sheet);
+                    const top = new DOMMatrix(transform).m42;
+                    if (display !== 'none' && top > 0 && top < sheet.offsetHeight / 2) seen.midway = true;
+                    seen.frame = requestAnimationFrame(look);
+                };
+                look();
+                return seen;
+            });
+            await open();
+            // At rest down, or hidden.
+            await expect(player.full).toHaveAttribute('inert');
+            return seen.evaluate(({ midway, frame }) => {
+                cancelAnimationFrame(frame);
+                return midway;
+            });
+        };
+        const openFromPlayer = async (name: string) => {
+            await player.full.getByRole('button', { name: t('nav.menu'), exact: true }).click();
+            await app.navigationLink(name).click();
+            await expect(app.heading).toHaveText(name);
+        };
+
+        expect(await slides(() => player.chooseFromTrackMenu(t('trackInfo.open')))).toBe(false);
+        await page.goBack();
+        await expect(player.full).toBeInViewport({ ratio: 0.9 });
+
+        expect(await slides(() => openFromPlayer(t('screens.timer')))).toBe(false);
+        // The main screen is between them, though it was not shown on the way.
+        await page.goBack();
+        await expect(player.mini).toBeInViewport();
+        await page.goBack();
+        await expect(player.full).toBeInViewport({ ratio: 0.9 });
+
+        expect(await slides(() => openFromPlayer(t('screens.favorites')))).toBe(true);
+        await expect(player.mini).toBeInViewport();
+    });
+
     test('the heart keeps the track among the favorites', async ({ app, player }) => {
         await expect(player.favoriteButton).toHaveAccessibleName(t('favorites.add'));
         await player.favoriteButton.click();

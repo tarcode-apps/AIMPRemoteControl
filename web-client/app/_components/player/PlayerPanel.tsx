@@ -57,8 +57,8 @@ export function usePlayerPanel(): PlayerPanelContextValue {
 // The sheet is up on the player's history entry, see useNavigation.
 export function PlayerPanelProvider({ children }: { children: ReactNode }) {
     const docked = useMediaQuery(media.playerDocked);
-    const { depth, returning, goToPlayer, leavePlayer } = useNavigation();
-    const expanded = !docked && (depth === 0 || returning);
+    const { depth, covering, goToPlayer, leavePlayer } = useNavigation();
+    const expanded = !docked && (depth === 0 || covering);
     const [toolbarSlot, setToolbarSlot] = useState<HTMLElement | null>(null);
     const sheetGesture = useRef<SheetGesture | null>(null);
     const [toolbarGesture] = useState<SheetGesture>(() => ({
@@ -225,11 +225,18 @@ export function PlayerPanel() {
         return () => observer.disconnect();
     }, [inMotion]);
 
-    // A sheet that is hidden or already in place has no transition to end.
+    // A sheet that is hidden or already in place has no transition to end, and one
+    // hidden on its way does not end it.
     useEffect(() => {
         if (!moving) return;
+        const frame = window.requestAnimationFrame(() => {
+            if (!panelRef.current?.getAnimations().length) setMoving(false);
+        });
         const timer = window.setTimeout(() => setMoving(false), settleTimeout);
-        return () => window.clearTimeout(timer);
+        return () => {
+            window.cancelAnimationFrame(frame);
+            window.clearTimeout(timer);
+        };
     }, [moving]);
 
     return (

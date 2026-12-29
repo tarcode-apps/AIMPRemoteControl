@@ -40,7 +40,7 @@ AIMP Remote Control - удалённое управление плеером п�
 [/list]
 [b]Скриншоты[/b]
 
-[url=https://i.ibb.co/v4rQg7Bp/aimp-remote-control-web-ru.png][img width=650 height=420]https://i.ibb.co/v4rQg7Bp/aimp-remote-control-web-ru.png[/img][/url] [url=https://i.ibb.co/yn5yDZXP/aimp-remote-control-android-ru.jpg][img width=191 height=420]https://i.ibb.co/yn5yDZXP/aimp-remote-control-android-ru.jpg[/img][/url] [url=https://i.ibb.co/LX6Kxf6m/aimp-remote-control-plugin-ru.png][img width=520 height=420]https://i.ibb.co/LX6Kxf6m/aimp-remote-control-plugin-ru.png[/img][/url]
+[url=https://i.ibb.co/SX8Px0Tr/aimp-remote-control-web-ru.png][img width=673 height=420]https://i.ibb.co/SX8Px0Tr/aimp-remote-control-web-ru.png[/img][/url] [url=https://i.ibb.co/yn5yDZXP/aimp-remote-control-android-ru.jpg][img width=191 height=420]https://i.ibb.co/yn5yDZXP/aimp-remote-control-android-ru.jpg[/img][/url] [url=https://i.ibb.co/LX6Kxf6m/aimp-remote-control-plugin-ru.png][img width=520 height=420]https://i.ibb.co/LX6Kxf6m/aimp-remote-control-plugin-ru.png[/img][/url]
 
 [b]Настройка[/b]
 

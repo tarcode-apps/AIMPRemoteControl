@@ -1,9 +1,10 @@
 'use client';
 
 import { useFocusReturn } from '@/app/_hooks/useFocusReturn';
-import { useGlobalKey } from '@/app/_hooks/useGlobalKey';
 import { useMediaQuery } from '@/app/_hooks/useMediaQuery';
+import { useScreenKey } from '@/app/_state/useScreenKey';
 import { media } from '@/app/_styles/media';
+import { focusInReach } from '@/app/_utils/focusInReach';
 import ChecklistIcon from '@iconify-icons/material-symbols/checklist';
 import DeselectIcon from '@iconify-icons/material-symbols/deselect';
 import MoreHorizIcon from '@iconify-icons/material-symbols/more-horiz';
@@ -15,9 +16,11 @@ import { useTranslation } from 'react-i18next';
 import { ToolbarButton } from '../buttons';
 import { Icon } from '../icons';
 import { SearchField } from '../inputs';
+import { matchesShortcut, shortcuts } from '../keys';
 import { Menu, type MenuEntry } from '../menus';
 import type { ListModeValue } from './ListMode';
 import styles from './ListToolbar.module.scss';
+import { useExtendedSearch } from './useExtendedSearch';
 
 export type ListToolbarProps = {
     mode: ListModeValue;
@@ -55,14 +58,36 @@ export function ListToolbar({
     const focus = useFocusReturn();
     const input = useRef<HTMLInputElement>(null);
     const searchable = mode.mode === null || mode.mode === 'search';
-    useGlobalKey(
-        event => event.code === 'Slash' && !event.ctrlKey && !event.metaKey && !event.altKey && searchable,
+    useScreenKey(
+        event => searchable && matchesShortcut(event, shortcuts.search),
         () => {
             focus.remember();
             if (docked) input.current?.focus();
             else if (!externalSearch) mode.setQuery(mode.query ?? '');
         },
     );
+    // Ctrl+F leads to the extended search, from a field of the screen too, and on
+    // its own screen to its field, with the text there selected to type over.
+    const openExtendedSearch = useExtendedSearch(mode);
+    useScreenKey(
+        event => matchesShortcut(event, shortcuts.extendedSearch) && (!externalSearch || docked),
+        () => {
+            if (!externalSearch) openExtendedSearch();
+            else {
+                if (document.activeElement !== input.current) focus.remember();
+                input.current?.focus();
+                input.current?.select();
+            }
+        },
+        { inFields: true },
+    );
+    // The screen of a search is opened to type in. Its field takes the focus by
+    // hand: the screen puts the toolbar in its place after it is rendered, which
+    // `autoFocus` comes too early for.
+    const searchScreen = externalSearch !== undefined;
+    useEffect(() => {
+        if (searchScreen && docked && input.current) return focusInReach(input.current);
+    }, [searchScreen, docked]);
     const searchOpen = mode.query !== null;
     useEffect(() => {
         if (!docked && !searchOpen) focus.back();
@@ -75,6 +100,7 @@ export function ListToolbar({
             <>
                 <ToolbarButton
                     title={t(mode.allSelected ? 'playlist.deselectAll' : 'playlist.selectAll')}
+                    shortcut={mode.allSelected ? undefined : shortcuts.selectAll}
                     onClick={mode.toggleAll}
                 >
                     <Icon icon={mode.allSelected ? DeselectIcon : SelectAllIcon} />
@@ -82,6 +108,7 @@ export function ListToolbar({
                 {mode.mode === 'select' ? (
                     <ToolbarButton
                         title={t('playlist.closeSelection')}
+                        shortcut={shortcuts.close}
                         className={styles.active}
                         onClick={() => mode.setMode(null)}
                     >
@@ -121,6 +148,7 @@ export function ListToolbar({
                     ) : (
                         <ToolbarButton
                             title={t('playlist.search')}
+                            shortcut={shortcuts.search}
                             className={clsx(mode.query !== null && styles.active)}
                             onClick={() => mode.setQuery(mode.query === null ? '' : null)}
                         >
@@ -143,6 +171,7 @@ export function ListToolbar({
                     }
                     onEscape={focus.back}
                     onKeyDown={mode.searchKeyDown}
+                    shortcut={shortcuts.search}
                     inputRef={input}
                 />
             )}

@@ -214,6 +214,35 @@ player::MutationResult player::DequeueItem(IAIMPCore *core, IAIMPPlaylistItem *i
 	return ResultOf(result);
 }
 
+player::MutationResult player::DequeueItems(IAIMPCore *core, const ItemsSelection &selection, std::size_t &failedPlaylist)
+{
+	std::vector<ResolvedPlaylist> resolved;
+	const MutationResult opened = ResolveSelection(core, selection, false, resolved, failedPlaylist);
+	if (opened != MutationResult::Ok)
+		return opened;
+	std::set<TrackKey> selected;
+	for (const ResolvedPlaylist &playlist : resolved)
+	{
+		const std::string playlistId = GetPlaylistAIMPId(playlist.Playlist);
+		for (const std::int32_t index : playlist.Indexes)
+			selected.emplace(playlistId, index);
+	}
+	resolved.clear();
+
+	IAIMPPlaylistQueue *queue = Queue(core);
+	if (!queue)
+		return MutationResult::Failed;
+	// The player deletes a track with all its positions: once for each track.
+	const std::vector<IAIMPPlaylistItem *> items = QueuedItems(queue);
+	HRESULT result = S_OK;
+	for (IAIMPPlaylistItem *item : items)
+		if (Succeeded(result) && selected.erase(TrackOf(item)))
+			result = queue->Delete(item);
+	ReleaseAll(items);
+	queue->Release();
+	return ResultOf(result);
+}
+
 // The player only deletes a track with all its positions, so the positions of the
 // same tracks that are to stay are deleted along and put back where they were:
 // added at the end and moved up, in queue order, so that every position before

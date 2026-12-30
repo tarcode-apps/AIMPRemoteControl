@@ -44,6 +44,10 @@ export class EffectsPage {
 
     async open() {
         await this.app.goto('/effects/');
+        // The page opens on the player and comes here from under its sheet: the
+        // mouse of the tests, unlike a click on a locator, does not wait for the
+        // screen to be in reach.
+        await expect(this.app.main).not.toHaveAttribute('inert');
         await expect(this.area).toHaveAttribute('data-view', /^(equalizer|combined)$/);
         await expect(this.plot).toBeVisible();
     }

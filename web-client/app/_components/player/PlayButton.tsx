@@ -8,6 +8,7 @@ import clsx from 'clsx';
 import { useTranslation } from 'react-i18next';
 import { IconButton } from '../buttons';
 import { Icon } from '../icons';
+import { shortcuts } from '../keys';
 import { useErrorToast } from '../toast';
 import styles from './TransportButton.module.scss';
 
@@ -25,6 +26,7 @@ export function PlayButton({ className }: { className?: string }) {
     return (
         <IconButton
             title={t('player.holdToStop', { action: t(playing ? 'player.pause' : 'player.play') })}
+            shortcut={shortcuts.playPause}
             className={clsx(styles.button, className)}
             disabled={!online}
             hold={{

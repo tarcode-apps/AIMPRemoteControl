@@ -5,6 +5,7 @@ import { usePlayer, usePlayerCommand, usePlayerPosition, useSetPlayer } from '@/
 import { usePlaylists, useSetItemMark } from '@/app/_api/playlists';
 import type { PlayerCommand, PlayerPatch, RepeatMode } from '@/app/_api/types';
 import { useElementSize } from '@/app/_hooks/useElementSize';
+import { useGlobalKey } from '@/app/_hooks/useGlobalKey';
 import { usePersistedState } from '@/app/_hooks/usePersistedState';
 import { flingVelocity, usePointerDrag } from '@/app/_hooks/usePointerDrag';
 import { useFavorites } from '@/app/_state/Favorites';
@@ -39,6 +40,7 @@ import { IconButton } from '../buttons';
 import { TrackCover } from '../cover';
 import { Icon } from '../icons';
 import { Slider } from '../inputs';
+import { matchesShortcut, pressedBySpace, shortcuts } from '../keys';
 import { Menu, menuSeparator, type MenuEntry } from '../menus';
 import { useItemRemoval, useTrackDownload } from '../playlists';
 import { Rating } from '../rating';
@@ -225,6 +227,23 @@ export function NowPlaying() {
     const track = player?.track ?? null;
     const duration = player?.duration ?? 0;
     const repeat = player?.repeat ?? 'off';
+    const isPlaying = player?.state === 'playing';
+    const toggleShuffle = () => player && patchPlayer({ shuffle: !player.shuffle });
+    const cycleRepeat = () => patchPlayer({ repeat: repeatCycle[repeat] });
+    // Where their buttons are in view, so that the change is seen.
+    useGlobalKey(
+        event => shown && matchesShortcut(event, shortcuts.shuffle),
+        () => online && toggleShuffle(),
+    );
+    useGlobalKey(
+        event => shown && matchesShortcut(event, shortcuts.repeat),
+        () => online && cycleRepeat(),
+    );
+    useGlobalKey(
+        event => matchesShortcut(event, shortcuts.playPause) && !pressedBySpace(event.target),
+        () => online && runCommand(isPlaying ? 'pause' : 'play'),
+        { unclaimed: true },
+    );
     // The player records only a stream; the button names its state while it can be used.
     const capturing = player?.radioCapture ?? false;
     const captureTitle = track?.isUrl
@@ -404,6 +423,7 @@ export function NowPlaying() {
                 <div className={styles.controls}>
                     <IconButton
                         title={t('player.shuffle')}
+                        shortcut={shortcuts.shuffle}
                         className={clsx(
                             styles.toggle,
                             styles.sideButton,
@@ -411,7 +431,7 @@ export function NowPlaying() {
                             player?.shuffle && styles.on,
                         )}
                         disabled={!online}
-                        onClick={() => player && patchPlayer({ shuffle: !player.shuffle })}
+                        onClick={toggleShuffle}
                     >
                         <Icon icon={ShuffleIcon} />
                     </IconButton>
@@ -428,6 +448,7 @@ export function NowPlaying() {
                             </IconButton>
                             <IconButton
                                 title={t('player.play')}
+                                shortcut={isPlaying ? undefined : shortcuts.playPause}
                                 disabled={!online}
                                 className={clsx(transport.button, styles.big)}
                                 onClick={() => runCommand('play')}
@@ -436,6 +457,7 @@ export function NowPlaying() {
                             </IconButton>
                             <IconButton
                                 title={t('player.pause')}
+                                shortcut={isPlaying ? shortcuts.playPause : undefined}
                                 disabled={!online}
                                 className={clsx(transport.button, styles.wide)}
                                 onClick={() => runCommand('pause')}
@@ -449,6 +471,7 @@ export function NowPlaying() {
                     <SkipButton direction="next" className={styles.wide} />
                     <IconButton
                         title={t('player.repeat')}
+                        shortcut={shortcuts.repeat}
                         className={clsx(
                             styles.toggle,
                             styles.repeat,
@@ -457,7 +480,7 @@ export function NowPlaying() {
                             repeat !== 'off' && styles.on,
                         )}
                         disabled={!online}
-                        onClick={() => patchPlayer({ repeat: repeatCycle[repeat] })}
+                        onClick={cycleRepeat}
                     >
                         {/* The font has no crossed-out repeat, so the stroke is drawn over it. */}
                         <span className={clsx(styles.repeatIcon, repeat === 'off' && styles.struck)}>

@@ -123,6 +123,8 @@ export type NavigationContextValue = {
     // The player covers the screens passed on the way back to it, and the main
     // screen put under a second one opened from it, until that one shows.
     covering: boolean;
+    // The player's sheet is up, over the screen under it.
+    playerUp: boolean;
     // Inside a popstate: whether it is a step of a navigation unwinding the
     // history entry by entry, which a screen's own history must leave alone.
     walking(): boolean;
@@ -292,6 +294,7 @@ export function NavigationProvider({ children }: { children: ReactNode }) {
     const value: NavigationContextValue = {
         depth,
         covering,
+        playerUp: !docked && (depth === playerDepth || covering),
         walking: () => walk.current !== null,
         entryDepth,
         goToPlayer,

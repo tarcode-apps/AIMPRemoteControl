@@ -101,6 +101,51 @@ test.describe('queue', () => {
         expect((await api.queue()).items.map(item => item.index)).toEqual([0, 1, 2]);
     });
 
+    test('takes out every entry of the selected tracks', async ({ api, playlists }) => {
+        const first = await playlists.create({ tracks: 3 });
+        const second = await playlists.create({ tracks: 2 });
+        await api.enqueue(first.id, [0, 1, 2]);
+        await api.enqueue(second.id, [1]);
+        await api.enqueue(first.id, [0]);
+        const order = async () => (await api.queue()).items.map(item => [item.playlistId, item.index]);
+        const part = (playlistId: string, selection: object) => ({ playlistId, ...selection });
+
+        // Both entries of the first track go; the track that is not queued is passed by.
+        expect(
+            (
+                await api.post('/queue/remove', {
+                    playlists: [part(first.id, { indexes: [0] }), part(second.id, { indexes: [0] })],
+                })
+            ).status,
+        ).toBe(200);
+        expect(await order()).toEqual([
+            [first.id, 1],
+            [first.id, 2],
+            [second.id, 1],
+        ]);
+        expect((await api.post('/queue/remove', { playlists: [part(first.id, { ranges: [[0, 2]] })] })).status).toBe(
+            200,
+        );
+        expect(await order()).toEqual([[second.id, 1]]);
+
+        expect((await api.post('/queue/remove', { playlists: [part(second.id, { indexes: [9] })] })).error?.code).toBe(
+            'itemNotFound',
+        );
+        expect(
+            (await api.post('/queue/remove', { positions: [0], playlists: [part(second.id, { indexes: [1] })] })).error
+                ?.code,
+        ).toBe('invalidBody');
+        const revision = (await api.playlist(second.id))!.revision;
+        expect(
+            (
+                await api.post('/queue/remove', {
+                    playlists: [part(second.id, { indexes: [1], revision: revision + 100 })],
+                })
+            ).error?.code,
+        ).toBe('playlistChanged');
+        expect(await order()).toEqual([[second.id, 1]]);
+    });
+
     test('empties, suspends and resumes', async ({ api, events, playlists }) => {
         const playlist = await playlists.create({ tracks: 2 });
         const other = await playlists.create({ tracks: 1 });

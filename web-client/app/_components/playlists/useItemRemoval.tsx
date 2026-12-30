@@ -11,6 +11,7 @@ import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { TextButton } from '../buttons';
 import { Dialog } from '../dialogs';
+import { shortcuts } from '../keys';
 import type { MenuItem } from '../menus';
 import styles from './PlaylistDialogs.module.scss';
 
@@ -26,6 +27,9 @@ export type RemovableTrack = {
 };
 
 type OnRemoved = (physically: boolean) => void;
+
+// Which of the two the keys of the screen do, for the items to tell.
+export type RemovalKeys = { remove?: boolean; deleteFromDisk?: boolean };
 
 type Removal = {
     selection: ItemsSelection;
@@ -43,13 +47,16 @@ export type ItemRemoval = {
     // The Delete key: out of the playlist at once, on the terms of the menu items.
     removeTrack(track: RemovableTrack, onRemoved?: OnRemoved): void;
     removeSelection(selection: ItemsSelection | undefined, onRemoved?: OnRemoved): void;
+    // Shift with it: from disk, after the question, on the same terms.
+    deleteTrack(track: RemovableTrack, onRemoved?: OnRemoved): void;
+    deleteSelection(selection: ItemsSelection | undefined, onRemoved?: OnRemoved): void;
     // The open dialog, for the caller to render.
     dialogs: ReactNode;
 };
 
 // Removing tracks from a playlist or from disk, for a menu the caller puts
 // together. Deleting from disk asks first; a removal that fails tells why.
-export function useItemRemoval(): ItemRemoval {
+export function useItemRemoval(keys: RemovalKeys = {}): ItemRemoval {
     const { t } = useTranslation();
     const remove = useRemoveItems();
     const { data: playlists } = usePlaylists();
@@ -88,6 +95,7 @@ export function useItemRemoval(): ItemRemoval {
             {
                 label: t('playlist.removeFromPlaylist'),
                 icon: PlaylistRemoveIcon,
+                shortcut: keys.remove ? shortcuts.remove : undefined,
                 disabled,
                 onSelect: () => start(removal, false),
             },
@@ -96,6 +104,7 @@ export function useItemRemoval(): ItemRemoval {
             entries.push({
                 label: t('playlist.deleteFromDisk'),
                 icon: DeleteIcon,
+                shortcut: keys.deleteFromDisk ? shortcuts.deleteFromDisk : undefined,
                 disabled: disabled || noFile,
                 onSelect: () => start(removal, true),
             });
@@ -147,6 +156,12 @@ export function useItemRemoval(): ItemRemoval {
         selectionItems: (select, onRemoved) => items(ofSelection(select(), onRemoved)),
         removeTrack: (track, onRemoved) => start(ofTrack(track, onRemoved), false),
         removeSelection: (selection, onRemoved) => start(ofSelection(selection, onRemoved), false),
+        deleteTrack: (track, onRemoved) => {
+            if (canDelete && !track.isUrl && !track.inContainer) start(ofTrack(track, onRemoved), true);
+        },
+        deleteSelection: (selection, onRemoved) => {
+            if (canDelete) start(ofSelection(selection, onRemoved), true);
+        },
         dialogs,
     };
 }

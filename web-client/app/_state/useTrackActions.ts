@@ -1,14 +1,11 @@
 'use client';
 
-import { selectionOfTracks, type TrackRef } from '@/app/_api/items';
+import type { TrackRef } from '@/app/_api/items';
 import { usePlayer, usePlayTrack } from '@/app/_api/player';
-import { useEnqueue } from '@/app/_api/queue';
 import type { MenuItem } from '@/app/_components/menus';
 import { useErrorToast } from '@/app/_components/toast';
 import InfoIcon from '@iconify-icons/material-symbols/info';
 import MyLocationIcon from '@iconify-icons/material-symbols/my-location';
-import PlaylistAddIcon from '@iconify-icons/material-symbols/playlist-add';
-import PlaylistPlayIcon from '@iconify-icons/material-symbols/playlist-play';
 import { useTranslation } from 'react-i18next';
 import { useNavigation } from './Navigation';
 import { usePlaylistSelection } from './PlaylistSelection';
@@ -41,7 +38,6 @@ export function usePlayingTrackItem(): MenuItem {
 export function useTrackActions() {
     const { t } = useTranslation();
     const showError = useErrorToast();
-    const enqueue = useEnqueue();
     const playTrack = usePlayTrack();
     const { goToTrack, showTrack } = usePlaylistSelection();
     const { openDetailScreen } = useNavigation();
@@ -51,14 +47,6 @@ export function useTrackActions() {
         play(track: TrackRef) {
             playTrack.mutate(track, { onError: showError });
             goToTrack(track);
-        },
-        enqueueItems: (track: TrackRef): MenuItem[] => {
-            const enqueueTrack = (atBeginning: boolean) =>
-                enqueue.mutate({ ...selectionOfTracks([track]), atBeginning }, { onError: showError });
-            return [
-                { label: t('playlist.enqueue'), icon: PlaylistAddIcon, onSelect: () => enqueueTrack(false) },
-                { label: t('playlist.enqueueFirst'), icon: PlaylistPlayIcon, onSelect: () => enqueueTrack(true) },
-            ];
         },
         showItem: (track: TrackRef): MenuItem => ({
             label: t('playlist.goToTrack'),

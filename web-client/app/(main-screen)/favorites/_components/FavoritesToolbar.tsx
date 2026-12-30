@@ -1,22 +1,20 @@
 'use client';
 
-import { useEnqueue } from '@/app/_api/queue';
 import { ToolbarButton } from '@/app/_components/buttons';
 import { ConfirmDialog, SortDialog } from '@/app/_components/dialogs';
 import { Icon } from '@/app/_components/icons';
+import { shortcuts } from '@/app/_components/keys';
 import { ListToolbar } from '@/app/_components/lists';
 import toolbarStyles from '@/app/_components/lists/ListToolbar.module.scss';
 import { useItemRemoval } from '@/app/_components/playlists';
-import { useErrorToast } from '@/app/_components/toast';
 import { useMediaQuery } from '@/app/_hooks/useMediaQuery';
 import { favoritesSortModes, useFavorites } from '@/app/_state/Favorites';
+import { useQueueActions } from '@/app/_state/useQueueActions';
 import { usePlayingTrackItem } from '@/app/_state/useTrackActions';
 import { media } from '@/app/_styles/media';
 import ChecklistIcon from '@iconify-icons/material-symbols/checklist';
 import DeleteSweepIcon from '@iconify-icons/material-symbols/delete-sweep';
 import HeartMinusIcon from '@iconify-icons/material-symbols/heart-minus';
-import PlaylistAddIcon from '@iconify-icons/material-symbols/playlist-add';
-import PlaylistPlayIcon from '@iconify-icons/material-symbols/playlist-play';
 import SortIcon from '@iconify-icons/material-symbols/sort';
 import SortByAlphaIcon from '@iconify-icons/material-symbols/sort-by-alpha';
 import ViewListIcon from '@iconify-icons/material-symbols/view-list';
@@ -27,19 +25,16 @@ import { GroupingDialog } from './GroupingDialog';
 
 export function FavoritesToolbar() {
     const { t } = useTranslation();
-    const showError = useErrorToast();
     const docked = useMediaQuery(media.drawerDocked);
     const mode = useFavoritesMode();
     const favorites = useFavorites();
-    const enqueue = useEnqueue();
-    const removal = useItemRemoval();
+    const queueActions = useQueueActions();
+    const removal = useItemRemoval({ deleteFromDisk: true });
     const playingTrackItem = usePlayingTrackItem();
     const [dialog, setDialog] = useState<'grouping' | 'sort' | 'clear' | null>(null);
     const closeDialog = () => setDialog(null);
     const empty = mode.entries.length === 0;
     const selected = mode.selectedEntries();
-    const enqueueSelected = (atBeginning: boolean) =>
-        enqueue.mutate({ ...selectionOf(selected), atBeginning }, { onError: showError });
 
     return (
         <>
@@ -72,21 +67,11 @@ export function FavoritesToolbar() {
                     },
                 ]}
                 selectedActions={[
-                    {
-                        label: t('playlist.enqueue'),
-                        icon: PlaylistAddIcon,
-                        disabled: mode.nothingSelected,
-                        onSelect: () => enqueueSelected(false),
-                    },
-                    {
-                        label: t('playlist.enqueueFirst'),
-                        icon: PlaylistPlayIcon,
-                        disabled: mode.nothingSelected,
-                        onSelect: () => enqueueSelected(true),
-                    },
+                    ...queueActions.items(selectionOf(selected)),
                     {
                         label: t('favorites.remove'),
                         icon: HeartMinusIcon,
+                        shortcut: shortcuts.remove,
                         disabled: mode.nothingSelected,
                         onSelect: () => mode.removeFavorites(selected),
                     },

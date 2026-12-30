@@ -3,6 +3,7 @@
 #include "server/apiErrors.h"
 
 #include <cstddef>
+#include <cstdint>
 #include <string>
 #include <utility>
 #include <vector>
@@ -24,6 +25,14 @@ namespace
 	using webapi::RequestSelection;
 	using webapi::SelectionBody;
 	using webapi::ThrowUnlessOk;
+
+	// The stars, none to five.
+	std::int32_t MarkBody(const nlohmann::json &body)
+	{
+		if (!body.contains("mark") || !body["mark"].is_number_unsigned() || body["mark"].get<std::uint64_t>() > 5)
+			throw ApiError(400, "invalidBody");
+		return body["mark"].get<std::int32_t>();
+	}
 }
 
 void webapi::ItemsController::Register(IEndpointRouteBuilder &endpoints)
@@ -36,6 +45,17 @@ void webapi::ItemsController::Register(IEndpointRouteBuilder &endpoints)
 		std::size_t failedPlaylist = 0;
 		const player::MutationResult result = RunOnMainThread(core, [&]
 															  { return player::SetItemsEnabled(core, body.Items, enabled, failedPlaylist); });
+		ThrowUnlessOk(result, body, failedPlaylist);
+		return nlohmann::json::object(); });
+
+	endpoints.MapApi(HttpMethod::Post, "/api/v1/items/mark", [core = FCore, &events = FEvents](const ApiRequest &request) -> nlohmann::json
+			   {
+		const RequestSelection body = SelectionBody(request.Body);
+		const std::int32_t mark = MarkBody(request.Body);
+		CheckSelectionRevisions(body, events);
+		std::size_t failedPlaylist = 0;
+		const player::MutationResult result = RunOnMainThread(core, [&]
+															  { return player::SetItemsMark(core, body.Items, mark, failedPlaylist); });
 		ThrowUnlessOk(result, body, failedPlaylist);
 		return nlohmann::json::object(); });
 

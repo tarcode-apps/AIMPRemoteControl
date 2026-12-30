@@ -5,6 +5,7 @@ import { usePlayer } from '@/app/_api/player';
 import { usePlaylists } from '@/app/_api/playlists';
 import { useMoveQueueItems, useQueue } from '@/app/_api/queue';
 import type { QueueItem } from '@/app/_api/types';
+import { matchesShortcut, shortcuts } from '@/app/_components/keys';
 import {
     FastScroll,
     fixedRowView,
@@ -76,7 +77,12 @@ export function QueuePage() {
     const rowMenu = useRowMenu((item: QueueItem) => [
         trackActions.infoItem(item),
         favoriteActions.favoriteMenuItem({ ...item, revision: revisions.get(item.playlistId) }),
-        { label: t('queue.remove'), icon: DeleteIcon, onSelect: () => mode.removeFromQueue([item]) },
+        {
+            label: t('queue.remove'),
+            icon: DeleteIcon,
+            shortcut: shortcuts.remove,
+            onSelect: () => mode.removeFromQueue([item]),
+        },
     ]);
 
     const drag = usePlaylistDrag({
@@ -127,10 +133,7 @@ export function QueuePage() {
         if (keys.onKeyDown(event, rows.count, pageRows)) return;
         const item = active.row === null ? undefined : items[active.row];
         if (active.move(event.key, rows.count, pageRows) !== null) event.preventDefault();
-        else if (event.key === ' ' && active.row !== null && selecting) {
-            keys.toggle(rows.at(active.row));
-            event.preventDefault();
-        } else if (event.key === 'Delete' && !sorting) {
+        else if ((matchesShortcut(event, shortcuts.remove) || matchesShortcut(event, shortcuts.dequeue)) && !sorting) {
             mode.removeFromQueue(selecting ? mode.selectedItems() : item ? [item] : []);
             event.preventDefault();
         }

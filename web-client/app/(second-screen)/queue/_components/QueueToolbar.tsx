@@ -5,6 +5,7 @@ import { usePlaylists } from '@/app/_api/playlists';
 import { useClearQueue, useQueue, useSetQueueSuspended } from '@/app/_api/queue';
 import { ToolbarButton } from '@/app/_components/buttons';
 import { Icon } from '@/app/_components/icons';
+import { shortcuts } from '@/app/_components/keys';
 import { ListToolbar } from '@/app/_components/lists';
 import { useErrorToast } from '@/app/_components/toast';
 import { useFavoriteActions } from '@/app/_state/useFavoriteActions';
@@ -79,6 +80,7 @@ export function QueueToolbar() {
                 {
                     label: t('queue.remove'),
                     icon: DeleteIcon,
+                    shortcut: shortcuts.remove,
                     disabled: mode.nothingSelected,
                     onSelect: () => mode.removeFromQueue(selected),
                 },

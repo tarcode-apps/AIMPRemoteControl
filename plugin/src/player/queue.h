@@ -56,6 +56,9 @@ namespace player
 	// Takes every position of the item out of the queue.
 	MutationResult DequeueItem(IAIMPCore *core, IAIMPPlaylistItem *item);
 
+	// Takes every position of the selected items out; those not queued are passed by.
+	MutationResult DequeueItems(IAIMPCore *core, const ItemsSelection &selection, std::size_t &failedPlaylist);
+
 	// Takes the items at `positions` out; other positions of the same tracks stay.
 	MutationResult RemoveQueueItems(IAIMPCore *core, std::vector<std::int32_t> positions);
 

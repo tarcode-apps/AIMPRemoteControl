@@ -4,12 +4,12 @@ import { useFormats } from '@/app/_api/files';
 import { useTransport, type PickSource } from '@/app/_api/helpers/transport';
 import { useSetItemsEnabled } from '@/app/_api/items';
 import { useRemoveNonExistent } from '@/app/_api/playlists';
-import { useEnqueue } from '@/app/_api/queue';
 import { useSettings } from '@/app/_api/settings';
 import type { FileType, UploadFile } from '@/app/_api/types';
 import { ToolbarButton } from '@/app/_components/buttons';
 import { Icon } from '@/app/_components/icons';
-import { ListToolbar } from '@/app/_components/lists';
+import { matchesShortcut, shortcuts } from '@/app/_components/keys';
+import { ListToolbar, useExtendedSearch } from '@/app/_components/lists';
 import toolbarStyles from '@/app/_components/lists/ListToolbar.module.scss';
 import { Menu, menuSeparator, type MenuEntry } from '@/app/_components/menus';
 import { AddUrlDialog, useFileUpload, useItemRemoval, usePlaylistActions } from '@/app/_components/playlists';
@@ -18,6 +18,8 @@ import { useMediaQuery } from '@/app/_hooks/useMediaQuery';
 import { useNavigation } from '@/app/_state/Navigation';
 import { usePlaylistSelection } from '@/app/_state/PlaylistSelection';
 import { useFavoriteActions } from '@/app/_state/useFavoriteActions';
+import { useQueueActions } from '@/app/_state/useQueueActions';
+import { useScreenKey } from '@/app/_state/useScreenKey';
 import { usePlayingTrackItem } from '@/app/_state/useTrackActions';
 import { media } from '@/app/_styles/media';
 import { canPickFolders, pickedFiles, pickedFolder } from '@/app/_utils/droppedFiles';
@@ -31,8 +33,6 @@ import DriveFolderUploadIcon from '@iconify-icons/material-symbols/drive-folder-
 import HeartPlusIcon from '@iconify-icons/material-symbols/heart-plus';
 import LinkIcon from '@iconify-icons/material-symbols/link';
 import ManageSearchIcon from '@iconify-icons/material-symbols/manage-search';
-import PlaylistAddIcon from '@iconify-icons/material-symbols/playlist-add';
-import PlaylistPlayIcon from '@iconify-icons/material-symbols/playlist-play';
 import QueueMusicIcon from '@iconify-icons/material-symbols/queue-music';
 import SortIcon from '@iconify-icons/material-symbols/sort';
 import SortByAlphaIcon from '@iconify-icons/material-symbols/sort-by-alpha';
@@ -55,10 +55,10 @@ export function PlaylistToolbar() {
     const { selected } = usePlaylistSelection();
     const playingTrackItem = usePlayingTrackItem();
     const mode = usePlaylistMode();
-    const enqueue = useEnqueue();
+    const queueActions = useQueueActions();
     const favoriteActions = useFavoriteActions();
     const playlistActions = usePlaylistActions();
-    const removal = useItemRemoval();
+    const removal = useItemRemoval({ remove: true, deleteFromDisk: true });
     const fileUpload = useFileUpload();
     const toast = useToast();
     const permissions = useSettings().data?.permissions;
@@ -68,9 +68,6 @@ export function PlaylistToolbar() {
     const [sortDialog, setSortDialog] = useState(false);
     const [urlDialog, setUrlDialog] = useState(false);
     const selection = mode.itemsSelection;
-    const enqueueSelected = (atBeginning: boolean) => {
-        if (selection) enqueue.mutate({ ...selection, atBeginning }, { onError: showError });
-    };
     const addSelectedToFavorites = () => {
         if (selection) void favoriteActions.addSelection(selection).catch(showError);
     };
@@ -96,34 +93,38 @@ export function PlaylistToolbar() {
               },
           ]
         : [];
-    // The extended search takes the text a search here was typed with; coming back
-    // finds the plain playlist.
+    const openExtendedSearch = useExtendedSearch(mode);
     const extendedSearch = {
         label: t('search.title'),
         icon: ManageSearchIcon,
-        onSelect: () => {
-            const url = mode.text ? `/search/?q=${encodeURIComponent(mode.text)}` : '/search/';
-            mode.leaveThen(() => openSecondScreen(url));
-        },
+        shortcut: shortcuts.extendedSearch,
+        onSelect: openExtendedSearch,
     };
 
+    // The keys of the screen act while the menus that hold their items are there
+    // to open, on a playlist that may be changed.
+    const canChange = selected !== undefined && !selected.readOnly && mode.mode !== 'sort' && !mode.selecting;
     const removeNonExistent = useRemoveNonExistent();
+    const removeMissing = (playlistId: string) =>
+        removeNonExistent.mutate(playlistId, {
+            onSuccess: ({ removed }) =>
+                toast.show(
+                    removed ? t('playlist.nonExistentRemoved', { number: removed }) : t('playlist.noNonExistent'),
+                ),
+            onError: showError,
+        });
+    useScreenKey(
+        event => canChange && matchesShortcut(event, shortcuts.removeNonExistent),
+        () => selected && removeMissing(selected.id),
+    );
     const playlistEntries: MenuEntry[] = selected
         ? [
               {
                   label: t('playlist.removeNonExistent'),
                   icon: DeleteSweepIcon,
+                  shortcut: shortcuts.removeNonExistent,
                   disabled: selected.readOnly,
-                  onSelect: () =>
-                      removeNonExistent.mutate(selected.id, {
-                          onSuccess: ({ removed }) =>
-                              toast.show(
-                                  removed
-                                      ? t('playlist.nonExistentRemoved', { number: removed })
-                                      : t('playlist.noNonExistent'),
-                              ),
-                          onError: showError,
-                      }),
+                  onSelect: () => removeMissing(selected.id),
               },
               menuSeparator,
               playlistActions.settingsItem(selected),
@@ -170,18 +171,39 @@ export function PlaylistToolbar() {
             : [];
     const uploadEntries: MenuEntry[] = [
         ...(canUpload
-            ? [{ label: t('playlist.upload'), icon: UploadFileIcon, onSelect: () => pick(fileInput.current, 'files') }]
+            ? [
+                  {
+                      label: t('playlist.upload'),
+                      icon: UploadFileIcon,
+                      shortcut: shortcuts.uploadFiles,
+                      onSelect: () => pick(fileInput.current, 'files'),
+                  },
+              ]
             : []),
         ...(canUploadFolder
             ? [
                   {
                       label: t('playlist.uploadFolder'),
                       icon: DriveFolderUploadIcon,
+                      shortcut: shortcuts.uploadFolder,
                       onSelect: () => pick(folderInput.current, 'folder'),
                   },
               ]
             : []),
     ];
+    useScreenKey(
+        event => canChange && canUpload && matchesShortcut(event, shortcuts.uploadFiles),
+        () => pick(fileInput.current, 'files'),
+    );
+    // Ctrl+Ins copies a selected text, as of the lyrics: then it is the browser's.
+    useScreenKey(
+        event =>
+            canChange &&
+            canUploadFolder &&
+            matchesShortcut(event, shortcuts.uploadFolder) &&
+            document.getSelection()?.isCollapsed !== false,
+        () => pick(folderInput.current, 'folder'),
+    );
     const separator: MenuEntry[] = canBrowse || canUpload ? [menuSeparator] : [];
     const addEntries: MenuEntry[] = [
         ...browseEntries,
@@ -218,18 +240,7 @@ export function PlaylistToolbar() {
                 }
                 moreActions={[playingTrackItem, extendedSearch, ...playlistEntries]}
                 selectedActions={[
-                    {
-                        label: t('playlist.enqueue'),
-                        icon: PlaylistAddIcon,
-                        disabled: mode.nothingSelected,
-                        onSelect: () => enqueueSelected(false),
-                    },
-                    {
-                        label: t('playlist.enqueueFirst'),
-                        icon: PlaylistPlayIcon,
-                        disabled: mode.nothingSelected,
-                        onSelect: () => enqueueSelected(true),
-                    },
+                    ...queueActions.items(selection),
                     {
                         label: t('favorites.add'),
                         icon: HeartPlusIcon,

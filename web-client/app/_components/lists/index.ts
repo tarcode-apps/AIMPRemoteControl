@@ -30,6 +30,7 @@ export { ListToolbar, type ListToolbarProps } from './ListToolbar';
 export { pageRange, pageSize, pagesAround } from './pages';
 export { PlaylistRows, type PlaylistRow, type PlaylistRowKey, type RowSpan } from './playlistRows';
 export { useActiveRow } from './useActiveRow';
+export { useExtendedSearch } from './useExtendedSearch';
 export { usePlaylistDrag, type DragSource, type DragState, type PlaylistDragOptions } from './useListDrag';
 export { useListHeading, type ListHeading, type ListHeadingOptions } from './useListHeading';
 export { useRowKeys } from './useRowKeys';

@@ -1,7 +1,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useOptimisticMutation } from './helpers/optimistic';
 import { request } from './helpers/request';
-import type { EnqueueRequest, Queue, QueueMoveRequest, QueueRemoveRequest } from './types';
+import type { EnqueueRequest, ItemsSelection, Queue, QueueMoveRequest, QueueRemoveRequest } from './types';
 
 export const queueKeys = {
     all: ['queue'] as const,
@@ -55,6 +55,33 @@ export function useRemoveFromQueue() {
         (queue, { positions }) => {
             const removed = new Set(positions);
             return { ...queue, items: renumbered(queue.items.filter(item => !removed.has(item.position))) };
+        },
+    );
+}
+
+// Whether a selection names the track. Only one made in the playlists
+// themselves can be asked: there the positions are the indexes, and a search
+// counts positions of its own.
+export function selectionHolds(selection: ItemsSelection, playlistId: string, index: number): boolean {
+    return selection.playlists.some(
+        part =>
+            part.playlistId === playlistId &&
+            ('indexes' in part
+                ? part.indexes.includes(index)
+                : part.ranges.some(([from, to]) => from <= index && index <= to)),
+    );
+}
+
+// Every entry of the selected tracks goes. A search's selection is not
+// predicted: the `queue` event brings what it took out.
+export function useDequeue() {
+    return useOptimisticMutation<Queue, ItemsSelection>(
+        queueKeys.all,
+        body => request<unknown>('POST', '/queue/remove', { body }),
+        (queue, selection) => {
+            if (selection.search) return undefined;
+            const items = queue.items.filter(item => !selectionHolds(selection, item.playlistId, item.index));
+            return items.length === queue.items.length ? undefined : { ...queue, items: renumbered(items) };
         },
     );
 }

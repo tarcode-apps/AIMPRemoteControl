@@ -1,6 +1,7 @@
 'use client';
 
 import { useBackGesture } from '@/app/_hooks/useBackGesture';
+import { useFocusKept } from '@/app/_hooks/useFocusKept';
 import { useMediaQuery } from '@/app/_hooks/useMediaQuery';
 import { detailScreenSegment, isSecondarySegment } from '@/app/_state/Navigation';
 import { media } from '@/app/_styles/media';
@@ -8,6 +9,7 @@ import clsx from 'clsx';
 import { usePathname, useSelectedLayoutSegment } from 'next/navigation';
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { FastScroll } from '../lists';
+import { usePlayerPanel } from '../player';
 import styles from './Drawer.module.scss';
 import { useDrawerGestures } from './useDrawerGestures';
 
@@ -128,6 +130,14 @@ export function Drawer({ children }: { children: ReactNode }) {
     );
 }
 
+// Out of reach while the player's sheet rests open over it.
 export function DrawerContent({ children }: { children: ReactNode }) {
-    return <main className={styles.content}>{children}</main>;
+    const { covers } = usePlayerPanel();
+    const content = useRef<HTMLElement>(null);
+    useFocusKept(content, covers);
+    return (
+        <main ref={content} className={styles.content} inert={covers}>
+            {children}
+        </main>
+    );
 }

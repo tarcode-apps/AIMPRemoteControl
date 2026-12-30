@@ -25,6 +25,12 @@ Not affiliated with the AIMP or the old app authors.
 mobile as well as a wide screen, follows the system's light or dark theme and speaks English and Russian. Everything
 above is there; the API behind it is documented in [docs/web-api.md](docs/web-api.md).
 
+With a keyboard the lists take the keys of the player: `Del` removes a track and `Shift+Del` deletes its file, `Q` puts
+it in the queue and `Alt+Q` takes it out, `Shift+E` removes the tracks whose files are gone, `Ins` and `Ctrl+Ins` upload
+files and a folder, `Ctrl+A` selects everything, `/` searches the list, `Ctrl+F` every playlist and `Ctrl+K` the names
+of the playlists. `Space` pauses and resumes, `S` and `R` switch the shuffle and the repeat. The menus and the buttons
+tell the keys.
+
 **The Android app** in [android/](android/), for Android 8 and later with Android System WebView 111 or later. It shows
 the same web client, loaded from the player, and adds what a browser cannot: a list of players, found on the local
 network or added by hand; a notification with the playing track and its controls, on the lock screen too; the volume

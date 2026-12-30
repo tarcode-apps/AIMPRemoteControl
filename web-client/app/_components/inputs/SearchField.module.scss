@@ -2,11 +2,10 @@
 // the icon), --search-field-gap (between the icon and the text) and
 // --search-field-button-size with --search-field-button-inset (the button at the
 // end, which the owner's actions match), so that a field lines up with the rows
-// around it.
+// around it; --search-field-key: none hides the key where there is no room for it.
 .field {
     display: flex;
     align-items: center;
-    gap: var(--search-field-gap, 8px);
     height: var(--search-field-height, 40px);
     padding: 0 var(--search-field-button-inset, 4px) 0 var(--search-field-inset, 12px);
     border-radius: calc(var(--search-field-height, 40px) / 2);
@@ -15,6 +14,7 @@
 
 .icon {
     flex: none;
+    margin-right: var(--search-field-gap, 8px);
     color: var(--color-text-secondary);
 }
 
@@ -33,6 +33,29 @@
 
     &::placeholder {
         color: var(--color-text-secondary);
+    }
+}
+
+// The key of the field, as a keycap at its end.
+.shortcut {
+    display: var(--search-field-key, block);
+    flex: none;
+    margin: 0 8px;
+    padding: 1px 6px;
+    border: 1px solid var(--color-divider);
+    border-radius: 4px;
+    font: inherit;
+    font-size: 12px;
+    color: var(--color-text-secondary);
+    white-space: nowrap;
+
+    // The actions after it bring the inset of their own.
+    &:not(:last-child) {
+        margin-right: 2px;
+    }
+
+    .field:focus-within & {
+        display: none;
     }
 }
 

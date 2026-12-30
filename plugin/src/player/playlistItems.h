@@ -249,8 +249,8 @@ namespace player
 	MutationResult SummarizeItems(IAIMPCore *core, const ItemsSelection &selection, ItemsSummary &summary,
 								  std::size_t &failedPlaylist);
 
-	// The user's stars, 0 for none.
-	MutationResult SetItemMark(IAIMPCore *core, const std::string &playlistId, std::int32_t index, std::int32_t mark);
+	// The user's stars for the selected items, 0 for none, as one change of each playlist.
+	MutationResult SetItemsMark(IAIMPCore *core, const ItemsSelection &selection, std::int32_t mark, std::size_t &failedPlaylist);
 
 	// The switch in front of the track: off takes it out of playback.
 	MutationResult SetItemEnabled(IAIMPCore *core, const std::string &playlistId, std::int32_t index, bool enabled);

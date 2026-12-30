@@ -46,6 +46,7 @@ import { useTranslation } from 'react-i18next';
 import { IconButton } from '../buttons';
 import { Icon, type IconSvg } from '../icons';
 import { SearchField } from '../inputs';
+import { matchesShortcut, shortcuts } from '../keys';
 import { useRowMenu } from '../menus';
 import { usePlayerPanel } from '../player';
 import { useFileUpload, usePlaylistActions } from '../playlists';
@@ -143,7 +144,7 @@ function Playlists() {
     const searchInput = useRef<HTMLInputElement>(null);
     const docked = useMediaQuery(media.drawerDocked);
     useGlobalKey(
-        event => (event.ctrlKey || event.metaKey) && event.code === 'KeyK',
+        event => matchesShortcut(event, shortcuts.findPlaylist),
         () => {
             focus.remember();
             if (!docked) openDrawer();
@@ -157,7 +158,7 @@ function Playlists() {
     const menu = useRowMenu((playlist: Playlist) => [
         actions.settingsItem(playlist),
         actions.renameItem(playlist),
-        actions.removeItem(playlist),
+        { ...actions.removeItem(playlist), shortcut: shortcuts.remove },
     ]);
     const shown = playlists?.filter(playlist => matches(playlist, filter.trim().toLocaleLowerCase()));
     // The playlists are one stop of the Tab key, the arrows walking them: the row
@@ -370,6 +371,7 @@ function Playlists() {
                         value={filter}
                         onChange={setFilter}
                         onEscape={focus.back}
+                        shortcut={shortcuts.findPlaylist}
                         inputRef={searchInput}
                         placeholder={t('playlists.searchPlaceholder')}
                         actions={

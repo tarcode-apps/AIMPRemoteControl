@@ -16,6 +16,7 @@ import type {
     CreatedPlaylist,
     ItemEnabledRequest,
     ItemMarkRequest,
+    ItemsSelection,
     Lyrics,
     MoveRequest,
     Playlist,
@@ -272,14 +273,19 @@ function holdWantedMarks(client: QueryClient) {
     });
 }
 
+// One item as the selection the routes take, without the revision of its
+// playlist: a mark and a switch each move it, and those given in quick
+// succession must all count.
+function oneItem(playlistId: string, index: number): ItemsSelection {
+    return { playlists: [{ playlistId, indexes: [index] }] };
+}
+
 function sendMark({ playlistId, index, mark }: ItemMarkRequest): Promise<void> {
     const key = trackKey(playlistId, index);
     wantedMarks.set(key, mark);
     const turn = async () => {
         if (wantedMarks.get(key) !== mark) return;
-        await request<unknown>('PATCH', `/playlists/${encodeURIComponent(playlistId)}/items/${index}/mark`, {
-            body: { mark },
-        });
+        await request<unknown>('POST', '/items/mark', { body: { ...oneItem(playlistId, index), mark } });
     };
     const queued = (markQueues.get(key) ?? Promise.resolve()).catch(() => {}).then(turn);
     markQueues.set(key, queued);
@@ -317,9 +323,7 @@ export function useSetItemEnabled() {
     const client = useQueryClient();
     return useMutation({
         mutationFn: ({ playlistId, index, enabled }: ItemEnabledRequest) =>
-            request<unknown>('PATCH', `/playlists/${encodeURIComponent(playlistId)}/items/${index}/enabled`, {
-                body: { enabled },
-            }),
+            request<unknown>('POST', '/items/enabled', { body: { ...oneItem(playlistId, index), enabled } }),
         onMutate: async ({ playlistId, index, enabled }) => {
             await client.cancelQueries({ queryKey: playlistKeys.playlist(playlistId) });
             const predictions: Prediction[] = [];

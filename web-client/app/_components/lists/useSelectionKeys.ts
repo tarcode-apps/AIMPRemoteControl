@@ -1,7 +1,8 @@
 'use client';
 
-import { isSelectAllKey, useGlobalKey } from '@/app/_hooks/useGlobalKey';
+import { useScreenKey } from '@/app/_state/useScreenKey';
 import { useRef, type KeyboardEvent, type MouseEvent, type RefObject } from 'react';
+import { matchesShortcut, shortcuts } from '../keys';
 import { groupPositions, groupRange, positionsCheckState, type PositionRange } from './groups';
 import type { ListModeValue } from './ListMode';
 import type { PlaylistRow, PlaylistRows } from './playlistRows';
@@ -110,8 +111,8 @@ export function useSelectionKeys({
 
     // Pressed outside the list, as on the toolbar; the list hears the keys itself
     // while it has the focus.
-    useGlobalKey(
-        event => event.key === 'Escape' || isSelectAllKey(event),
+    useScreenKey(
+        event => event.key === 'Escape' || matchesShortcut(event, shortcuts.selectAll),
         event => {
             const element = list.current;
             if (!element || element.contains(event.target as Node) || !element.checkVisibility()) return;
@@ -152,16 +153,21 @@ export function useSelectionKeys({
                 return true;
             }
             if (disabled) return false;
-            if (isSelectAllKey(event.nativeEvent)) {
+            if (matchesShortcut(event, shortcuts.selectAll)) {
                 selectAll();
                 event.preventDefault();
                 return true;
             }
-            if (!moveKeys.has(event.key)) {
-                // Space picks the row, which the list handles.
-                if (event.key === ' ') drawn.current = null;
-                return false;
+            // With the checkboxes shown Space is the list's, a row under the cursor or
+            // none; anywhere else it pauses the player.
+            if (event.key === ' ' && mode.selecting) {
+                const row = active.row === null ? null : rows.at(active.row);
+                if (row) setSelected(row, !isSelected(row));
+                drawn.current = null;
+                event.preventDefault();
+                return true;
             }
+            if (!moveKeys.has(event.key)) return false;
             if (!event.shiftKey) {
                 drawn.current = null;
                 return false;

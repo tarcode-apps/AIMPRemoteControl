@@ -59,7 +59,7 @@ export function Screen({
     // On a phone held sideways a screen that keeps the mini player has its
     // toolbar in the mini player's bar, which goes up with the sheet; the screen
     // then has no bar of its own at the bottom. A pull on the toolbar pulls the sheet.
-    const { toolbarSlot, toolbarGesture } = usePlayerPanel();
+    const { toolbarSlot, toolbarGesture, covers } = usePlayerPanel();
     const barMerged = useMediaQuery(media.barMerged);
     const toolbarInPlayer = toolbar != null && withPlayer && barMerged && toolbarSlot !== null;
     const hasToolbar = toolbar != null && !toolbarInPlayer;
@@ -86,9 +86,10 @@ export function Screen({
     }, [places, toolbarInPlayer, toolbarSlot]);
 
     // The focus asked for this screen goes to its list, else to the screen itself;
-    // checked after each render, as the asking may come before the screen shows.
+    // checked after each render, as the asking may come before the screen shows,
+    // or while the player's sheet still has it out of reach.
     useEffect(() => {
-        if (!takeScreenFocus()) return;
+        if (covers || !takeScreenFocus()) return;
         const element = root.current;
         (element?.querySelector<HTMLElement>('[role="listbox"]') ?? element)?.focus();
     });

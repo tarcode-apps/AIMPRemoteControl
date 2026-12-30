@@ -40,7 +40,6 @@ namespace
 {
 	using webapi::CheckRevision;
 	using webapi::DefaultPageLimit;
-	using webapi::EnabledBody;
 	using webapi::MaxPageLimit;
 	using webapi::MoveBody;
 	using webapi::OptionalField;
@@ -592,29 +591,6 @@ void webapi::PlaylistsController::Register(IEndpointRouteBuilder &endpoints)
 			result["size"] = page->Matches->Size;
 		}
 		return result; });
-
-	// No revision check on an item's own properties: changes made in quick
-	// succession must all count, and each of them changes the playlist.
-	endpoints.MapApi(HttpMethod::Patch, R"(/api/v1/playlists/([^/]+)/items/(\d+)/mark)", [core = FCore](const ApiRequest &request) -> nlohmann::json
-			   {
-		const std::string playlistId = request.PathMatches.at(0);
-		const std::int32_t index = PathNumber(request, 1, "itemNotFound");
-		const nlohmann::json &body = request.Body;
-		if (!body.is_object() || !body.contains("mark") || !body["mark"].is_number_unsigned() || body["mark"].get<std::int32_t>() > 5)
-			throw ApiError(400, "invalidBody");
-		const std::int32_t mark = body["mark"].get<std::int32_t>();
-		ThrowUnlessOk(RunOnMainThread(core, [&]
-									  { return player::SetItemMark(core, playlistId, index, mark); }));
-		return nlohmann::json::object(); });
-
-	endpoints.MapApi(HttpMethod::Patch, R"(/api/v1/playlists/([^/]+)/items/(\d+)/enabled)", [core = FCore](const ApiRequest &request) -> nlohmann::json
-			   {
-		const std::string playlistId = request.PathMatches.at(0);
-		const std::int32_t index = PathNumber(request, 1, "itemNotFound");
-		const bool enabled = EnabledBody(request.Body);
-		ThrowUnlessOk(RunOnMainThread(core, [&]
-									  { return player::SetItemEnabled(core, playlistId, index, enabled); }));
-		return nlohmann::json::object(); });
 
 	// By the URI rather than the index: the information belongs to the file, and a
 	// screen that shows it outlives the revision it was opened at.

@@ -68,12 +68,23 @@ void webapi::QueueController::Register(IEndpointRouteBuilder &endpoints)
 
 	endpoints.MapApi(HttpMethod::Post, "/api/v1/queue/remove", [core = FCore, &events = FEvents](const ApiRequest &request) -> nlohmann::json
 			   {
-		if (!request.Body.is_object())
+		if (!request.Body.is_object() || request.Body.contains("positions") == request.Body.contains("playlists"))
 			throw ApiError(400, "invalidBody");
-		const std::vector<std::int32_t> positions = IntArray(request.Body, "positions", true);
+		if (request.Body.contains("positions"))
+		{
+			const std::vector<std::int32_t> positions = IntArray(request.Body, "positions", true);
+			CheckQueueRevision(request.Body, events);
+			ThrowUnlessOk(RunOnMainThread(core, [&]
+										  { return player::RemoveQueueItems(core, positions); }));
+			return nlohmann::json::object();
+		}
+		const RequestSelection body = SelectionBody(request.Body);
 		CheckQueueRevision(request.Body, events);
-		ThrowUnlessOk(RunOnMainThread(core, [&]
-									  { return player::RemoveQueueItems(core, positions); }));
+		CheckSelectionRevisions(body, events);
+		std::size_t failedPlaylist = 0;
+		const player::MutationResult result = RunOnMainThread(core, [&]
+															  { return player::DequeueItems(core, body.Items, failedPlaylist); });
+		ThrowUnlessOk(result, body, failedPlaylist);
 		return nlohmann::json::object(); });
 
 	endpoints.MapApi(HttpMethod::Post, "/api/v1/queue/move", [core = FCore, &events = FEvents](const ApiRequest &request) -> nlohmann::json

@@ -20,6 +20,7 @@ import {
 import { flushSync } from 'react-dom';
 import { IconButton, type IconButtonProps } from '../buttons';
 import { Icon, type IconSvg } from '../icons';
+import { ariaKeyShortcuts, useHasKeyboard, type Shortcut } from '../keys';
 import styles from './Menu.module.scss';
 
 export type MenuItem = {
@@ -27,6 +28,8 @@ export type MenuItem = {
     // Said after the label in a paler colour, the label standing out before it.
     detail?: string;
     icon?: IconSvg;
+    // The key that does the same where the menu is, shown where there is a keyboard.
+    shortcut?: Shortcut;
     disabled?: boolean;
     onSelect(): void;
 };
@@ -77,6 +80,7 @@ function walkItems(event: KeyboardEvent<HTMLElement>, menu: HTMLElement) {
 }
 
 function ItemContent({ item }: { item: MenuItem }) {
+    const keyboard = useHasKeyboard();
     return (
         <>
             {item.icon && <Icon icon={item.icon} />}
@@ -84,6 +88,11 @@ function ItemContent({ item }: { item: MenuItem }) {
                 <span className={clsx(item.detail && styles.name)}>{item.label}</span>
                 {item.detail && <span className={styles.detail}>{item.detail}</span>}
             </span>
+            {item.shortcut && keyboard && (
+                <kbd className={styles.shortcut} aria-hidden>
+                    {item.shortcut.label}
+                </kbd>
+            )}
         </>
     );
 }
@@ -172,6 +181,7 @@ function SubmenuItem({
                             className={styles.item}
                             data-pressable
                             disabled={item.disabled}
+                            aria-keyshortcuts={item.shortcut && ariaKeyShortcuts(item.shortcut)}
                             onClick={() => onPick(item)}
                         >
                             <ItemContent item={item} />
@@ -380,6 +390,7 @@ export function MenuPopover({ id, anchor, items, heading, placement = 'above', o
                             className={styles.item}
                             data-pressable
                             disabled={item.disabled}
+                            aria-keyshortcuts={item.shortcut && ariaKeyShortcuts(item.shortcut)}
                             // Hidden by hand before the action: an action that re-renders the
                             // items takes the clicked button out of the DOM before a declarative
                             // hide could run. The action waits for the menu's history entry to

@@ -619,37 +619,6 @@ query. Needs the permission `uploadTracks`. A failed upload leaves no empty play
 **Errors:** `400 invalidBody`, `403 uploadDisabled`, `500 uploadFailed`, `500 playlistUpdateFailed`,
 `507 uploadNoSpace`.
 
-### `PATCH /api/v1/playlists/{id}/items/{index}/mark`
-
-Marks one item with stars.
-
-**Body**
-
-```json
-{ "mark": 4 }
-```
-
-- `mark`: `0..5`, `0` takes the mark away.
-
-This route takes no `revision`: every mark changes the playlist, and marks given in quick succession must all count.
-
-**Errors:** `400 invalidBody`, `404 playlistNotFound`, `404 itemNotFound`, `500 playlistUpdateFailed`.
-
-### `PATCH /api/v1/playlists/{id}/items/{index}/enabled`
-
-Sets the switch in front of one item; `false` takes the track out of playback. For many items at once there is
-[`POST /api/v1/items/enabled`](#post-apiv1itemsenabled).
-
-**Body**
-
-```json
-{ "enabled": false }
-```
-
-This route takes no `revision`, as with the mark.
-
-**Errors:** `400 invalidBody`, `404 playlistNotFound`, `404 itemNotFound`, `500 playlistUpdateFailed`.
-
 ### `POST /api/v1/playlists/{id}/items/move`
 
 Moves items to another place in the playlist.
@@ -880,6 +849,23 @@ the error names the playlist in `playlistId`:
 
 **Errors of a selection:** `400 invalidBody`, `404 playlistNotFound`, `404 itemNotFound`, `409 playlistChanged`.
 
+### `POST /api/v1/items/mark`
+
+Marks the selected items with stars.
+
+**Body:** a [selection](#the-selection) and `mark`.
+
+```json
+{ "playlists": [{ "playlistId": "{A1B2C3D4-...}", "indexes": [3] }], "mark": 4 }
+```
+
+- `mark`: `0..5`, `0` takes the mark away.
+
+Every mark changes the playlist, so marks given to one item in quick succession go without a `revision`, or only the
+first of them would count.
+
+**Errors:** those of a selection, `500 playlistUpdateFailed`.
+
 ### `POST /api/v1/items/enabled`
 
 Sets the switch in front of the selected items; `false` takes them out of playback.
@@ -889,6 +875,8 @@ Sets the switch in front of the selected items; `false` takes them out of playba
 ```json
 { "playlists": [{ "playlistId": "{A1B2C3D4-...}", "revision": 7, "ranges": [[12, 40]] }], "enabled": false }
 ```
+
+A switch changes the playlist as a mark does, and goes without a `revision` for the same reason.
 
 **Errors:** those of a selection, `500 playlistUpdateFailed`.
 
@@ -1061,14 +1049,20 @@ Adds the selected items to the queue, in the order of the selection.
 
 ### `POST /api/v1/queue/remove`
 
-Takes entries out of the queue. Other entries of the same tracks stay.
+Takes entries out of the queue: those at the given positions, or every entry of the selected items.
 
-**Body**
+**Body:** either `positions` or a [selection](#the-selection), not both.
 
 ```json
 { "positions": [2, 5], "revision": 12 }
 ```
 
+```json
+{ "playlists": [{ "playlistId": "{A1B2C3D4-...}", "revision": 7, "ranges": [[12, 40]] }] }
+```
+
+- `positions`: the entries themselves; other entries of the same tracks stay.
+- `playlists`: the items whose every entry goes; those of them that are not in the queue are passed by.
 - `revision`: that of the queue, optional, as [everywhere](#playlists-items-and-revisions).
 
 **Errors:** `400 invalidBody`, `404 itemNotFound`, `409 queueChanged`, `500 playlistUpdateFailed`.

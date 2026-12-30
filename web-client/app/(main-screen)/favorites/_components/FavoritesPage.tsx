@@ -1,9 +1,11 @@
 'use client';
 
+import { selectionOfTracks } from '@/app/_api/items';
 import { usePlayer } from '@/app/_api/player';
-import { queueMark, trackKey, useEnqueue, useQueuePositions } from '@/app/_api/queue';
+import { queueMark, trackKey, useQueuePositions } from '@/app/_api/queue';
 import type { LocatedItem, PlaylistGroup, PlaylistItem } from '@/app/_api/types';
 import { Checkbox } from '@/app/_components/inputs';
+import { rowKeyOf, shortcuts } from '@/app/_components/keys';
 import {
     FastScroll,
     fixedRowView,
@@ -28,17 +30,15 @@ import {
 import styles from '@/app/_components/lists/ListPage.module.scss';
 import { menuSeparator, useRowMenu } from '@/app/_components/menus';
 import { useItemRemoval, useTrackDownload } from '@/app/_components/playlists';
-import { useErrorToast } from '@/app/_components/toast';
 import { useMediaQuery } from '@/app/_hooks/useMediaQuery';
 import { useOnChange } from '@/app/_hooks/useOnChange';
 import { useFavoriteRelink, useFavorites, type FavoriteRecord } from '@/app/_state/Favorites';
 import { useNavigation } from '@/app/_state/Navigation';
+import { useQueueActions } from '@/app/_state/useQueueActions';
 import { useTrackActions } from '@/app/_state/useTrackActions';
 import { media } from '@/app/_styles/media';
 import HeartMinusIcon from '@iconify-icons/material-symbols/heart-minus';
 import ManageSearchIcon from '@iconify-icons/material-symbols/manage-search';
-import PlaylistAddIcon from '@iconify-icons/material-symbols/playlist-add';
-import PlaylistPlayIcon from '@iconify-icons/material-symbols/playlist-play';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import clsx from 'clsx';
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
@@ -67,7 +67,6 @@ function snapshotItem(record: FavoriteRecord): PlaylistItem {
 
 export function FavoritesPage() {
     const { t } = useTranslation();
-    const showError = useErrorToast();
     const { openSecondScreen } = useNavigation();
     const docked = useMediaQuery(media.drawerDocked);
     const scrollRef = useRef<HTMLDivElement>(null);
@@ -149,13 +148,15 @@ export function FavoritesPage() {
     useOnChange(mode.text, () => active.select(playingRow));
 
     const queuePositions = useQueuePositions();
-    const removal = useItemRemoval();
+    const queueActions = useQueueActions();
+    const removal = useItemRemoval({ deleteFromDisk: true });
     const download = useTrackDownload();
     const rowMenu = useRowMenu((entry: FavoriteEntry) => {
         const { record, located } = entry;
         const remove = {
             label: t('favorites.remove'),
             icon: HeartMinusIcon,
+            shortcut: shortcuts.remove,
             onSelect: () => mode.removeFavorites([entry]),
         };
         if (!located)
@@ -174,7 +175,7 @@ export function FavoritesPage() {
         const showItem = trackActions.showItem(located);
         return [
             trackActions.infoItem(located),
-            ...trackActions.enqueueItems(located),
+            ...queueActions.items(selectionOfTracks([located])),
             { ...showItem, onSelect: () => mode.leaveThen(showItem.onSelect) },
             remove,
             menuSeparator,
@@ -185,30 +186,16 @@ export function FavoritesPage() {
 
     // As a playlist's, over the group's favorites; only those in their playlists
     // can be queued or removed.
-    const enqueue = useEnqueue();
     const foldingItems = useFoldingItems();
     const membersOf = (group: PlaylistGroup) => entries.slice(group.firstPosition, group.firstPosition + group.count);
     const groupMenu = useRowMenu((group: PlaylistGroup) => {
         const members = membersOf(group);
-        const noTracks = !members.some(({ located }) => located);
-        const enqueueMembers = (atBeginning: boolean) =>
-            enqueue.mutate({ ...selectionOf(members), atBeginning }, { onError: showError });
         return [
-            {
-                label: t('playlist.enqueue'),
-                icon: PlaylistAddIcon,
-                disabled: noTracks,
-                onSelect: () => enqueueMembers(false),
-            },
-            {
-                label: t('playlist.enqueueFirst'),
-                icon: PlaylistPlayIcon,
-                disabled: noTracks,
-                onSelect: () => enqueueMembers(true),
-            },
+            ...queueActions.items(selectionOf(members)),
             {
                 label: t('favorites.remove'),
                 icon: HeartMinusIcon,
+                shortcut: shortcuts.remove,
                 onSelect: () => mode.removeFavorites(members),
             },
             menuSeparator,
@@ -247,19 +234,36 @@ export function FavoritesPage() {
         else if (event.key === 'Enter' && current) {
             activate(current);
             event.preventDefault();
-        } else if (event.key === ' ' && current && selecting) {
-            keys.toggle(current);
-            event.preventDefault();
-        } else if (event.key === 'Delete' && !sorting) {
-            mode.removeFavorites(
-                selecting
-                    ? mode.selectedEntries()
-                    : current?.kind === 'group'
-                      ? membersOf(current.group)
-                      : current
-                        ? [entries[current.position]]
-                        : [],
-            );
+        } else if (!sorting) {
+            const key = rowKeyOf(event);
+            if (!key) return;
+            const entry = !selecting && current?.kind === 'item' ? entries[current.position] : undefined;
+            const acted = selecting
+                ? mode.selectedEntries()
+                : current?.kind === 'group'
+                  ? membersOf(current.group)
+                  : entry
+                    ? [entry]
+                    : [];
+            switch (key) {
+                case 'enqueue':
+                    queueActions.enqueue(selectionOf(acted));
+                    break;
+                case 'dequeue':
+                    queueActions.dequeue(selectionOf(acted));
+                    break;
+                case 'remove':
+                    mode.removeFavorites(acted);
+                    break;
+                case 'deleteFromDisk':
+                    if (entry?.located)
+                        removal.deleteTrack(
+                            { ...entry.located, name: entry.record.displayText },
+                            mode.afterRemoval(acted),
+                        );
+                    else if (!entry) removal.deleteSelection(selectionOf(acted), mode.afterRemoval(acted));
+                    break;
+            }
             event.preventDefault();
         }
     };

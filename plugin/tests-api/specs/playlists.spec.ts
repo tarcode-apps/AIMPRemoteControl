@@ -267,43 +267,52 @@ test.describe('items', () => {
         );
     });
 
-    test('marks an item with stars', async ({ api, playlists }) => {
-        const playlist = await playlists.create({ tracks: 2 });
-        const route = `/playlists/${encode(playlist.id)}/items/1/mark`;
-        expect((await api.patch(route, { mark: 4 })).status).toBe(200);
-        await expect.poll(async () => (await api.items(playlist.id)).items[1].mark).toBe(4);
+    test('marks items with stars, one and many', async ({ api, playlists }) => {
+        const playlist = await playlists.create({ tracks: 3 });
+        const marks = async () => (await api.items(playlist.id)).items.map(item => item.mark);
+        const part = (selection: object) => ({ playlists: [{ playlistId: playlist.id, ...selection }] });
+        expect((await api.post('/items/mark', { ...part({ indexes: [1] }), mark: 4 })).status).toBe(200);
+        await expect.poll(marks).toEqual([0, 4, 0]);
         expect((await api.items(playlist.id)).items[1].displayingMark).toBe(4);
-        expect((await api.patch(route, { mark: 0 })).status).toBe(200);
-        await expect.poll(async () => (await api.items(playlist.id)).items[1].mark).toBe(0);
+        // Each mark changes the playlist: those given one after another go without a revision.
+        expect((await api.post('/items/mark', { ...part({ indexes: [1] }), mark: 2 })).status).toBe(200);
+        expect((await api.post('/items/mark', { ...part({ indexes: [1] }), mark: 0 })).status).toBe(200);
+        await expect.poll(marks).toEqual([0, 0, 0]);
+        expect((await api.post('/items/mark', { ...part({ ranges: [[1, 2]] }), mark: 5 })).status).toBe(200);
+        await expect.poll(marks).toEqual([0, 5, 5]);
 
-        expect((await api.patch(route, { mark: 6 })).error?.code).toBe('invalidBody');
-        expect((await api.patch(`/playlists/${encode(playlist.id)}/items/9/mark`, { mark: 1 })).error?.code).toBe(
+        expect((await api.post('/items/mark', { ...part({ indexes: [1] }), mark: 6 })).error?.code).toBe('invalidBody');
+        expect((await api.post('/items/mark', part({ indexes: [1] }))).error?.code).toBe('invalidBody');
+        expect((await api.post('/items/mark', { ...part({ indexes: [9] }), mark: 1 })).error?.code).toBe(
             'itemNotFound',
         );
+        const revision = (await api.playlist(playlist.id))!.revision;
+        expect(
+            (await api.post('/items/mark', { ...part({ indexes: [0], revision: revision + 100 }), mark: 1 })).error
+                ?.code,
+        ).toBe('playlistChanged');
+        expect(await marks()).toEqual([0, 5, 5]);
     });
 
-    test('switches items out of playback, one at a time and by selection', async ({ api, playlists }) => {
+    test('switches items out of playback, one and many', async ({ api, playlists }) => {
         const playlist = await playlists.create({
             tracks: [{ folder: 'Album A' }, { folder: 'Album A' }, { folder: 'Album B' }],
         });
         expect((await api.playlist(playlist.id))!.view.showSwitches).toBe(true);
         const enabled = async () => (await api.items(playlist.id)).items.map(item => item.enabled);
         const enabledCounts = async () => (await api.groups(playlist.id)).groups.map(group => group.enabledCount);
-        const route = `/playlists/${encode(playlist.id)}/items`;
+        const part = (selection: object) => ({ playlists: [{ playlistId: playlist.id, ...selection }] });
 
-        expect((await api.patch(`${route}/1/enabled`, { enabled: false })).status).toBe(200);
+        expect((await api.post('/items/enabled', { ...part({ indexes: [1] }), enabled: false })).status).toBe(200);
         await expect.poll(enabled).toEqual([true, false, true]);
         expect(await enabledCounts()).toEqual([1, 1]);
         // Album A is the first two positions.
-        const part = (selection: object) => ({ playlists: [{ playlistId: playlist.id, ...selection }] });
         expect((await api.post('/items/enabled', { ...part({ ranges: [[0, 1]] }), enabled: false })).status).toBe(200);
         await expect.poll(enabled).toEqual([false, false, true]);
         expect(await enabledCounts()).toEqual([0, 1]);
         expect((await api.post('/items/enabled', { ...part({ indexes: [0, 2] }), enabled: true })).status).toBe(200);
         await expect.poll(enabled).toEqual([true, false, true]);
 
-        expect((await api.patch(`${route}/1/enabled`, {})).error?.code).toBe('invalidBody');
-        expect((await api.patch(`${route}/9/enabled`, { enabled: true })).error?.code).toBe('itemNotFound');
         expect((await api.post('/items/enabled', part({ indexes: [0] }))).error?.code).toBe('invalidBody');
         expect((await api.post('/items/enabled', { ...part({ indexes: [9] }), enabled: true })).error?.code).toBe(
             'itemNotFound',

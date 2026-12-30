@@ -1,11 +1,13 @@
 'use client';
 
 import { errorMessage } from '@/app/_api/helpers/errors';
+import { selectionOfTracks } from '@/app/_api/items';
 import { usePlayer } from '@/app/_api/player';
-import { queueMark, trackKey, useEnqueue, useQueuePositions } from '@/app/_api/queue';
+import { queueMark, trackKey, useQueuePositions } from '@/app/_api/queue';
 import { useSearchPages } from '@/app/_api/search';
 import type { PlaylistGroup, SearchHit } from '@/app/_api/types';
 import { Checkbox } from '@/app/_components/inputs';
+import { rowKeyOf } from '@/app/_components/keys';
 import {
     fixedRowView,
     GroupRow,
@@ -36,11 +38,10 @@ import { useOnChange } from '@/app/_hooks/useOnChange';
 import { useFavoriteRelink } from '@/app/_state/Favorites';
 import { useNavigation } from '@/app/_state/Navigation';
 import { useFavoriteActions } from '@/app/_state/useFavoriteActions';
+import { useQueueActions } from '@/app/_state/useQueueActions';
 import { useTrackActions } from '@/app/_state/useTrackActions';
 import { media } from '@/app/_styles/media';
 import HeartPlusIcon from '@iconify-icons/material-symbols/heart-plus';
-import PlaylistAddIcon from '@iconify-icons/material-symbols/playlist-add';
-import PlaylistPlayIcon from '@iconify-icons/material-symbols/playlist-play';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import clsx from 'clsx';
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
@@ -152,9 +153,10 @@ export function SearchPage() {
     };
 
     const queuePositions = useQueuePositions();
-    const removal = useItemRemoval();
+    const queueActions = useQueueActions();
+    const removal = useItemRemoval({ remove: true, deleteFromDisk: true });
     const rowMenu = useRowMenu((hit: SearchHit) => [
-        ...trackActions.enqueueItems(hit),
+        ...queueActions.items(selectionOfTracks([hit])),
         trackActions.showItem(hit),
         favoriteActions.favoriteMenuItem(hit),
         menuSeparator,
@@ -163,26 +165,12 @@ export function SearchPage() {
 
     // As a playlist's, over the group's hits. Picking a track for a favorite
     // leaves only the folding.
-    const enqueue = useEnqueue();
     const foldingItems = useFoldingItems();
     const groupMenu = useRowMenu((group: PlaylistGroup) => {
         const folding = foldingItems(group, { toggle: mode.toggleGroup, setAll: mode.setAllExpanded });
         if (relinking) return folding;
-        const enqueueGroup = (atBeginning: boolean) => {
-            const selection = mode.groupSelection(group);
-            if (selection) enqueue.mutate({ ...selection, atBeginning }, { onError: showError });
-        };
         return [
-            {
-                label: t('playlist.enqueue'),
-                icon: PlaylistAddIcon,
-                onSelect: () => enqueueGroup(false),
-            },
-            {
-                label: t('playlist.enqueueFirst'),
-                icon: PlaylistPlayIcon,
-                onSelect: () => enqueueGroup(true),
-            },
+            ...queueActions.items(mode.groupSelection(group)),
             {
                 label: t('favorites.add'),
                 icon: HeartPlusIcon,
@@ -219,14 +207,32 @@ export function SearchPage() {
         else if (event.key === 'Enter' && current) {
             activate(current);
             event.preventDefault();
-        } else if (event.key === ' ' && current && selecting) {
-            keys.toggle(current);
-            event.preventDefault();
-        } else if (event.key === 'Delete' && !relinking) {
-            const hit = current?.kind === 'item' ? hitAt(current.position) : undefined;
-            if (selecting) removal.removeSelection(mode.itemsSelection);
-            else if (current?.kind === 'group') removal.removeSelection(mode.groupSelection(current.group));
-            else if (hit) removal.removeTrack({ ...hit, name: hit.displayText });
+        } else if (!relinking) {
+            const key = rowKeyOf(event);
+            if (!key) return;
+            const hit = !selecting && current?.kind === 'item' ? hitAt(current.position) : undefined;
+            const track = hit && { ...hit, name: hit.displayText };
+            const selection = selecting
+                ? mode.itemsSelection
+                : current?.kind === 'group'
+                  ? mode.groupSelection(current.group)
+                  : hit && selectionOfTracks([hit]);
+            switch (key) {
+                case 'enqueue':
+                    queueActions.enqueue(selection);
+                    break;
+                case 'dequeue':
+                    queueActions.dequeue(selection);
+                    break;
+                case 'remove':
+                    if (track) removal.removeTrack(track);
+                    else removal.removeSelection(selection);
+                    break;
+                case 'deleteFromDisk':
+                    if (track) removal.deleteTrack(track);
+                    else removal.deleteSelection(selection);
+                    break;
+            }
             event.preventDefault();
         }
     };

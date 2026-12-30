@@ -237,6 +237,15 @@ Things that bite:
     never `localStorage`: in the app the app keeps it with the player. The one exception is the browser's side of the
     transport (`browserSession.ts`, `accessRequest.ts`): the token and the request under way are the browser's, and in
     the app the app holds the access.
+  - **A key is told once**, in `app/_components/keys/shortcuts.ts`: whatever acts on it matches its event against that,
+    and the menu item or the button that does the same takes it as `shortcut`, which is shown only where there is a
+    keyboard. The keys are the player's own where a browser leaves them alone; one a browser acts on by itself, such as
+    `Ctrl` with a digit, `Ctrl+Q`, `Ctrl+U` or `F4`, is not taken from it. `Ctrl+A` and `Ctrl+F` are taken because the
+    browser's own do no good here: the page is an interface, and a list holds only the rows in view. `Ctrl+F` in a
+    dialog, and on a screen without a list, stays the browser's. A key of a screen is taken with `useScreenKey`, which
+    does not hear it under the player's sheet. `Space` pauses only where nothing nearer has a use for it (`unclaimed` of
+    `useGlobalKey`): whatever takes it prevents its default, and a button is pressed by it only when the keyboard
+    brought the focus there, not when a click left it (`keys/keyboardFocus.ts`).
   - **A class passed to a shared component never sets a property the component's own root class sets**: which of two
     rules of equal specificity wins depends on the order the bundler gives the stylesheets, which differs between dev
     and build. The components take custom properties instead (`--icon-size`, `--icon-fill`, `--icon-button-size`,

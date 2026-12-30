@@ -108,9 +108,15 @@
     --search-field-gap: 20px;
     --search-field-button-size: 36px;
     --search-field-button-inset: 6px;
+    // The narrow drawer has no room for the key beside the placeholder.
+    --search-field-key: none;
 
     flex: 1;
     min-width: 0;
+
+    @include mixins.drawer-wide {
+        --search-field-key: block;
+    }
 }
 
 // The size and place of the badges and menu buttons below; the field ends 4 px after it.

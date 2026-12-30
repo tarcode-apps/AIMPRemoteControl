@@ -1,7 +1,7 @@
 'use client';
 
 import { errorMessage } from '@/app/_api/helpers/errors';
-import { useSetItemsEnabled } from '@/app/_api/items';
+import { selectionOfTracks, useSetItemsEnabled } from '@/app/_api/items';
 import { usePlayer, usePlayTrack } from '@/app/_api/player';
 import {
     useMovePlaylistItems,
@@ -10,7 +10,7 @@ import {
     useSetItemEnabled,
     useSetItemMark,
 } from '@/app/_api/playlists';
-import { queueMark, trackKey, useEnqueue, useQueuePositions } from '@/app/_api/queue';
+import { queueMark, trackKey, useQueuePositions } from '@/app/_api/queue';
 import type {
     ItemsSelection,
     Playlist,
@@ -21,6 +21,7 @@ import type {
 } from '@/app/_api/types';
 import { Icon } from '@/app/_components/icons';
 import { Checkbox } from '@/app/_components/inputs';
+import { rowKeyOf } from '@/app/_components/keys';
 import type { PlaylistRow } from '@/app/_components/lists';
 import {
     DragHandle,
@@ -56,6 +57,7 @@ import { useOnChange } from '@/app/_hooks/useOnChange';
 import { hasFiles, useFileDrag } from '@/app/_state/FileDrag';
 import { usePlaylistSelection } from '@/app/_state/PlaylistSelection';
 import { useFavoriteActions } from '@/app/_state/useFavoriteActions';
+import { useQueueActions } from '@/app/_state/useQueueActions';
 import { useTrackActions } from '@/app/_state/useTrackActions';
 import { media } from '@/app/_styles/media';
 import { anchorName } from '@/app/_utils/anchorName';
@@ -68,7 +70,6 @@ import CloseIcon from '@iconify-icons/material-symbols/close';
 import HeartPlusIcon from '@iconify-icons/material-symbols/heart-plus';
 import IndeterminateCheckBoxIcon from '@iconify-icons/material-symbols/indeterminate-check-box';
 import PlaylistAddIcon from '@iconify-icons/material-symbols/playlist-add';
-import PlaylistPlayIcon from '@iconify-icons/material-symbols/playlist-play';
 import ShuffleIcon from '@iconify-icons/material-symbols/shuffle';
 import VerticalAlignBottomIcon from '@iconify-icons/material-symbols/vertical-align-bottom';
 import VerticalAlignTopIcon from '@iconify-icons/material-symbols/vertical-align-top';
@@ -368,8 +369,9 @@ export function PlaylistPage({ playlist }: PlaylistPageProps) {
     const queuePositions = useQueuePositions();
     const hasMenu = mode.mode === null || searching;
     const trackActions = useTrackActions();
+    const queueActions = useQueueActions();
     const favoriteActions = useFavoriteActions();
-    const removal = useItemRemoval();
+    const removal = useItemRemoval({ remove: true, deleteFromDisk: true });
     const download = useTrackDownload();
     const trackOf = (item: PlaylistItem) => ({
         ...item,
@@ -381,7 +383,7 @@ export function PlaylistPage({ playlist }: PlaylistPageProps) {
         const track = trackOf(item);
         return [
             trackActions.infoItem({ playlistId: playlist.id, fileUri: item.fileUri }),
-            ...trackActions.enqueueItems(track),
+            ...queueActions.items(selectionOfTracks([track])),
             favoriteActions.favoriteMenuItem(track),
             ...(switches && !docked ? [switchMenuItem(item)] : []),
             menuSeparator,
@@ -394,24 +396,12 @@ export function PlaylistPage({ playlist }: PlaylistPageProps) {
         search: text || undefined,
         playlists: [{ playlistId: playlist.id, revision: playlist.revision, ranges: [groupRange(group)] }],
     });
-    const enqueue = useEnqueue();
-    const enqueueGroup = (group: PlaylistGroup, atBeginning: boolean) =>
-        enqueue.mutate({ ...groupSelection(group), atBeginning }, { onError: showError });
     const foldable = !searching && !sorting;
     const foldingItems = useFoldingItems();
     const groupMenu = useRowMenu((group: PlaylistGroup) => {
         const allOn = group.enabledCount === group.count;
         return [
-            {
-                label: t('playlist.enqueue'),
-                icon: PlaylistAddIcon,
-                onSelect: () => enqueueGroup(group, false),
-            },
-            {
-                label: t('playlist.enqueueFirst'),
-                icon: PlaylistPlayIcon,
-                onSelect: () => enqueueGroup(group, true),
-            },
+            ...queueActions.items(groupSelection(group)),
             {
                 label: t('favorites.add'),
                 icon: HeartPlusIcon,
@@ -471,13 +461,31 @@ export function PlaylistPage({ playlist }: PlaylistPageProps) {
         else if (event.key === 'Enter' && current) {
             activate(current);
             event.preventDefault();
-        } else if (event.key === ' ' && current && selecting) {
-            keys.toggle(current);
-            event.preventDefault();
-        } else if (event.key === 'Delete' && mine && !sorting) {
-            if (selecting) removal.removeSelection(mode.itemsSelection);
-            else if (current?.kind === 'group') removal.removeSelection(groupSelection(current.group));
-            else if (item) removal.removeTrack(trackOf(item));
+        } else if (mine && !sorting) {
+            const key = rowKeyOf(event);
+            if (!key) return;
+            const track = !selecting && item ? trackOf(item) : undefined;
+            const selection = selecting
+                ? mode.itemsSelection
+                : current?.kind === 'group'
+                  ? groupSelection(current.group)
+                  : track && selectionOfTracks([track]);
+            switch (key) {
+                case 'enqueue':
+                    queueActions.enqueue(selection);
+                    break;
+                case 'dequeue':
+                    queueActions.dequeue(selection);
+                    break;
+                case 'remove':
+                    if (track) removal.removeTrack(track);
+                    else removal.removeSelection(selection);
+                    break;
+                case 'deleteFromDisk':
+                    if (track) removal.deleteTrack(track);
+                    else removal.deleteSelection(selection);
+                    break;
+            }
             event.preventDefault();
         }
     };

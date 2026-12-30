@@ -432,15 +432,34 @@ IAIMPPlaylistItem *player::FindItemByUri(IAIMPPlaylist *playlist, const std::str
 	return nullptr;
 }
 
-player::MutationResult player::SetItemMark(IAIMPCore *core, const std::string &playlistId, std::int32_t index, std::int32_t mark)
+namespace
 {
-	IAIMPPlaylistItem *item = nullptr;
-	const MutationResult found = FindPlaylistItem(core, playlistId, index, item);
-	if (found != MutationResult::Ok)
-		return found;
-	const HRESULT hr = item->SetValueAsFloat(AIMP_PLAYLISTITEM_PROPID_MARK, mark);
-	item->Release();
-	return Succeeded(hr) ? MutationResult::Ok : MutationResult::Failed;
+	// Changes every selected item, each playlist in one update of its own.
+	player::MutationResult ChangeItems(IAIMPCore *core, const player::ItemsSelection &selection, std::size_t &failedPlaylist,
+									   const std::function<HRESULT(IAIMPPlaylistItem *)> &change)
+	{
+		using player::MutationResult;
+		std::vector<player::ResolvedPlaylist> resolved;
+		MutationResult result = player::ResolveSelection(core, selection, false, resolved, failedPlaylist);
+		for (std::size_t i = 0; i < resolved.size() && result == MutationResult::Ok; ++i)
+		{
+			resolved[i].Playlist->BeginUpdate();
+			player::VisitResolvedItems(core, resolved[i], [&](const player::PlaylistItemContext &ctx, std::int32_t)
+									   {
+				if (Failed(change(ctx.Item)))
+					result = MutationResult::Failed; });
+			resolved[i].Playlist->EndUpdate();
+			if (result != MutationResult::Ok)
+				failedPlaylist = i;
+		}
+		return result;
+	}
+}
+
+player::MutationResult player::SetItemsMark(IAIMPCore *core, const ItemsSelection &selection, std::int32_t mark, std::size_t &failedPlaylist)
+{
+	return ChangeItems(core, selection, failedPlaylist, [mark](IAIMPPlaylistItem *item)
+					   { return item->SetValueAsFloat(AIMP_PLAYLISTITEM_PROPID_MARK, mark); });
 }
 
 player::MutationResult player::SetItemEnabled(IAIMPCore *core, const std::string &playlistId, std::int32_t index, bool enabled)
@@ -456,20 +475,8 @@ player::MutationResult player::SetItemEnabled(IAIMPCore *core, const std::string
 
 player::MutationResult player::SetItemsEnabled(IAIMPCore *core, const ItemsSelection &selection, bool enabled, std::size_t &failedPlaylist)
 {
-	std::vector<ResolvedPlaylist> resolved;
-	MutationResult result = ResolveSelection(core, selection, false, resolved, failedPlaylist);
-	for (std::size_t i = 0; i < resolved.size() && result == MutationResult::Ok; ++i)
-	{
-		resolved[i].Playlist->BeginUpdate();
-		VisitResolvedItems(core, resolved[i], [&](const PlaylistItemContext &ctx, std::int32_t)
-						   {
-			if (Failed(ctx.Item->SetValueAsInt32(AIMP_PLAYLISTITEM_PROPID_PLAYINGSWITCH, enabled ? 1 : 0)))
-				result = MutationResult::Failed; });
-		resolved[i].Playlist->EndUpdate();
-		if (result != MutationResult::Ok)
-			failedPlaylist = i;
-	}
-	return result;
+	return ChangeItems(core, selection, failedPlaylist, [enabled](IAIMPPlaylistItem *item)
+					   { return item->SetValueAsInt32(AIMP_PLAYLISTITEM_PROPID_PLAYINGSWITCH, enabled ? 1 : 0); });
 }
 
 void player::AddToSummary(const PlaylistItemContext &ctx, ItemsSummary &summary)

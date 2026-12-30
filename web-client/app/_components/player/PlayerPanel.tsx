@@ -1,5 +1,6 @@
 'use client';
 
+import { useFocusKept } from '@/app/_hooks/useFocusKept';
 import { useMediaQuery } from '@/app/_hooks/useMediaQuery';
 import { useNavigation } from '@/app/_state/Navigation';
 import { media } from '@/app/_styles/media';
@@ -31,6 +32,10 @@ export type PlayerPanelContextValue = {
     docked: boolean;
     expand(): void;
     collapse(): void;
+    // The sheet rests open over the screen, which is out of reach then. Set by
+    // PlayerPanel.
+    covers: boolean;
+    setCovers(covers: boolean): void;
     // Where a screen's toolbar goes on a phone held sideways, the mini player's
     // bar holding both (Screen); set by MiniPlayer.
     toolbarSlot: HTMLElement | null;
@@ -57,8 +62,8 @@ export function usePlayerPanel(): PlayerPanelContextValue {
 // The sheet is up on the player's history entry, see useNavigation.
 export function PlayerPanelProvider({ children }: { children: ReactNode }) {
     const docked = useMediaQuery(media.playerDocked);
-    const { depth, covering, goToPlayer, leavePlayer } = useNavigation();
-    const expanded = !docked && (depth === 0 || covering);
+    const { playerUp: expanded, goToPlayer, leavePlayer } = useNavigation();
+    const [covers, setCovers] = useState(false);
     const [toolbarSlot, setToolbarSlot] = useState<HTMLElement | null>(null);
     const sheetGesture = useRef<SheetGesture | null>(null);
     const [toolbarGesture] = useState<SheetGesture>(() => ({
@@ -83,6 +88,8 @@ export function PlayerPanelProvider({ children }: { children: ReactNode }) {
             goToPlayer();
         },
         collapse: leavePlayer,
+        covers,
+        setCovers,
         toolbarSlot,
         setToolbarSlot,
         toolbarGesture,
@@ -158,7 +165,7 @@ function setOutCover(panel: HTMLElement, fromMini: boolean) {
 }
 
 export function PlayerPanel() {
-    const { expanded, docked, expand, collapse, setSheetGesture } = usePlayerPanel();
+    const { expanded, docked, expand, collapse, setCovers, setSheetGesture } = usePlayerPanel();
     const panelRef = useRef<HTMLElement>(null);
     const miniRef = useRef<HTMLDivElement>(null);
     // From a change of state, or a release of the drag, until the sheet settles.
@@ -200,6 +207,13 @@ export function PlayerPanel() {
     // Not in the render that sees the change of state, where moving is yet to be set.
     if (!inMotion && settledAs === expanded && restsOpen !== expanded) setRestsOpen(expanded);
     const restingDown = !docked && !restsOpen && !inMotion;
+    // The screen under the sheet, likewise. One with a dialog open, as after a
+    // turn of a tablet, stays in reach: the dialog shows over the sheet, and
+    // would go out of reach with its screen.
+    useLayoutEffect(() => {
+        setCovers(restsOpen && !document.querySelector('main :modal'));
+    }, [restsOpen, setCovers]);
+    useFocusKept(miniRef, restsOpen);
     // The mini player's scrolling title runs only while the sheet rests down; a pull
     // holds it as it begins, the rest as React gets to it.
     useLayoutEffect(() => {
@@ -254,7 +268,7 @@ export function PlayerPanel() {
             }}
             {...drag.handlers}
         >
-            <div ref={miniRef} className={styles.mini} data-testid="mini-player">
+            <div ref={miniRef} className={styles.mini} inert={restsOpen} data-testid="mini-player">
                 <MiniPlayer onExpand={expand} />
             </div>
             {/* Drawn while the sheet is down too, where nothing of it shows: so that it is not drawn

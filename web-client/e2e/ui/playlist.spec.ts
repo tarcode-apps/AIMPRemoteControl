@@ -208,6 +208,22 @@ test.describe('playlist', () => {
         await expect(screen.row('Charlie')).toHaveAttribute('data-enabled', 'false');
     });
 
+    test('the stars of a row mark its track, each press counting', async ({ api, app }) => {
+        test.skip(!app.drawerDocked, 'a phone marks a track in the player');
+        const stars = screen.row('Bravo').getByRole('slider', { name: t('rating.title') });
+        const mark = async () => (await api.items(playlist.id)).items[1].mark;
+        const { width, height } = (await stars.boundingBox())!;
+        const press = (star: number) => stars.click({ position: { x: (width * (star - 0.5)) / 5, y: height / 2 } });
+        await press(4);
+        await expect.poll(mark).toBe(4);
+        await expect(stars).toHaveAttribute('aria-valuenow', '4');
+        // One after another, with no word from the player in between.
+        await press(2);
+        await press(5);
+        await expect.poll(mark).toBe(5);
+        await expect(stars).toHaveAttribute('aria-valuenow', '5');
+    });
+
     test('the group menu folds, queues, switches and removes the group', async ({ api, app, page }) => {
         await screen.groupAction('second', t('playlist.collapseGroup'));
         await expect(screen.row('Charlie')).toBeHidden();

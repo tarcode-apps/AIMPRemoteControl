@@ -45,6 +45,7 @@ namespace player
 		PlaybackState State = PlaybackState::Stopped;
 		double Position = 0; // seconds
 		double Duration = 0; // seconds
+		double Rate = 1;	 // seconds of the track in one of the clock: the speed by the tempo
 		float Volume = 0;	 // 0..1
 		bool Mute = false;
 		RepeatMode Repeat = RepeatMode::Off;

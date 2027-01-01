@@ -20,6 +20,8 @@ data class PlayerState(
     @Required val position: Double = 0.0,
     /** The length of the track in seconds; 0 where it has none, as a radio station. */
     @Required val duration: Double = 0.0,
+    /** The seconds of the track that pass in one of the clock: the speed by the tempo, 1 as recorded. */
+    val rate: Double = 1.0,
     /** 0..1; 0 while muted. The player brings it back as it is unmuted, and a volume set unmutes it. */
     @Required val volume: Double = 0.0,
     @Required val mute: Boolean = false,
@@ -62,7 +64,10 @@ private val Format = Json { ignoreUnknownKeys = true }
  * @throws IOException when [text] is no state of a player: what sent it is not one.
  */
 internal fun readPlayerState(text: String, receivedAt: Long): PlayerState = try {
-    Format.decodeFromString<PlayerState>(text).copy(receivedAt = receivedAt)
+    val state = Format.decodeFromString<PlayerState>(text)
+    // The session is told the pace, and takes none that stands or goes back.
+    require(state.rate > 0) { "a rate of ${state.rate}" }
+    state.copy(receivedAt = receivedAt)
 } catch (e: IllegalArgumentException) {
     throw IOException("not a player's state: ${e.message}")
 }

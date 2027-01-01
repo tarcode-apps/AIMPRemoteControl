@@ -10,7 +10,7 @@ export type Connection = {
     closed: boolean;
     // When the next attempt starts, by Date.now(); null while one is under way.
     retryAt: number | null;
-    // When the loss was shown, by performance.now(): the player's clock stops there.
+    // When the loss was shown, by Date.now(): the player's clock stops there.
     lostAt: number | null;
     // Counts the attempts to do what needs the player while it is lost, for the
     // banner to draw the eye to itself.

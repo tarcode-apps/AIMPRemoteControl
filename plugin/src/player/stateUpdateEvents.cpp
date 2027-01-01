@@ -57,14 +57,18 @@ public:
 			case AIMP_MSG_PROPERTY_FLANGER:
 			case AIMP_MSG_PROPERTY_REVERB:
 			case AIMP_MSG_PROPERTY_PITCH:
-			case AIMP_MSG_PROPERTY_SPEED:
-			case AIMP_MSG_PROPERTY_TEMPO:
 			case AIMP_MSG_PROPERTY_TRUEBASS:
 			case AIMP_MSG_PROPERTY_PREAMP:
 			case AIMP_MSG_PROPERTY_EQUALIZER:
 			case AIMP_MSG_PROPERTY_EQUALIZER_BAND:
 			case AIMP_MSG_PROPERTY_EQUALIZER_AUTO:
 				FOwner.Notify(Effects);
+				break;
+			// The position moves on by them.
+			case AIMP_MSG_PROPERTY_SPEED:
+			case AIMP_MSG_PROPERTY_TEMPO:
+				FOwner.Notify(Effects);
+				FOwner.Notify(ControlPanel);
 				break;
 			default:
 				break;

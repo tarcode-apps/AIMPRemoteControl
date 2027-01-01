@@ -471,6 +471,53 @@ test.describe('in the Android app', () => {
         expect(own).toEqual([]);
     });
 
+    test('ask a player told to play where it is, and take the word for one that stands', async ({
+        api,
+        app,
+        page,
+        player,
+        playlists,
+    }) => {
+        const playlist = await playlists.create({ tracks: [{ title: 'Alpha', seconds: 60 }] });
+        await api.play(playlist.id, 0);
+        await expect.poll(async () => (await api.player()).state).toBe('playing');
+        await api.setPlayer({ position: 30 });
+        await standInForApp(page, ['api']);
+        await app.goto('/');
+        await appTells(page, { type: 'connection', online: true, checking: false, closed: false, retryAt: null });
+        await appTells(page, { type: 'open' });
+        await expect(player.title).toHaveText('Alpha');
+
+        const asks = async () =>
+            (await toldToApp(page)).filter(message => message.includes('"path":"/api/v1/player"')).length;
+        const tell = (state: object) => appTells(page, { type: 'event', name: 'player', data: JSON.stringify(state) });
+        // The start of the track, heard half a minute late.
+        const asked = await asks();
+        await tell({ ...(await api.player()), position: 0 });
+        await expect.poll(asks).toBe(asked + 1);
+        await expect(player.time).toHaveText(/^0:3\d$/);
+
+        // What stands does not move on, so whenever it is heard it is as the player said.
+        await tell({ ...(await api.player()), state: 'paused', position: 5 });
+        await expect(player.time).toHaveText('0:05');
+        expect(await asks()).toBe(asked + 1);
+
+        // An answer still on its way when the player tells that it stands is the older of the two.
+        let answer = () => {};
+        await page.route('**/api/v1/player', async route => {
+            const response = await route.fetch();
+            await new Promise<void>(resolve => (answer = resolve));
+            await route.fulfill({ response });
+        });
+        await tell({ ...(await api.player()), position: 0 });
+        await expect.poll(asks).toBe(asked + 2);
+        await tell({ ...(await api.player()), state: 'paused', position: 7 });
+        await expect(player.time).toHaveText('0:07');
+        answer();
+        await page.waitForTimeout(1500);
+        await expect(player.time).toHaveText('0:07');
+    });
+
     test('keep the settings and the favorites in the app', async ({ app, page, player }) => {
         const record = {
             fileUri: 'C:\\Music\\Told.mp3',

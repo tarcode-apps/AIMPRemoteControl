@@ -9,6 +9,7 @@ import androidx.media3.common.C
 import androidx.media3.common.DeviceInfo
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.SimpleBasePlayer
 import androidx.media3.common.util.UnstableApi
@@ -106,7 +107,7 @@ class RemotePlayer(looper: Looper, private val noCover: ByteArray, private val s
             .setDurationUs(if (shown.durationMs > 0) shown.durationMs * 1000 else C.TIME_UNSET)
             .setIsSeekable(shown.durationMs > 0)
             .build()
-        // Media3 moves the position on by itself while the player plays.
+        // Media3 moves the position on by itself while the player plays, at the pace it is told.
         val position = shown.position(SystemClock.elapsedRealtime())
         state
             // A player of one item has no next and no previous, and Media3 drops those commands before they
@@ -116,6 +117,7 @@ class RemotePlayer(looper: Looper, private val noCover: ByteArray, private val s
             .setPlaybackState(Player.STATE_READY)
             .setPlayWhenReady(shown.playing, Player.PLAY_WHEN_READY_CHANGE_REASON_REMOTE)
             .setContentPositionMs(position)
+            .setPlaybackParameters(PlaybackParameters(shown.rate.toFloat()))
             // However far into the track: previous is the track before, see handleSeek.
             .setMaxSeekToPreviousPositionMs(Long.MAX_VALUE)
             .setDeviceVolume(shown.volumeStep)

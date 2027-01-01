@@ -88,6 +88,8 @@ class NowPlayingTest {
         // Never past the end, nor back before what was told.
         assertEquals(266_400, shown(playing = true).position(now = 5_000_000))
         assertEquals(83_200, shown(playing = true).position(now = 1000))
+        // At the pace the player tells: half as fast again.
+        assertEquals(98_200, of(told(Playback.Playing).copy(rate = 1.5))!!.position(now = 15_000))
         // A radio station has no end.
         assertEquals(5_078_200, shown(playing = true).copy(durationMs = 0).position(now = 5_000_000))
     }

@@ -24,6 +24,8 @@ data class NowPlaying(
     val positionTime: Long = 0,
     /** The length of the track; 0 where it has none. */
     val durationMs: Long = 0,
+    /** The milliseconds of the track that pass in one of the clock while it plays. */
+    val rate: Double = 1.0,
     /** 0..1. */
     val volume: Double = 0.0,
     val muted: Boolean = false
@@ -37,7 +39,7 @@ data class NowPlaying(
     /** Where in the track the player is at [now], as far as it has told: it tells no more while it plays on. */
     fun position(now: Long): Long {
         if (!playing) return positionMs
-        val position = positionMs + (now - positionTime).coerceAtLeast(0)
+        val position = positionMs + ((now - positionTime).coerceAtLeast(0) * rate).roundToLong()
         return if (durationMs > 0) position.coerceAtMost(durationMs) else position
     }
 
@@ -83,6 +85,7 @@ fun nowPlaying(state: PlayerState?, online: Boolean, name: String, stoppedText: 
         positionMs = (state.position * 1000).roundToLong(),
         positionTime = state.receivedAt,
         durationMs = (state.duration * 1000).roundToLong(),
+        rate = state.rate,
         volume = state.volume,
         muted = state.mute
     )

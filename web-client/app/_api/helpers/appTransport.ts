@@ -266,7 +266,7 @@ export const appTransport: Transport = {
                     checking: checking as boolean,
                     closed: closed as boolean,
                     retryAt: retryAt as number | null,
-                    lostAt: online ? null : (connectionState().lostAt ?? performance.now()),
+                    lostAt: online ? null : (connectionState().lostAt ?? Date.now()),
                 }),
             ),
         ];

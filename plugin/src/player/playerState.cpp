@@ -8,6 +8,7 @@
 #include "aimpHelper.h"
 #include "playlistItemContext.h"
 #include "playlists.h"
+#include <algorithm>
 
 namespace
 {
@@ -173,11 +174,18 @@ player::PlayerState player::GetPlayerState(IAIMPCore *core)
 																		  : RepeatMode::Off;
 		state.Shuffle = GetBoolProperty(dispatcher, AIMP_MSG_PROPERTY_SHUFFLE);
 		state.RadioCapture = GetBoolProperty(dispatcher, AIMP_MSG_PROPERTY_RADIOCAP);
+		float speed = 1;
+		float tempo = 1;
+		dispatcher->Send(AIMP_MSG_PROPERTY_SPEED, AIMP_MSG_PROPVALUE_GET, &speed);
+		dispatcher->Send(AIMP_MSG_PROPERTY_TEMPO, AIMP_MSG_PROPVALUE_GET, &tempo);
+		state.Rate = static_cast<double>(speed) * tempo;
 		dispatcher->Release();
 	}
 	if (state.State != PlaybackState::Stopped)
 	{
 		player->GetPosition(&state.Position);
+		// The player may tell a moment before the start as a track sets in.
+		state.Position = std::max(state.Position, 0.0);
 		player->GetDuration(&state.Duration);
 		state.Track = ReadTrack(core, player);
 	}

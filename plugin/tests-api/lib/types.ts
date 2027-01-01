@@ -288,6 +288,8 @@ export type PlayerState = {
     state: PlaybackState;
     position: number;
     duration: number;
+    // Seconds of the track in one of the clock.
+    rate: number;
     volume: number;
     mute: boolean;
     repeat: RepeatMode;
@@ -322,6 +324,8 @@ export type ActiveTimer = {
     // `after` and `at` only.
     expiresAt?: number;
     setAt?: number;
+    // Milliseconds to the moment as the player answered.
+    remaining?: number;
     // A track playing at the moment finishes first.
     waitTrackEnd?: boolean;
     // The moment has come and the track is being let finish.

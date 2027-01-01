@@ -1,7 +1,8 @@
 'use client';
 
+import { useConnection } from '@/app/_api/helpers/connection';
 import { errorMessage } from '@/app/_api/helpers/errors';
-import { positionOf, usePlayer, useSetPlayer, type PlayerSnapshot } from '@/app/_api/player';
+import { positionOf, shownPosition, usePlayer, useSetPlayer, type PlayerSnapshot } from '@/app/_api/player';
 import { useLyrics } from '@/app/_api/playlists';
 import type { LyricsLine } from '@/app/_api/types';
 import { useHoldInPlace } from '@/app/_hooks/useHold';
@@ -54,8 +55,9 @@ function useLyricsClock(
     player: PlayerSnapshot | undefined,
     lines: LyricsLine[],
 ): { current: number; highlighted: number } {
-    const [now, setNow] = useState(() => performance.now());
-    const playing = player?.state === 'playing';
+    const [now, setNow] = useState(() => Date.now());
+    const { online, lostAt } = useConnection();
+    const playing = online && player?.state === 'playing';
     useEffect(() => {
         if (!playing || !player) return;
         let timer: number;
@@ -68,16 +70,16 @@ function useLyricsClock(
             if (next === Infinity) return;
             timer = window.setTimeout(
                 () => {
-                    setNow(performance.now());
+                    setNow(Date.now());
                     schedule();
                 },
-                (next - position) * 1000,
+                ((next - position) * 1000) / player.rate,
             );
         };
         schedule();
         return () => window.clearTimeout(timer);
     }, [playing, player, lines]);
-    const position = player ? positionOf(player, Math.max(now, player.receivedAt)) : -Infinity;
+    const position = player ? shownPosition(player, now, lostAt) : -Infinity;
     return { current: lineAt(lines, position), highlighted: lineAt(lines, position + highlightAhead) + 1 };
 }
 

@@ -130,8 +130,7 @@ function listen(names: string[], listener: EventListener): () => void {
     const goOffline = (closed = false) => {
         clearTimeout(lossTimer);
         lossTimer = undefined;
-        if (connectionState().online)
-            updateConnection({ online: false, checking: false, closed, lostAt: performance.now() });
+        if (connectionState().online) updateConnection({ online: false, checking: false, closed, lostAt: Date.now() });
     };
     // Shows the loss once `delay` and the wake window are both over.
     const armLoss = (delay: number) => {

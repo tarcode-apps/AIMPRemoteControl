@@ -102,6 +102,9 @@ class PlayerConnection(
 
     // What this stream told of the devices that wait, null until it has.
     private var requests: ServerEvent? = null
+
+    // The state asked for and not answered yet.
+    private var asking: Job? = null
     private var failures = 0
     private var heardAt = elapsed()
     private var wakeUntil = 0L
@@ -167,11 +170,25 @@ class PlayerConnection(
 
     /**
      * The device, or the app, is back from where its timers and sockets may have stood still: the stream is
-     * looked at by the clock, and for a while a failure is no loss yet.
+     * looked at by the clock, and for a while a failure is no loss yet. Of a stream that stands the state is
+     * asked for anew: what it told last may have come late.
      */
     fun wake() = act {
         wakeUntil = elapsed() + times.wakeWindow
-        if (waiting || elapsed() - heardAt > times.silence) restart()
+        if (waiting || elapsed() - heardAt > times.silence) {
+            restart()
+        } else if (open) {
+            asking?.cancel()
+            asking = scope.launch {
+                try {
+                    found(askState())
+                } catch (_: IOException) {
+                    restart()
+                } catch (_: SecurityException) {
+                    restart()
+                }
+            }
+        }
     }
 
     fun close() = scope.cancel()
@@ -194,6 +211,7 @@ class PlayerConnection(
             statusFlow.update { it.copy(retryAt = null) }
             heardAt = elapsed()
             val failure = read()
+            asking?.cancel()
             val wasOpen = open
             open = false
             log("the stream is over: ${failure ?: "ended by the player"}")
@@ -221,16 +239,15 @@ class PlayerConnection(
     /** Reads the stream until it is over; what ended it, null where the player did. */
     private suspend fun read(): Exception? = try {
         coroutineScope {
-            // The stream tells of changes alone, so the state is asked for as it opens. A `player` event that
-            // comes before the answer is the newer of the two.
-            var asking: Job? = null
             eventStream(stream, http.request("GET", EventsPath)).collect { signal ->
                 heardAt = elapsed()
                 when (signal) {
+                    // The stream tells of changes alone, so the state is asked for as it opens.
                     StreamSignal.Open -> {
                         open = true
                         requests = null
                         signalFlow.emit(signal)
+                        asking?.cancel()
                         asking = launch { found(askState()) }
                     }
 
@@ -243,9 +260,15 @@ class PlayerConnection(
                                 waitingFlow.value = readWaitingRequests(signal.event.data)
                             }
 
+                            // Newer than an answer still waited for. An event tells where the player was as
+                            // it was sent, and may be heard long after, as by a device that slept: a player
+                            // that plays is asked where it is, and its answer is as of now. A position that
+                            // stands is right whenever it is heard.
                             "player" -> {
                                 asking?.cancel()
-                                found(readPlayerState(signal.event.data, elapsed()))
+                                val told = readPlayerState(signal.event.data, elapsed())
+                                found(told)
+                                if (told.state == Playback.Playing) asking = launch { found(askState()) }
                             }
 
                             // The player is closing, which is told apart from a lost network. The state
@@ -263,7 +286,6 @@ class PlayerConnection(
                     }
                 }
             }
-            asking?.cancel()
         }
         null
     } catch (e: IOException) {

@@ -8,7 +8,7 @@ import { queueKeys } from '@/app/_api/queue';
 import { searchKeys } from '@/app/_api/search';
 import { settingsKeys } from '@/app/_api/settings';
 import { timerKeys } from '@/app/_api/timer';
-import type { EffectsState, PlayerState, Playlist, Queue, TimerState } from '@/app/_api/types';
+import type { EffectsState, PlayerState, Playlist, Queue } from '@/app/_api/types';
 import { favoriteRecords } from '@/app/_state/Favorites';
 import type { QueryClient, QueryKey } from '@tanstack/react-query';
 import { useEffect } from 'react';
@@ -58,8 +58,19 @@ export function useEventStream(client: QueryClient) {
                 receiveAbout(about);
             },
             playlists: (data: PlaylistsChanged) => invalidateChangedPlaylists(client, data),
-            player: (data: PlayerState) => client.setQueryData(playerKeys.state, snapshot(data)),
-            timer: (data: TimerState) => client.setQueryData(timerKeys.all, data),
+            // An event tells where the player was as it was sent, and may be heard
+            // long after, as by a device that slept: a player that plays is asked
+            // where it is, and its answer is as of now. A position that stands is
+            // right whenever it is heard. Either way the event is newer than an
+            // answer still waited for, which must not take its place.
+            player: (data: PlayerState) => {
+                const asked = { queryKey: playerKeys.state, exact: true };
+                client.setQueryData(playerKeys.state, snapshot(data));
+                if (data.state === 'playing') void client.invalidateQueries(asked);
+                else void client.cancelQueries(asked);
+            },
+            // How long is left is as old as the event, which may be heard late.
+            timer: invalidate(timerKeys.all),
             effects: (data: EffectsState) => receiveEffects(client, data),
             queue: invalidate(queueKeys.all),
             settings: invalidate(settingsKeys.all),

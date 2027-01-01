@@ -154,6 +154,7 @@ nlohmann::json webapi::TimerController::ToJson(const SleepTimer &timer)
 		{
 			current["setAt"] = ToMilliseconds(state.SetAt);
 			current["expiresAt"] = ToMilliseconds(state.ExpiresAt);
+			current["remaining"] = std::max<std::int64_t>(0, ToMilliseconds(state.ExpiresAt) - ToMilliseconds(SleepTimer::Clock::now()));
 			current["waitTrackEnd"] = state.WaitTrackEnd;
 			current["waitingTrackEnd"] = state.WaitingTrackEnd;
 		}

@@ -266,6 +266,19 @@ class PlayerConnectionTest {
     }
 
     @Test
+    fun asksForTheStateOfAStreamThatStandsAsTheDeviceWakes() {
+        val connection = connect()
+        stub.stream()
+        connection.waitForState(PlayerState(Playback.Stopped, track = null))
+        stub.state = PlayingJson
+
+        connection.wake()
+
+        connection.waitForState(Playing)
+        assertEquals(ConnectionStatus(), connection.status.value)
+    }
+
+    @Test
     fun checksTheStreamAtOnceWhenARequestFoundNoPlayer() {
         val connection = connect()
         stub.stream()
@@ -327,9 +340,22 @@ class PlayerConnectionTest {
         val stream = stub.stream()
         connection.waitForState(PlayerState(Playback.Stopped, track = null))
 
+        stream.send("player", PausedJson)
+
+        connection.waitForState(Paused)
+    }
+
+    @Test
+    fun asksAPlayerThatIsToldToPlayWhereItIs() {
+        val connection = connect()
+        val stream = stub.stream()
+        connection.waitForState(PlayerState(Playback.Stopped, track = null))
+        // Where the player is by now: its telling was on its way for a while.
+        stub.state = PlayingJson.replace("83.2", "120.5")
+
         stream.send("player", PlayingJson)
 
-        connection.waitForState(Playing)
+        connection.waitForState(Playing.copy(position = 120.5))
     }
 
     @Test
@@ -337,11 +363,11 @@ class PlayerConnectionTest {
         stub.stateDelay = 500
         val connection = connect()
 
-        stub.stream().send("player", PlayingJson)
+        stub.stream().send("player", PausedJson)
 
-        connection.waitForState(Playing)
+        connection.waitForState(Paused)
         Thread.sleep(stub.stateDelay * 2)
-        assertEquals(Playing, connection.told)
+        assertEquals(Paused, connection.told)
     }
 
     @Test
@@ -391,5 +417,7 @@ class PlayerConnectionTest {
             duration = 266.4,
             volume = 0.75
         )
+        val PausedJson = PlayingJson.replace("playing", "paused")
+        val Paused = Playing.copy(state = Playback.Paused)
     }
 }

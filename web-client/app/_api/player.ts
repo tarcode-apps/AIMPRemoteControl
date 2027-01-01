@@ -6,6 +6,8 @@ import { request } from './helpers/request';
 import type { PlayerCommand, PlayerCursor, PlayerPatch, PlayerState, PlayTrackRequest } from './types';
 
 // The state with the moment it was read: the position counts on from there.
+// By the time of day, which goes on while the device sleeps, as the player
+// does; `performance.now()` stands still then on a mobile.
 export type PlayerSnapshot = PlayerState & { receivedAt: number };
 
 export const playerKeys = {
@@ -14,13 +16,14 @@ export const playerKeys = {
 };
 
 export function snapshot(state: PlayerState): PlayerSnapshot {
-    return { ...state, receivedAt: performance.now() };
+    return { ...state, receivedAt: Date.now() };
 }
 
-export function positionOf(state: PlayerSnapshot, now = performance.now()): number {
-    if (state.state !== 'playing') return state.position;
-    const position = state.position + (now - state.receivedAt) / 1000;
-    return state.duration > 0 ? Math.min(position, state.duration) : position;
+// Within the track, whatever was told and however late the next state comes.
+export function positionOf(state: PlayerSnapshot, now = Date.now()): number {
+    const played = state.state === 'playing' ? ((now - state.receivedAt) / 1000) * state.rate : 0;
+    const position = state.position + played;
+    return Math.max(0, state.duration > 0 ? Math.min(position, state.duration) : position);
 }
 
 export function usePlayer() {
@@ -46,27 +49,32 @@ export function usePlayerCursor() {
     });
 }
 
+// The position to show at `now`: without the player it stands where it was
+// when the loss was shown.
+export function shownPosition(state: PlayerSnapshot, now: number, lostAt: number | null): number {
+    return positionOf(state, Math.max(Math.min(now, lostAt ?? Infinity), state.receivedAt));
+}
+
 // Re-renders on every whole second of the playing track. The clock is state, not
 // read in render, so that memoization sees the position change.
-// Without the player it stands where it was when the loss was shown.
 export function usePlayerPosition(state: PlayerSnapshot | undefined, enabled: boolean): number {
-    const [now, setNow] = useState(() => performance.now());
+    const [now, setNow] = useState(() => Date.now());
     const { online, lostAt } = useConnection();
     const playing = enabled && online && state?.state === 'playing';
     useEffect(() => {
         if (!playing || !state) return;
         let timer: number;
         const schedule = () => {
-            const wait = 1000 - ((positionOf(state) * 1000) % 1000);
+            const wait = (1000 - ((positionOf(state) * 1000) % 1000)) / state.rate;
             timer = window.setTimeout(() => {
-                setNow(performance.now());
+                setNow(Date.now());
                 schedule();
             }, wait);
         };
         schedule();
         return () => window.clearTimeout(timer);
     }, [playing, state]);
-    return state ? positionOf(state, Math.max(Math.min(now, lostAt ?? Infinity), state.receivedAt)) : 0;
+    return state ? shownPosition(state, now, lostAt) : 0;
 }
 
 function useOptimisticPlayerMutation<TVariables>(
@@ -77,7 +85,7 @@ function useOptimisticPlayerMutation<TVariables>(
 }
 
 function predictCommand(state: PlayerSnapshot, command: PlayerCommand): PlayerSnapshot | undefined {
-    const now = performance.now();
+    const now = Date.now();
     switch (command) {
         case 'play':
             return state.state === 'paused' ? { ...state, state: 'playing', receivedAt: now } : undefined;
@@ -105,7 +113,7 @@ export function useSetPlayer() {
     return useOptimisticPlayerMutation(
         (patch: PlayerPatch) => request<unknown>('PATCH', '/player', { body: patch }),
         (state, patch) => {
-            const now = performance.now();
+            const now = Date.now();
             return { ...state, position: positionOf(state, now), ...patch, receivedAt: now };
         },
     );

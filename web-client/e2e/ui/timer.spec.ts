@@ -28,6 +28,25 @@ test.describe('timer', () => {
         expect((await api.timer()).timer).toBeNull();
     });
 
+    test('the time left is counted by what the player tells is left, whatever the clocks say', async ({
+        api,
+        app,
+        page,
+    }) => {
+        // A device whose clock is ten minutes ahead of the computer's.
+        await page.addInitScript(() => {
+            const now = Date.now.bind(Date);
+            Date.now = () => now() + 600_000;
+        });
+        await api.put('/timer', { actions: ['pause'], trigger: 'after', seconds: 1800 });
+        try {
+            await app.goto('/timer/');
+            await expect(app.main.getByText(/^29:\d\d$/)).toBeVisible();
+        } finally {
+            await api.cancelTimer();
+        }
+    });
+
     test('a timer at the end of some tracks counts them down', async ({ api, app }) => {
         await app.main.getByRole('radio', { name: t('timer.triggers.trackEnd') }).check();
         await app.main.getByRole('spinbutton', { name: t('timer.tracks') }).fill('3');

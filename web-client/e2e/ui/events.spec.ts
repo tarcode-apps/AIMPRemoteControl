@@ -14,6 +14,12 @@ async function sleepAndWake(page: Page) {
     });
 }
 
+// The seconds of a time played, as "1:05".
+function seconds(time: string): number {
+    const [minutes, rest] = time.split(':').map(Number);
+    return minutes * 60 + rest;
+}
+
 // Whether the connection banner has come up since this was called.
 async function watchBanner(page: Page): Promise<() => Promise<boolean>> {
     await page.evaluate(() => {
@@ -165,6 +171,75 @@ test.describe('events', () => {
         await page.waitForTimeout(3500);
         expect(await bannerShown()).toBe(false);
         await expect(page.getByTestId('connection-banner').getByRole('status')).toHaveText(t('connection.lost'));
+    });
+
+    test('the time played goes by the time of day, which does not stand while a device sleeps', async ({
+        api,
+        app,
+        page,
+        player,
+        playlists,
+    }) => {
+        // As slow as a clock that stood for half of the time.
+        await page.addInitScript(() => {
+            const now = performance.now.bind(performance);
+            performance.now = () => now() / 2;
+        });
+        const playlist = await playlists.create({ tracks: [{ title: 'Alpha', seconds: 60 }] });
+        await api.play(playlist.id, 0);
+        await app.goto('/');
+        await expect.poll(async () => (await api.player()).position, { timeout: 20_000 }).toBeGreaterThan(10);
+        const position = (await api.player()).position;
+        expect(Math.abs(seconds(await player.time.innerText()) - position)).toBeLessThan(2);
+    });
+
+    test('the time played goes at the pace of the player, which its tempo sets', async ({
+        api,
+        app,
+        player,
+        playlists,
+    }) => {
+        const playlist = await playlists.create({ tracks: [{ title: 'Alpha', seconds: 60 }] });
+        await api.play(playlist.id, 0);
+        await app.goto('/');
+        await expect(player.title).toHaveText('Alpha');
+        try {
+            // Changed as the track plays: the player tells of it, and where it is.
+            await api.setEffects({ tempo: 1.5 });
+            const from = (await api.player()).position;
+            await expect
+                .poll(async () => (await api.player()).position, { timeout: 20_000 })
+                .toBeGreaterThan(from + 12);
+            const position = (await api.player()).position;
+            expect(Math.abs(seconds(await player.time.innerText()) - position)).toBeLessThan(2);
+        } finally {
+            await api.setEffects({ tempo: 1 });
+        }
+    });
+
+    test('a player told to play is asked where it is, as the telling may come late', async ({
+        api,
+        app,
+        page,
+        player,
+        playlists,
+    }) => {
+        const playlist = await playlists.create({
+            tracks: [
+                { title: 'Alpha', seconds: 60 },
+                { title: 'Bravo', seconds: 60 },
+            ],
+        });
+        await api.play(playlist.id, 0);
+        await app.goto('/');
+        await expect(player.title).toHaveText('Alpha');
+
+        const asked = page.waitForRequest(
+            request => request.method() === 'GET' && new URL(request.url()).pathname === '/api/v1/player',
+        );
+        await api.command('next');
+        await asked;
+        await expect(player.title).toHaveText('Bravo');
     });
 
     test('a closed player says so until it is back', async ({ app, page, playerUrl }) => {

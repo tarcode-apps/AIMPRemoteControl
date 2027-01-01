@@ -34,6 +34,28 @@ test.describe('player', () => {
         await expect(player.trackPosition).toHaveText(t('player.trackPosition', { position: 2, count: 3 }));
     });
 
+    test('a moment before the start, as the player may tell of a track that sets in, is its start', async ({
+        api,
+        app,
+        page,
+        player,
+        playlists,
+    }) => {
+        const { id } = await playlists.create({ tracks: [{ seconds: 20 }] });
+        await api.play(id, 0);
+        // A pause sent before the track plays is lost.
+        await expect.poll(async () => (await api.player()).state).toBe('playing');
+        await api.command('pause');
+        await expect.poll(async () => (await api.player()).state).toBe('paused');
+        await page.route('**/api/v1/player', async route => {
+            const response = await route.fetch();
+            await route.fulfill({ response, json: { ...(await response.json()), position: -0.4 } });
+        });
+        await app.goto('/');
+        await expect(player.duration).toHaveText('0:20');
+        await expect(player.time).toHaveText('0:00');
+    });
+
     test('counts seconds as the player does: a length up, the time played down', async ({
         api,
         app,
@@ -45,6 +67,8 @@ test.describe('player', () => {
             tracks: [20.3, 20.3].map(seconds => ({ seconds })),
         });
         await api.play(id, 0);
+        // A pause sent before the track plays is lost.
+        await expect.poll(async () => (await api.player()).state).toBe('playing');
         await api.command('pause');
         await expect.poll(async () => (await api.player()).state).toBe('paused');
         await expect(player.duration).toHaveText('0:21');

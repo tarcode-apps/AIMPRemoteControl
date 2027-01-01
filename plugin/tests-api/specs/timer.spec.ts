@@ -42,6 +42,11 @@ test.describe('timer', () => {
         expect(set.body!.timer!.expiresAt! - before).toBeGreaterThan(599_000);
         expect(set.body!.timer!.setAt).toBeGreaterThanOrEqual(before - 1000);
         await announced;
+        // How long is left is told too, for a client whose clock is not the computer's.
+        expect(set.body!.timer!.remaining).toBeGreaterThan(599_000);
+        expect(set.body!.timer!.remaining).toBeLessThanOrEqual(600_000);
+        await new Promise(resolve => setTimeout(resolve, 1100));
+        expect((await api.timer()).timer!.remaining).toBeLessThan(599_000);
 
         // The frozen protocol's view of the same timer.
         const legacy = await api.rpcResult<{ current_timer?: { actions: string[]; expires_in: number } }>('Scheduler');

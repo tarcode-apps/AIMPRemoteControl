@@ -59,6 +59,27 @@ test.describe('player', () => {
         await expect.poll(async () => (await api.player()).track?.index).toBe(1);
     });
 
+    test('tells the pace of the position, which the speed and the tempo set', async ({ api, events, playlists }) => {
+        const playlist = await playlists.create({ tracks: [{ seconds: 60 }] });
+        await api.play(playlist.id, 0);
+        await expect.poll(async () => (await api.player()).state).toBe('playing');
+        expect((await api.player()).rate).toBe(1);
+        try {
+            // A change of either is told as a change of the player: its position moves on otherwise.
+            const told = events.next<PlayerState>('player', state => state.rate !== 1);
+            await api.setEffects({ speed: 1.25, tempo: 1.2 });
+            expect((await told).rate).toBe(1.5);
+
+            const from = await api.player();
+            const started = Date.now();
+            await new Promise(resolve => setTimeout(resolve, 4000));
+            const to = await api.player();
+            expect((to.position - from.position) / ((Date.now() - started) / 1000)).toBeCloseTo(1.5, 0);
+        } finally {
+            await api.setEffects({ speed: 1, tempo: 1 });
+        }
+    });
+
     test('seeks and sets volume, mute, repeat and shuffle', async ({ api, playlists }) => {
         const playlist = await playlists.create({ tracks: [{ seconds: 30 }] });
         await api.play(playlist.id, 0);

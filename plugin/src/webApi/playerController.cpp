@@ -121,6 +121,7 @@ nlohmann::json webapi::PlayerController::Snapshot(IAIMPCore *core, StateUpdateEv
 		{"state", StateName(state.State)},
 		{"position", state.Position},
 		{"duration", state.Duration},
+		{"rate", std::round(state.Rate * 10000.0) / 10000.0},
 		{"volume", std::round(state.Volume * 1000.0) / 1000.0},
 		{"mute", state.Mute},
 		{"repeat", RepeatName(state.Repeat)},

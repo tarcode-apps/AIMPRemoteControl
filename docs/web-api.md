@@ -1119,6 +1119,7 @@ The state of the player at the time of the request.
   "state": "playing",
   "position": 83.2,
   "duration": 266.4,
+  "rate": 1,
   "volume": 0.75,
   "mute": false,
   "repeat": "off",
@@ -1144,6 +1145,12 @@ The state of the player at the time of the request.
 ```
 
 - `state`: `playing`, `paused` or `stopped`.
+- `position`: where the player is as it answers. It tells no more while it merely plays on, so a client counts on from
+  there. In a [`player`](#player-1) event it is where the player was as the event was sent, and a client may hear the
+  event much later, as a device that slept does: one that shows the position asks `GET /api/v1/player` when an event
+  tells of a player that plays.
+- `rate`: how many seconds of the track pass in one of the clock, which is the speed by the tempo of the
+  [effects](#effects); `1` as recorded. The position counts on by it.
 - `volume`: `0..1`.
 - `repeat`: `off`, `playlist` (the player repeats the playlist at its end) or `track`.
 - `radioCapture`: the playing stream is being recorded.
@@ -1503,6 +1510,7 @@ is apart from it: neither sees the timers of the other. Every route here needs t
     "trigger": "after",
     "setAt": 1761994800000,
     "expiresAt": 1761996600000,
+    "remaining": 1800000,
     "waitTrackEnd": true,
     "waitingTrackEnd": false
   }
@@ -1526,7 +1534,10 @@ is apart from it: neither sees the timers of the other. Every route here needs t
 | `playlistEnd` | the playlist has ended; one on repeat does not   | `tracksEnded`                                           |
 | `queueEnd`    | the playback queue has ended                     | `tracksEnded`                                           |
 
-- `setAt`, `expiresAt`: when the timer was set and when it fires; the client counts down by them.
+- `setAt`, `expiresAt`: when the timer was set and when it fires, by the clock of the computer.
+- `remaining`: milliseconds to `expiresAt` as the player answers. A client counts down by it from when it got the
+  answer: its own clock need not be the computer's. In a `timer` [event](#get-apiv1events) it is as old as the event,
+  which a client may hear late: one that counts down asks `GET /api/v1/timer` when the event comes.
 - `waitTrackEnd`: a track that is playing at the moment is let finish first.
 - `waitingTrackEnd`: that is happening now.
 - `tracks`, `tracksLeft`: how many tracks were to end and how many still are.
@@ -1967,19 +1978,19 @@ Revokes every session, that of the request too, and drops every request for acce
 A stream of [Server-Sent Events](https://html.spec.whatwg.org/multipage/server-sent-events.html) (`text/event-stream`),
 one event per change, with a JSON object as `data`.
 
-| `event`                             | When                                                                | `data`                                   |
-| ----------------------------------- | ------------------------------------------------------------------- | ---------------------------------------- |
-| [`hello`](#hello)                   | first, and when something in it changes                             | the player and the plugin                |
-| [`player`](#player-1)               | the playback, the track or its place, a seek, the volume or a mode  | as [`GET /player`](#get-apiv1player)     |
-| [`playlists`](#playlists-1)         | a playlist was added, removed or changed                            | the revisions of all playlists           |
-| [`queue`](#queue-1)                 | the queue changed, was suspended or resumed                         | its revision and length                  |
-| `effects`                           | a value of the sound or of the equalizer changed                    | as [`GET /effects`](#get-apiv1effects)   |
-| `timer`                             | the timer was set, cancelled or fired, or began to wait for a track | as [`GET /timer`](#get-apiv1timer)       |
-| `settings`                          | the permissions of the stream's request changed                     | as [`GET /settings`](#get-apiv1settings) |
-| [`accessRequests`](#accessrequests) | after `hello`, and when the waiting requests for access change      | the waiting requests                     |
-| [`connections`](#connections-1)     | a request for access or a session changed                           | `{}`                                     |
-| [`ping`](#keeping-the-stream)       | nothing was sent for 30 seconds                                     | `{}`                                     |
-| [`shutdown`](#keeping-the-stream)   | the player is closing; the stream ends after it                     | `{}`                                     |
+| `event`                             | When                                                                         | `data`                                   |
+| ----------------------------------- | ---------------------------------------------------------------------------- | ---------------------------------------- |
+| [`hello`](#hello)                   | first, and when something in it changes                                      | the player and the plugin                |
+| [`player`](#player-1)               | the playback, the track or its place, a seek, the pace, the volume or a mode | as [`GET /player`](#get-apiv1player)     |
+| [`playlists`](#playlists-1)         | a playlist was added, removed or changed                                     | the revisions of all playlists           |
+| [`queue`](#queue-1)                 | the queue changed, was suspended or resumed                                  | its revision and length                  |
+| `effects`                           | a value of the sound or of the equalizer changed                             | as [`GET /effects`](#get-apiv1effects)   |
+| `timer`                             | the timer was set, cancelled or fired, or began to wait for a track          | as [`GET /timer`](#get-apiv1timer)       |
+| `settings`                          | the permissions of the stream's request changed                              | as [`GET /settings`](#get-apiv1settings) |
+| [`accessRequests`](#accessrequests) | after `hello`, and when the waiting requests for access change               | the waiting requests                     |
+| [`connections`](#connections-1)     | a request for access or a session changed                                    | `{}`                                     |
+| [`ping`](#keeping-the-stream)       | nothing was sent for 30 seconds                                              | `{}`                                     |
+| [`shutdown`](#keeping-the-stream)   | the player is closing; the stream ends after it                              | `{}`                                     |
 
 **Errors:** `503` with `Retry-After: 3` and no body, when there are too many streams: see
 [Limits](#limits-of-the-streams).

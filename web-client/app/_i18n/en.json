@@ -194,6 +194,7 @@
     "summary": "{{count}} / {{duration}} / {{size}}",
     "searchPlaceholder": "Search playlists",
     "notFound": "No playlists found",
+    "searchTracks": "Search tracks: “{{text}}”",
     "create": "New playlist",
     "autoName": "Auto name",
     "name": "Playlist name:",

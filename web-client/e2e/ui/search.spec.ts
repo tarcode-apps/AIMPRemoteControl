@@ -35,6 +35,37 @@ test.describe('extended search', () => {
         await expect(search.row('Zephyr two')).toBeVisible();
     });
 
+    test('the heading tells the totals of nothing before a search and without a match', async ({ app }) => {
+        test.skip(!app.drawerDocked, 'a phone has the field in place of the heading');
+        await expect(app.subtitle).toHaveText('0 / 0:00 / 0 MB');
+        const { y } = (await app.heading.boundingBox())!;
+        await search.search('zephyr');
+        await expect(app.subtitle).toHaveText(/^3 \/ 3:00 \//);
+        await search.search('no such track');
+        await expect(search.list.getByText(t('playlist.noResults'))).toBeVisible();
+        await expect(app.subtitle).toHaveText('0 / 0:00 / 0 MB');
+        expect((await app.heading.boundingBox())!.y).toBe(y);
+    });
+
+    test('a search in a list goes on in every playlist', async ({ app, page }) => {
+        await page.goBack();
+        const screen = new PlaylistScreen(app, first.name);
+        await screen.search('zephyr');
+        await expect(screen.row('Zephyr one')).toBeVisible();
+        await screen.toolbarButton(t('search.title')).click();
+        await expect(search.searchField).toHaveValue('zephyr');
+        await expect(search.row('Zephyr two')).toBeVisible();
+
+        // Back finds the playlist out of its search; the queue has the button too.
+        await page.goBack();
+        await expect(screen.row('Zephyr one')).toBeVisible();
+        await expect(screen.toolbarButton(t('search.title'))).toBeHidden();
+        const queue = await app.openListScreen(t('screens.queue'), t('queue.title'));
+        await queue.search('zephyr two');
+        await queue.toolbarButton(t('search.title')).click();
+        await expect(search.row('Zephyr two')).toBeVisible();
+    });
+
     test("a group's menu acts on its matches and folds every group", async ({ api }) => {
         await search.search('zephyr');
         // The title and the artist both match in the first playlist.

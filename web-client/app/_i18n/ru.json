@@ -194,6 +194,7 @@
     "summary": "{{count}} / {{duration}} / {{size}}",
     "searchPlaceholder": "Поиск плейлистов",
     "notFound": "Плейлисты не найдены",
+    "searchTracks": "Искать треки: «{{text}}»",
     "create": "Новый плейлист",
     "autoName": "Автоимя",
     "name": "Имя плейлиста:",

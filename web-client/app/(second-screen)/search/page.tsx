@@ -4,6 +4,7 @@ import { useSelectionSummary } from '@/app/_api/items';
 import { useListHeading } from '@/app/_components/lists';
 import { Screen } from '@/app/_components/pages';
 import { useFavoriteRelink } from '@/app/_state/Favorites';
+import { noItems } from '@/app/_utils/summary';
 import { Suspense, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { SearchModeProvider, useSearchMode } from './_components/SearchMode';
@@ -27,7 +28,7 @@ function SearchScreen() {
     const mode = useSearchMode();
     const { result } = mode;
     const { relinking, finishRelink } = useFavoriteRelink();
-    const totals = result && { count: result.total, duration: result.duration, size: result.size };
+    const totals = result ? { count: result.total, duration: result.duration, size: result.size } : noItems;
     const selectedTotals = useSelectionSummary(mode.itemsSelection, mode.allSelected ? totals : undefined);
     const heading = useListHeading({
         mode,

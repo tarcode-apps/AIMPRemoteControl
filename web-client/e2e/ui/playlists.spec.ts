@@ -3,7 +3,7 @@ import { expect, test } from './fixtures';
 import { textBaseline } from './pages/app';
 import { PlayerPanel } from './pages/player-panel';
 import { PlaylistScreen } from './pages/playlist-screen';
-import { t } from './strings';
+import { t, textPattern } from './strings';
 
 test.describe('playlists', () => {
     test('a mouse scrolls the drawer as it does a playlist, a finger by the scrollbar of its own', async ({
@@ -56,6 +56,35 @@ test.describe('playlists', () => {
         await app.drawer.getByPlaceholder(t('playlists.searchPlaceholder')).fill(names[0]);
         await expect(last).toHaveCount(0);
         await expect(thumb).toHaveCount(0);
+    });
+
+    test('the search of playlists leads on to the tracks', async ({ app, page, playlists }) => {
+        const playlist = await playlists.create({ name: 'rc-e2e Heron', tracks: [{ title: 'Quokka heron' }] });
+        await new PlaylistScreen(app, playlist.name).open();
+        await app.openDrawer();
+        const field = app.drawer.getByPlaceholder(t('playlists.searchPlaceholder'));
+        const tracks = (text: string) =>
+            app.navigation.getByRole('link', { name: t('playlists.searchTracks', { text }), exact: true });
+        const results = app.listScreen(t('search.title'));
+
+        await expect(app.navigation.getByRole('link', { name: textPattern('playlists.searchTracks') })).toHaveCount(0);
+        await field.fill(' heron ');
+        await expect(app.playlistLink(playlist.name)).toBeVisible();
+        await tracks('heron').click();
+        await expect(results.row('Quokka heron')).toBeVisible();
+        if (!app.drawerDocked) await expect(app.navigation).not.toBeInViewport();
+        // The screen of the search has a field of its own.
+        await expect(tracks('heron')).toHaveCount(0);
+
+        // Back comes to the playlist, and Enter without a playlist found goes on too.
+        await page.goBack();
+        await expect(new PlaylistScreen(app, playlist.name).row('Quokka heron')).toBeVisible();
+        await app.openDrawer();
+        await field.fill('quokka');
+        await expect(app.navigation.getByText(t('playlists.notFound'))).toBeVisible();
+        await expect(tracks('quokka')).toBeVisible();
+        await field.press('Enter');
+        await expect(results.row('Quokka heron')).toBeVisible();
     });
 
     test('text in the search puts the clear button where the create button was', async ({ app, playlists }) => {

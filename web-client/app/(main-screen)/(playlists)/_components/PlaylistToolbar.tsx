@@ -257,7 +257,6 @@ export function PlaylistToolbar() {
                     },
                     ...switchEntries,
                     ...removal.selectionItems(() => selection),
-                    ...(mode.mode === 'search' ? [extendedSearch] : []),
                 ]}
                 sorting={
                     <>

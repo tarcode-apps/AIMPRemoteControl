@@ -24,6 +24,7 @@ import FavoriteIcon from '@iconify-icons/material-symbols/favorite';
 import GraphicEqIcon from '@iconify-icons/material-symbols/graphic-eq';
 import HomeIcon from '@iconify-icons/material-symbols/home';
 import ListIcon from '@iconify-icons/material-symbols/list';
+import ManageSearchIcon from '@iconify-icons/material-symbols/manage-search';
 import MoreVertIcon from '@iconify-icons/material-symbols/more-vert';
 import PlaylistAddIcon from '@iconify-icons/material-symbols/playlist-add';
 import QueueMusicIcon from '@iconify-icons/material-symbols/queue-music';
@@ -134,7 +135,7 @@ const byKeyboard = (event: MouseEvent) => event.detail === 0;
 function Playlists() {
     const { t } = useTranslation();
     const pathname = usePathname();
-    const { openScreen, focusScreen } = useNavigation();
+    const { openScreen, openSecondScreen, focusScreen } = useNavigation();
     const { closeThen, open: openDrawer } = useDrawer();
     const { error, isPending, isError, refetch, isRefetching } = usePlaylists();
     // Ctrl+K (Cmd+K on a Mac) is the quick switch: the search of the playlists
@@ -160,7 +161,8 @@ function Playlists() {
         actions.renameItem(playlist),
         { ...actions.removeItem(playlist), shortcut: shortcuts.remove },
     ]);
-    const shown = playlists?.filter(playlist => matches(playlist, filter.trim().toLocaleLowerCase()));
+    const text = filter.trim();
+    const shown = playlists?.filter(playlist => matches(playlist, text.toLocaleLowerCase()));
     // The playlists are one stop of the Tab key, the arrows walking them: the row
     // last focused takes the stop, else the selected playlist, else the first.
     const [focused, setFocused] = useState<string | null>(null);
@@ -217,6 +219,10 @@ function Playlists() {
             if (byKeys) focusScreen('/');
             openScreen('/');
         });
+    // The text may be of a track: the extended search takes it over, except on its
+    // own screen, which has a field for it.
+    const trackSearch = shown && text && pathname !== '/search/' ? `/search/?q=${encodeURIComponent(text)}` : undefined;
+    const searchTracks = (href: string) => closeThen(() => openSecondScreen(href));
 
     let list;
     if (isPending)
@@ -342,11 +348,14 @@ function Playlists() {
             <div
                 data-row
                 className={styles.playlistsBar}
-                // Enter in the search opens the first playlist found.
+                // Enter in the search opens the first playlist found, and without one
+                // looks for tracks.
                 onKeyDown={event => {
-                    if (event.key !== 'Enter' || !(event.target instanceof HTMLInputElement) || !shown?.length) return;
+                    if (event.key !== 'Enter' || !(event.target instanceof HTMLInputElement)) return;
+                    if (shown?.length) open(shown[0], true);
+                    else if (trackSearch) searchTracks(trackSearch);
+                    else return;
                     event.preventDefault();
-                    open(shown[0], true);
                 }}
             >
                 {fileDrag.active ? (
@@ -387,6 +396,29 @@ function Playlists() {
                 )}
             </div>
             {list}
+            {trackSearch && (
+                <>
+                    <hr className={styles.divider} />
+                    <ul className={styles.list}>
+                        <li data-row>
+                            <Link
+                                href={trackSearch}
+                                // The address changes with every letter typed.
+                                prefetch={false}
+                                className={styles.item}
+                                data-pressable
+                                onClick={event => {
+                                    event.preventDefault();
+                                    searchTracks(trackSearch);
+                                }}
+                            >
+                                <Icon icon={ManageSearchIcon} />
+                                <span className={styles.label}>{t('playlists.searchTracks', { text })}</span>
+                            </Link>
+                        </li>
+                    </ul>
+                </>
+            )}
             {actions.dialogs}
         </>
     );

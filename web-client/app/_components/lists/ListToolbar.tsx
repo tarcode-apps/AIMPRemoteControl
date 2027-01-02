@@ -7,6 +7,7 @@ import { media } from '@/app/_styles/media';
 import { focusInReach } from '@/app/_utils/focusInReach';
 import ChecklistIcon from '@iconify-icons/material-symbols/checklist';
 import DeselectIcon from '@iconify-icons/material-symbols/deselect';
+import ManageSearchIcon from '@iconify-icons/material-symbols/manage-search';
 import MoreHorizIcon from '@iconify-icons/material-symbols/more-horiz';
 import SearchIcon from '@iconify-icons/material-symbols/search';
 import SelectAllIcon from '@iconify-icons/material-symbols/select-all';
@@ -117,7 +118,17 @@ export function ListToolbar({
                 ) : (
                     <span />
                 )}
-                <span />
+                {mode.mode === 'search' ? (
+                    <ToolbarButton
+                        title={t('search.title')}
+                        shortcut={shortcuts.extendedSearch}
+                        onClick={openExtendedSearch}
+                    >
+                        <Icon icon={ManageSearchIcon} />
+                    </ToolbarButton>
+                ) : (
+                    <span />
+                )}
                 {!docked &&
                     (mode.mode === 'search' ? (
                         <ToolbarButton

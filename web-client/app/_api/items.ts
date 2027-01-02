@@ -2,17 +2,26 @@ import { useDebouncedValue } from '@/app/_hooks/useDebouncedValue';
 import { noItems, sameSummary } from '@/app/_utils/summary';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
+import { ApiError } from './helpers/errors';
 import { predict, revert, type Prediction } from './helpers/optimistic';
 import { request } from './helpers/request';
-import { groupByPlaylist, playlistKeys, type ItemsRange } from './playlists';
+import {
+    forgetStarMarks,
+    groupByPlaylist,
+    playlistKeys,
+    predictMarks,
+    rereadMarks,
+    type ItemsRange,
+} from './playlists';
 import type {
     ItemDetailsResponse,
     ItemsEnabledRequest,
-    ItemsMarkRequest,
     ItemsSelection,
     ItemsSummary,
+    LocateResponse,
     PlaylistGroups,
     PlaylistItemsPage,
+    PlaylistSelection,
     RemoveItemsRequest,
 } from './types';
 
@@ -99,11 +108,70 @@ export function useSetItemsEnabled() {
     });
 }
 
-// Not predicted, unlike the mark of one track: the `playlists` event brings the
-// marks of whatever the selection names.
+// A track the client holds, with its file: the one name of it that stays.
+export type FileTrack = TrackRef & { fileUri: string };
+
+// What a menu marks with the user's stars, 0..5: tracks the client holds, or
+// whatever a selection names.
+export type MarkRequest = { mark: number } & ({ tracks: FileTrack[] } | { selection: ItemsSelection });
+
+const selectionOf = (asked: MarkRequest) => ('tracks' in asked ? selectionOfTracks(asked.tracks) : asked.selection);
+
+// Which items of its playlist a part of a selection names, by their indexes;
+// nothing where only the player can tell, the positions being those of a search.
+function namedBy(selection: ItemsSelection, part: PlaylistSelection): ((index: number) => boolean) | undefined {
+    if ('indexes' in part) {
+        const indexes = new Set(part.indexes);
+        return index => indexes.has(index);
+    }
+    if (selection.search || selection.fields) return undefined;
+    const covered = coveredBy(part.ranges);
+    return index => covered(index, index);
+}
+
+// The mark a menu gives; the stars have `useSetItemMark`. It goes with the
+// revisions it was made on. A mark moves the revision of its playlist itself,
+// half a second after it is made, so the next one, from a menu opened before
+// that, is refused: tracks held by their files are then looked for anew and
+// marked where they are now, all of them or none.
 export function useSetItemsMark() {
+    const client = useQueryClient();
     return useMutation({
-        mutationFn: (body: ItemsMarkRequest) => request<unknown>('POST', '/items/mark', { body }),
+        mutationFn: async (asked: MarkRequest) => {
+            const send = (selection: ItemsSelection) =>
+                request<unknown>('POST', '/items/mark', { body: { ...selection, mark: asked.mark } });
+            try {
+                return await send(selectionOf(asked));
+            } catch (error) {
+                if (!('tracks' in asked) || !(error instanceof ApiError) || error.code !== 'playlistChanged')
+                    throw error;
+                const { found } = await request<LocateResponse>('POST', '/playlists/locate', {
+                    body: { items: asked.tracks.map(({ fileUri, playlistId }) => ({ fileUri, playlistId })) },
+                });
+                const now = asked.tracks.flatMap(
+                    track =>
+                        found.find(item => item.playlistId === track.playlistId && item.fileUri === track.fileUri) ??
+                        [],
+                );
+                if (now.length !== asked.tracks.length) throw error;
+                return send(selectionOfTracks(now));
+            }
+        },
+        onMutate: async asked => {
+            const selection = selectionOf(asked);
+            const predictions: Prediction[] = [];
+            for (const part of selection.playlists) {
+                const named = namedBy(selection, part);
+                if (!named) continue;
+                forgetStarMarks(part.playlistId, named);
+                predictions.push(...(await predictMarks(client, part.playlistId, named, asked.mark)));
+            }
+            return predictions;
+        },
+        onError: (_error, _asked, predictions) => revert(client, predictions ?? []),
+        onSettled: (_data, _error, asked) => {
+            for (const { playlistId } of selectionOf(asked).playlists) rereadMarks(client, playlistId);
+        },
     });
 }
 

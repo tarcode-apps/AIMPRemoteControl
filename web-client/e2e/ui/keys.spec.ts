@@ -3,7 +3,7 @@ import type { TestPlaylist } from '@plugin-tests/fixtures';
 import fs from 'node:fs';
 import { expect, test } from './fixtures';
 import { PlaylistScreen } from './pages/playlist-screen';
-import { t } from './strings';
+import { t, textPattern } from './strings';
 
 const tracks = [{ title: 'Alpha' }, { title: 'Bravo' }, { title: 'Charlie' }];
 
@@ -118,6 +118,55 @@ test.describe('the keys of a list', () => {
         await expect.poll(queued).toEqual([0]);
     });
 
+    test('the Menu key and Shift+F10 open the menu of the row under the cursor, or of the selection', async ({
+        app,
+        page,
+    }) => {
+        // The browser has a menu of its own for the keys, which must not show.
+        await page.evaluate(() =>
+            window.addEventListener('contextmenu', event => {
+                if (!event.defaultPrevented) document.body.dataset.browserMenu = 'shown';
+            }),
+        );
+        const ofRow = app.menuItem(t('trackInfo.open'));
+        await expect(screen.rowMenuButton('Bravo')).toHaveAttribute(
+            'title',
+            `${t('playlist.itemActions')} (Shift+F10)`,
+        );
+        await screen.row('Bravo').click();
+        for (const key of ['ContextMenu', 'Shift+F10']) {
+            await page.keyboard.press(key);
+            await expect(ofRow).toBeFocused();
+            // The keys are the menu's while it is open, not the list's under it.
+            await page.keyboard.press('ArrowDown');
+            await expect(ofRow).not.toBeFocused();
+            await page.keyboard.press('Delete');
+            await expect(screen.row('Bravo')).toHaveAttribute('aria-selected', 'true');
+            await app.closeMenu();
+            await expect(screen.list).toBeFocused();
+        }
+        await page.keyboard.press('ArrowDown');
+        await page.keyboard.press('Shift+F10');
+        await app.menuItem(t('playlist.removeFromPlaylist')).click();
+        await expect(screen.row('Charlie')).toBeHidden();
+        await expect(screen.row('Bravo')).toBeVisible();
+
+        // With the checkboxes shown the rows have no menus: the key opens the one of the selection.
+        await screen.list.press('Control+a');
+        await expect(screen.checkbox('Alpha')).toBeChecked();
+        await page.keyboard.press('ContextMenu');
+        await expect(app.menuItem(t('rating.title'))).toBeVisible();
+        await expect(ofRow).toBeHidden();
+        await app.closeMenu();
+
+        // A playlist in the drawer has its menu by the key too.
+        await app.playlistLink(playlist.name).focus();
+        await page.keyboard.press('Shift+F10');
+        await expect(page.locator('[role=menu]:popover-open [role=menuitem]:focus')).toHaveCount(1);
+        await app.closeMenu();
+        expect(await page.evaluate(() => document.body.dataset.browserMenu)).toBeUndefined();
+    });
+
     test('Shift+Delete asks before it deletes the file of the row under the cursor', async ({ api, app, page }) => {
         await screen.row('Bravo').click();
         await page.keyboard.press('Shift+Delete');
@@ -226,6 +275,77 @@ test.describe('the keys of a list', () => {
         await expect(search.searchField).toHaveValue('charlie');
     });
 
+    test('in a narrow window the slash and Ctrl+F reach the field in the app bar', async ({ app, page, player }) => {
+        await page.setViewportSize({ width: 700, height: 800 });
+        await expect(player.full).toBeInViewport({ ratio: 0.9 });
+        await player.collapse();
+        await screen.row('Alpha').click();
+        await page.keyboard.press('/');
+        await expect(screen.searchField).toBeFocused();
+        await page.keyboard.press('ArrowDown');
+        await expect(screen.list).toBeFocused();
+        await page.keyboard.press('/');
+        await expect(screen.searchField).toBeFocused();
+
+        await page.keyboard.type('alpha');
+        await page.keyboard.press('Control+f');
+        const search = app.listScreen(t('search.title'));
+        await expect(search.searchField).toHaveValue('alpha');
+        for (const key of ['/', 'Control+f']) {
+            await search.row('Alpha').click();
+            await expect(search.list).toBeFocused();
+            await page.keyboard.press(key);
+            await expect(search.searchField).toBeFocused();
+        }
+    });
+
+    test('the slash is the one the layout types, with Shift where it takes one', async ({ page }) => {
+        await screen.row('Alpha').click();
+        // A German keyboard has the slash on Shift+7.
+        await page.evaluate(() =>
+            document.activeElement!.dispatchEvent(
+                new KeyboardEvent('keydown', { key: '/', code: 'Digit7', shiftKey: true, bubbles: true }),
+            ),
+        );
+        await expect(screen.searchField).toBeFocused();
+    });
+
+    test('Escape closes what was opened last, one thing at a press', async ({ app, page, player }) => {
+        await page.setViewportSize({ width: 700, height: 800 });
+        await expect(player.full).toBeInViewport({ ratio: 0.9 });
+        await player.collapse();
+        await screen.startSelecting();
+        await screen.checkbox('Alpha').click();
+
+        // The drawer over the selection, with a text in its field.
+        const filter = app.drawer.getByPlaceholder(t('playlists.searchPlaceholder'));
+        await page.keyboard.press('Control+k');
+        await expect(filter).toBeFocused();
+        await page.keyboard.type('zz');
+        await page.keyboard.press('Escape');
+        await expect(filter).toHaveValue('');
+        await expect(filter).toBeFocused();
+        await page.keyboard.press('Escape');
+        await expect(app.navigation).toBeHidden();
+        await expect(screen.checkbox('Alpha')).toBeChecked();
+        await page.keyboard.press('Escape');
+        await expect(screen.checkbox('Alpha')).not.toBeChecked();
+        await page.keyboard.press('Escape');
+        await expect(screen.checkbox('Alpha')).toBeHidden();
+
+        // The volume over the player's sheet.
+        const main = page.locator('main');
+        const volume = player.full.getByRole('slider', { name: t('player.volume'), exact: true });
+        await player.expand();
+        await player.full.getByRole('button', { name: textPattern('player.volumeLevel') }).click();
+        await expect(volume).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(volume).toBeHidden();
+        await expect(main).toHaveAttribute('inert');
+        await page.keyboard.press('Escape');
+        await expect(main).not.toHaveAttribute('inert');
+    });
+
     test('the menus, the buttons and the search field tell the keys', async ({ app, page }) => {
         const key = (item: string) => app.menuItem(item).locator('kbd');
         await screen
@@ -300,7 +420,12 @@ test.describe('the keys of the player', () => {
         await api.setPlayer({ shuffle: false, repeat: 'off' });
     });
 
-    test('S and R act from every panel, while their buttons are in view', async ({ api, app, page, player }) => {
+    test('S and R act with the focus in a list or in the player, while their buttons are in view', async ({
+        api,
+        app,
+        page,
+        player,
+    }) => {
         const modes = async () => {
             const { shuffle, repeat } = await api.player();
             return { shuffle, repeat };
@@ -310,9 +435,16 @@ test.describe('the keys of the player', () => {
         await screen.row('Bravo').click();
         await page.keyboard.press('s');
         await expect.poll(modes).toEqual({ shuffle: true, repeat: 'off' });
+        // A letter typed elsewhere is no command: in the drawer, or with the focus nowhere.
+        asked = [];
         await app.playlistLink(playlist.name).focus();
         await page.keyboard.press('r');
+        await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+        await page.keyboard.press('s');
+        await player.positionSlider.focus();
+        await page.keyboard.press('r');
         await expect.poll(modes).toEqual({ shuffle: true, repeat: 'playlist' });
+        expect(asked).toHaveLength(1);
         // The client sends the other state than the one it knows, which the player's
         // event may yet have to bring: the key is pressed until the player has it.
         await player.positionSlider.focus();
@@ -330,6 +462,8 @@ test.describe('the keys of the player', () => {
         await page.keyboard.press('r');
         await player.expand();
         expect(asked).toEqual([]);
+        // The sheet come to rest has the focus the mini player lost, and the keys with it.
+        await expect(player.full.locator(':focus')).toHaveCount(1);
         await page.keyboard.press('s');
         await expect.poll(modes).toEqual({ shuffle: true, repeat: 'playlist' });
     });
@@ -340,9 +474,10 @@ test.describe('the keys of the player', () => {
     }) => {
         const press = (key: string, code: string) =>
             page.evaluate(
-                init => document.body.dispatchEvent(new KeyboardEvent('keydown', { ...init, bubbles: true })),
+                init => document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { ...init, bubbles: true })),
                 { key, code },
             );
+        await screen.row('Bravo').click();
         await press('ы', 'KeyS');
         await expect.poll(async () => (await api.player()).shuffle).toBe(true);
         // Dvorak has O in the place of S, and R in the place of O.

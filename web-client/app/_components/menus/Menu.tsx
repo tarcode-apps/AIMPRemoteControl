@@ -17,6 +17,7 @@ import {
     type ComponentType,
     type CSSProperties,
     type KeyboardEvent,
+    type Ref,
     type ToggleEvent,
 } from 'react';
 import { flushSync } from 'react-dom';
@@ -57,7 +58,6 @@ export type MenuEntry = MenuItem | Submenu | typeof menuSeparator;
 
 const isSubmenu = (entry: MenuItem | Submenu): entry is Submenu => 'items' in entry;
 
-// An item that is one of a choice is a radio to a screen reader, told whether it is the one chosen.
 const roleOf = (item: MenuItem) =>
     item.checked === undefined
         ? ({ role: 'menuitem' } as const)
@@ -333,6 +333,9 @@ export function MenuPopover({ id, anchor, items, heading, placement = 'above', o
     };
 
     const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+        // The keys pressed in the menu are its own: it lies in the list it was opened
+        // from, whose cursor the arrows would move, and whose keys would act.
+        event.stopPropagation();
         if (!walkItems(event, event.currentTarget) && event.key === 'Tab') event.currentTarget.hidePopover();
     };
 
@@ -367,6 +370,8 @@ export function MenuPopover({ id, anchor, items, heading, placement = 'above', o
             style={{ positionAnchor: anchor, minWidth: entered?.width } as CSSProperties}
             onKeyDown={onKeyDown}
             onToggle={onToggle}
+            // The browser's own menu has no place over this one.
+            onContextMenu={event => event.preventDefault()}
         >
             <div className={styles.scroller} data-menu-scroller>
                 {heading && !entered && <p className={styles.heading}>{heading}</p>}
@@ -442,6 +447,10 @@ export type MenuProps = {
     title: string;
     icon: IconSvg;
     items: MenuEntry[];
+    // The key that opens the menu, told in the title of its button.
+    shortcut?: Shortcut;
+    // The button, for whoever presses it for that key.
+    buttonRef?: Ref<HTMLButtonElement>;
     disabled?: boolean;
     className?: string;
     buttonClassName?: string;
@@ -453,6 +462,8 @@ export function Menu({
     title,
     icon,
     items,
+    shortcut,
+    buttonRef,
     disabled,
     className,
     buttonClassName,
@@ -466,7 +477,9 @@ export function Menu({
     return (
         <div className={className}>
             <Button
+                ref={buttonRef}
                 title={title}
+                shortcut={shortcut}
                 className={buttonClassName}
                 disabled={disabled}
                 aria-haspopup="menu"

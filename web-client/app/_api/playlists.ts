@@ -223,20 +223,52 @@ function withPlayingMark(player: PlayerSnapshot, mark: number): PlayerSnapshot {
         : player;
 }
 
-function withItemMark(page: PlaylistItemsPage, index: number, mark: number): PlaylistItemsPage {
-    return {
-        ...page,
-        items: page.items.map(item =>
-            item.index === index ? { ...item, ...predictedMarks(mark, item.rating) } : item,
-        ),
-    };
+// The page with the mark on the items `named` by their indexes; itself where
+// that changes nothing. A track whose file is missing keeps no mark.
+function withItemMarks(page: PlaylistItemsPage, named: (index: number) => boolean, mark: number): PlaylistItemsPage {
+    const items = page.items.map(item =>
+        named(item.index) && !item.dead && item.mark !== mark
+            ? { ...item, ...predictedMarks(mark, item.rating) }
+            : item,
+    );
+    return items.some((item, i) => item !== page.items[i]) ? { ...page, items } : page;
 }
 
-// The marks asked for one track are sent one after the other: in parallel they
-// may reach the player in any order, and the last one asked for must be the one
-// that stays. A mark overtaken by a later one before its turn is not sent, and
-// the last one is kept in the cache until the player reports it, since the
-// player's events echo the states on the way there.
+// A mark shown ahead of the player: in the loaded pages of the playlist, and
+// in the player where it has one of the items.
+export async function predictMarks(
+    client: QueryClient,
+    playlistId: string,
+    named: (index: number) => boolean,
+    mark: number,
+): Promise<Prediction[]> {
+    const pagesKey = playlistKeys.itemPages(playlistId);
+    await client.cancelQueries({ queryKey: pagesKey });
+    const predictions: Prediction[] = [];
+    for (const [queryKey, page] of client.getQueriesData<PlaylistItemsPage>({ queryKey: pagesKey })) {
+        const marked = page && withItemMarks(page, named, mark);
+        if (marked && marked !== page) predictions.push(predict(client, queryKey, page, marked));
+    }
+    const player = client.getQueryData<PlayerSnapshot>(playerKeys.state);
+    if (player?.track?.playlistId === playlistId && named(player.track.index))
+        predictions.push(predict(client, playerKeys.state, player, withPlayingMark(player, mark)));
+    return predictions;
+}
+
+// The marks are read from the player once it has answered, so that a prediction
+// never outlives its request: the player's event follows only a change, and a
+// mark the player does not keep changes nothing.
+export function rereadMarks(client: QueryClient, playlistId: string) {
+    void client.invalidateQueries({ queryKey: playlistKeys.itemPages(playlistId) });
+    if (client.getQueryData<PlayerSnapshot>(playerKeys.state)?.track?.playlistId === playlistId)
+        void client.invalidateQueries({ queryKey: playerKeys.state, exact: true });
+}
+
+// The marks the stars ask for one track are sent one after the other: in
+// parallel they may reach the player in any order, and the last one asked for
+// must be the one that stays. A mark overtaken by a later one before its turn
+// is not sent. While a mark is on its way, whatever the player tells of its
+// track is shown with it: the player's events tell of the states before it.
 const markQueues = new Map<string, Promise<void>>();
 const wantedMarks = new Map<string, number>();
 const holdingClients = new WeakSet<QueryClient>();
@@ -251,31 +283,33 @@ function holdWantedMarks(client: QueryClient) {
         const queryKey = event.query.queryKey;
         if (queryKey.length === 1 && queryKey[0] === playerKeys.state[0]) {
             const player = data as PlayerSnapshot;
-            if (!player.track) return;
-            const key = trackKey(player.track.playlistId, player.track.index);
-            const wanted = wantedMarks.get(key);
-            if (wanted === undefined) return;
-            if (player.track.mark === wanted) wantedMarks.delete(key);
-            else predict(client, queryKey, player, withPlayingMark(player, wanted));
+            const wanted = player.track && wantedMarks.get(trackKey(player.track.playlistId, player.track.index));
+            if (typeof wanted === 'number' && player.track?.mark !== wanted)
+                predict(client, queryKey, player, withPlayingMark(player, wanted));
         } else if (queryKey.length === 4 && queryKey[0] === 'playlists' && queryKey[2] === 'items') {
             const playlistId = queryKey[1] as string;
             const fetched = data as PlaylistItemsPage;
             let page = fetched;
-            for (const item of page.items) {
-                const key = trackKey(playlistId, item.index);
-                const wanted = wantedMarks.get(key);
-                if (wanted === undefined) continue;
-                if (item.mark === wanted) wantedMarks.delete(key);
-                else page = withItemMark(page, item.index, wanted);
+            for (const { index } of fetched.items) {
+                const wanted = wantedMarks.get(trackKey(playlistId, index));
+                if (wanted !== undefined) page = withItemMarks(page, at => at === index, wanted);
             }
             if (page !== fetched) predict(client, queryKey, fetched, page);
         }
     });
 }
 
+// A mark given otherwise, as from a menu, takes the place of the one the stars
+// have on its way.
+export function forgetStarMarks(playlistId: string, named: (index: number) => boolean) {
+    const ofPlaylist = `${playlistId}/`;
+    for (const key of [...wantedMarks.keys()])
+        if (key.startsWith(ofPlaylist) && named(Number(key.slice(ofPlaylist.length)))) wantedMarks.delete(key);
+}
+
 // One item as the selection the routes take, without the revision of its
-// playlist: a mark and a switch each move it, and those given in quick
-// succession must all count.
+// playlist: the stars and the switch of a row each move it, and those given in
+// quick succession must all count.
 function oneItem(playlistId: string, index: number): ItemsSelection {
     return { playlists: [{ playlistId, indexes: [index] }] };
 }
@@ -285,35 +319,32 @@ function sendMark({ playlistId, index, mark }: ItemMarkRequest): Promise<void> {
     wantedMarks.set(key, mark);
     const turn = async () => {
         if (wantedMarks.get(key) !== mark) return;
-        await request<unknown>('POST', '/items/mark', { body: { ...oneItem(playlistId, index), mark } });
+        try {
+            await request<unknown>('POST', '/items/mark', { body: { ...oneItem(playlistId, index), mark } });
+        } finally {
+            if (wantedMarks.get(key) === mark) wantedMarks.delete(key);
+        }
     };
-    const queued = (markQueues.get(key) ?? Promise.resolve()).catch(() => {}).then(turn);
+    const queued: Promise<void> = (markQueues.get(key) ?? Promise.resolve())
+        .catch(() => {})
+        .then(turn)
+        .finally(() => {
+            if (markQueues.get(key) === queued) markQueues.delete(key);
+        });
     markQueues.set(key, queued);
     return queued;
 }
 
-// Shown at once in the rows and in the player; the player's own events follow.
+// The mark the stars give; a menu marks with `useSetItemsMark`.
 export function useSetItemMark() {
     const client = useQueryClient();
     holdWantedMarks(client);
     return useMutation({
         mutationFn: sendMark,
-        onMutate: async ({ playlistId, index, mark }) => {
-            const pagesKey = playlistKeys.itemPages(playlistId);
-            await client.cancelQueries({ queryKey: pagesKey });
-            const predictions: Prediction[] = [];
-            for (const [queryKey, page] of client.getQueriesData<PlaylistItemsPage>({ queryKey: pagesKey }))
-                if (page) predictions.push(predict(client, queryKey, page, withItemMark(page, index, mark)));
-            const player = client.getQueryData<PlayerSnapshot>(playerKeys.state);
-            if (player?.track?.playlistId === playlistId && player.track.index === index)
-                predictions.push(predict(client, playerKeys.state, player, withPlayingMark(player, mark)));
-            return predictions;
-        },
-        onError: (_error, { playlistId, index, mark }, predictions) => {
-            const key = trackKey(playlistId, index);
-            if (wantedMarks.get(key) === mark) wantedMarks.delete(key);
-            revert(client, predictions ?? []);
-        },
+        onMutate: ({ playlistId, index, mark }: ItemMarkRequest) =>
+            predictMarks(client, playlistId, at => at === index, mark),
+        onError: (_error, _asked, predictions) => revert(client, predictions ?? []),
+        onSettled: (_data, _error, { playlistId }) => rereadMarks(client, playlistId),
     });
 }
 

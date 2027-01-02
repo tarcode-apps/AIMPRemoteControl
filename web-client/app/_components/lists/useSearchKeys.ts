@@ -24,6 +24,7 @@ export function useSearchKeys({ mode, rows, active, list, disabled = false, onEn
     useEffect(() => {
         if (disabled) return;
         mode.setSearchKeys(event => {
+            if (rows.count === 0) return false;
             if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
                 list.current?.focus();
                 active.move(event.key, rows.count, 1);

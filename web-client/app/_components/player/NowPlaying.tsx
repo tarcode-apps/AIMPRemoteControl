@@ -5,7 +5,7 @@ import { usePlayer, usePlayerCommand, usePlayerPosition, useSetPlayer } from '@/
 import { usePlaylists, useSetItemMark } from '@/app/_api/playlists';
 import type { PlayerCommand, PlayerPatch, RepeatMode } from '@/app/_api/types';
 import { useElementSize } from '@/app/_hooks/useElementSize';
-import { useGlobalKey } from '@/app/_hooks/useGlobalKey';
+import { useFallbackKey, useGlobalKey } from '@/app/_hooks/useGlobalKey';
 import { usePersistedState } from '@/app/_hooks/usePersistedState';
 import { flingVelocity, usePointerDrag } from '@/app/_hooks/usePointerDrag';
 import { useFavorites } from '@/app/_state/Favorites';
@@ -40,7 +40,7 @@ import { IconButton } from '../buttons';
 import { TrackCover } from '../cover';
 import { Icon } from '../icons';
 import { Slider } from '../inputs';
-import { matchesShortcut, pressedBySpace, shortcuts } from '../keys';
+import { matchesShortcut, pressedBySpace, shortcuts, useEscapeKey } from '../keys';
 import { Menu, menuSeparator, type MenuEntry } from '../menus';
 import { useItemRemoval, useTrackDownload } from '../playlists';
 import { Rating } from '../rating';
@@ -78,7 +78,7 @@ function volumeIcon(volume: number, mute: boolean) {
 export function NowPlaying() {
     const { t } = useTranslation();
     const { open } = useDrawer();
-    const { collapse, expanded, docked } = usePlayerPanel();
+    const { collapse, expanded, docked, covers } = usePlayerPanel();
     const { data: player } = usePlayer();
     const { data: playlists } = usePlaylists();
     const command = usePlayerCommand();
@@ -214,35 +214,43 @@ export function NowPlaying() {
         const onPointerDown = (event: PointerEvent) => {
             if (!volumeRef.current?.contains(event.target as Node)) setVolumeOpen(false);
         };
-        const onKeyDown = (event: KeyboardEvent) => {
-            if (event.key === 'Escape') setVolumeOpen(false);
-        };
         document.addEventListener('pointerdown', onPointerDown, true);
-        document.addEventListener('keydown', onKeyDown);
-        return () => {
-            document.removeEventListener('pointerdown', onPointerDown, true);
-            document.removeEventListener('keydown', onKeyDown);
-        };
+        return () => document.removeEventListener('pointerdown', onPointerDown, true);
     }, [volumeOpen]);
+    useEscapeKey(volumeOpen, () => setVolumeOpen(false));
     const track = player?.track ?? null;
     const duration = player?.duration ?? 0;
     const repeat = player?.repeat ?? 'off';
     const isPlaying = player?.state === 'playing';
     const toggleShuffle = () => player && patchPlayer({ shuffle: !player.shuffle });
     const cycleRepeat = () => patchPlayer({ repeat: repeatCycle[repeat] });
-    // Where their buttons are in view, so that the change is seen.
+    // Where their buttons are in view, so that the change is seen, and with the
+    // focus in a list or in the player: a letter typed elsewhere, as by a program
+    // that types what it hears, is no command.
+    const panel = useRef<HTMLDivElement>(null);
+    const inListOrPlayer = (target: EventTarget | null) =>
+        target instanceof Element &&
+        (panel.current?.contains(target) === true || target.closest('[role="listbox"]') !== null);
+    // Over the screen, the sheet takes the focus that went out of reach with what
+    // is under it, so that its keys are heard; `useFocusKept` has it back as the
+    // sheet goes down. After the layout effects, which note whose the focus was.
+    useEffect(() => {
+        if (!covers || docked) return;
+        const active = document.activeElement;
+        if (!active || active === document.body || active.closest('[inert]'))
+            panel.current?.focus({ preventScroll: true });
+    }, [covers, docked]);
     useGlobalKey(
-        event => shown && matchesShortcut(event, shortcuts.shuffle),
+        event => shown && matchesShortcut(event, shortcuts.shuffle) && inListOrPlayer(event.target),
         () => online && toggleShuffle(),
     );
     useGlobalKey(
-        event => shown && matchesShortcut(event, shortcuts.repeat),
+        event => shown && matchesShortcut(event, shortcuts.repeat) && inListOrPlayer(event.target),
         () => online && cycleRepeat(),
     );
-    useGlobalKey(
+    useFallbackKey(
         event => matchesShortcut(event, shortcuts.playPause) && !pressedBySpace(event.target),
         () => online && runCommand(isPlaying ? 'pause' : 'play'),
-        { unclaimed: true },
     );
     // The player records only a stream; the button names its state while it can be used.
     const capturing = player?.radioCapture ?? false;
@@ -279,7 +287,7 @@ export function NowPlaying() {
     );
 
     return (
-        <div className={styles.nowPlaying}>
+        <div ref={panel} tabIndex={-1} className={styles.nowPlaying}>
             <header className={styles.header}>
                 <IconButton title={t('nav.menu')} className={styles.nav} onClick={open}>
                     <Icon icon={MenuIcon} />

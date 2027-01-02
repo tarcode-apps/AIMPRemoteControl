@@ -17,6 +17,7 @@ export {
     fixedRowView,
     groupRowHeight,
     oneLineRowHeight,
+    openRowMenuByKey,
     overscanRows,
     thumbnailMargin,
     twoLineRowHeight,

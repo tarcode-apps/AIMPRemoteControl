@@ -96,6 +96,20 @@ test.describe('extended search', () => {
         await expect.poll(() => marks(second)).toEqual([5]);
     });
 
+    test('marks given to one track after another all count, though each changes the playlist', async ({ api, app }) => {
+        const marks = async () => (await api.items(first.id)).items.map(item => item.mark);
+        await search.search('zephyr');
+        const revision = (await api.playlist(first.id))!.revision;
+        await app.rateFromMenu(search.rowMenuButton('Zephyr one'), 4);
+        // The menu of the next one is opened before the player has told of the change, and its mark is given after.
+        await search.rowMenuButton('Zephyr Band').click();
+        await app.menuItem(t('rating.title')).click();
+        await expect.poll(async () => (await api.playlist(first.id))!.revision).toBeGreaterThan(revision);
+        await app.markChoice(3).click();
+        await expect.poll(marks).toEqual([4, 3]);
+        await expect(app.toast).toBeHidden();
+    });
+
     test('a found track plays, and Go to track shows it in its playlist', async ({ api, app }) => {
         await search.search('zephyr two');
         await search.play('Zephyr two');

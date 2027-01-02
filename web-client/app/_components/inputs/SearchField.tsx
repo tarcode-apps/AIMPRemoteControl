@@ -14,7 +14,7 @@ export type SearchFieldProps = {
     value: string;
     onChange(value: string): void;
     onClose?(): void;
-    // After `onClose` on Escape, for the owner to take the focus back.
+    // Escape in the empty field, after `onClose`: for the owner to take the focus back.
     onEscape?(): void;
     // Ahead of the field's own keys, which a key prevented does not reach.
     onKeyDown?(event: KeyboardEvent<HTMLInputElement>): void;
@@ -69,10 +69,13 @@ export function SearchField({
                 enterKeyHint="search"
                 aria-keyshortcuts={shortcut && ariaKeyShortcuts(shortcut)}
                 onChange={event => onChange(event.target.value)}
-                // Escape undoes the last thing: the text, then the field.
+                // Escape undoes the last thing: the text, then the field. The key is
+                // spent on either, so that nothing else closes by it.
                 onKeyDown={event => {
                     onKeyDown?.(event);
                     if (event.defaultPrevented || event.key !== 'Escape') return;
+                    if (!value && !onClose && !onEscape) return;
+                    event.preventDefault();
                     if (value) onChange('');
                     else {
                         onClose?.();

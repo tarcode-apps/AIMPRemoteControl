@@ -10,6 +10,7 @@ import {
     FastScroll,
     fixedRowView,
     ItemRow,
+    openRowMenuByKey,
     overscanRows,
     PlaylistRows,
     SkeletonRow,
@@ -128,7 +129,7 @@ export function QueuePage() {
     // Nothing plays from the queue, so Enter stays the field's.
     useSearchKeys({ mode, rows, active, list: scrollRef, disabled: sorting });
     const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
-        if (rows.count === 0) return;
+        if (rows.count === 0 || openRowMenuByKey(event)) return;
         const pageRows = Math.max(1, Math.floor(event.currentTarget.clientHeight / twoLineRowHeight) - 1);
         if (keys.onKeyDown(event, rows.count, pageRows)) return;
         const item = active.row === null ? undefined : items[active.row];

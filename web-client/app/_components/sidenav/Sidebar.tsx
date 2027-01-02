@@ -43,11 +43,12 @@ import {
     type MouseEvent,
     type ReactNode,
 } from 'react';
+import { flushSync } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { IconButton } from '../buttons';
 import { Icon, type IconSvg } from '../icons';
 import { SearchField } from '../inputs';
-import { matchesShortcut, shortcuts } from '../keys';
+import { isMenuKey, matchesShortcut, openMenuByKey, rowMenuMark, rowMenuOf, shortcuts } from '../keys';
 import { useRowMenu } from '../menus';
 import { usePlayerPanel } from '../player';
 import { useFileUpload, usePlaylistActions } from '../playlists';
@@ -136,11 +137,11 @@ function Playlists() {
     const { t } = useTranslation();
     const pathname = usePathname();
     const { openScreen, openSecondScreen, focusScreen } = useNavigation();
-    const { closeThen, open: openDrawer } = useDrawer();
+    const { closeThen, open: openDrawer, close: closeDrawer } = useDrawer();
     const { error, isPending, isError, refetch, isRefetching } = usePlaylists();
     // Ctrl+K (Cmd+K on a Mac) is the quick switch: the search of the playlists
     // takes the focus, the arrows walk them from it, and Escape on the emptied
-    // field sends the focus back.
+    // field sends the focus back, closing the drawer that opened for it.
     const focus = useFocusReturn();
     const searchInput = useRef<HTMLInputElement>(null);
     const docked = useMediaQuery(media.drawerDocked);
@@ -148,7 +149,8 @@ function Playlists() {
         event => matchesShortcut(event, shortcuts.findPlaylist),
         () => {
             focus.remember();
-            if (!docked) openDrawer();
+            // A closed drawer is hidden, and takes no focus until it is drawn open.
+            if (!docked) flushSync(openDrawer);
             searchInput.current?.focus();
         },
         { inFields: true },
@@ -272,16 +274,21 @@ function Playlists() {
                                     open(playlist, byKeyboard(event));
                                 }}
                                 onKeyDown={event => {
-                                    if (event.key !== 'Delete') return;
-                                    event.preventDefault();
-                                    actions.removeItem(playlist).onSelect();
+                                    if (isMenuKey(event))
+                                        openMenuByKey(event, rowMenuOf(event.currentTarget.parentElement));
+                                    else if (matchesShortcut(event, shortcuts.remove)) {
+                                        event.preventDefault();
+                                        actions.removeItem(playlist).onSelect();
+                                    }
                                 }}
                             >
                                 <Icon icon={QueueMusicIcon} />
                                 <span className={styles.label}>{playlist.name}</span>
                             </Link>
                             <IconButton
+                                {...rowMenuMark}
                                 title={t('playlists.actions')}
+                                shortcut={shortcuts.menu}
                                 aria-haspopup="menu"
                                 aria-expanded={button.open}
                                 tabIndex={-1}
@@ -379,7 +386,10 @@ function Playlists() {
                         className={styles.search}
                         value={filter}
                         onChange={setFilter}
-                        onEscape={focus.back}
+                        onEscape={() => {
+                            focus.back();
+                            closeDrawer();
+                        }}
                         shortcut={shortcuts.findPlaylist}
                         inputRef={searchInput}
                         placeholder={t('playlists.searchPlaceholder')}

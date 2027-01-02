@@ -2,7 +2,7 @@
 
 import { useScreenKey } from '@/app/_state/useScreenKey';
 import { useRef, type KeyboardEvent, type MouseEvent, type RefObject } from 'react';
-import { matchesShortcut, shortcuts } from '../keys';
+import { matchesShortcut, shortcuts, useEscapeKey } from '../keys';
 import { groupPositions, groupRange, positionsCheckState, type PositionRange } from './groups';
 import type { ListModeValue } from './ListMode';
 import type { PlaylistRow, PlaylistRows } from './playlistRows';
@@ -101,26 +101,22 @@ export function useSelectionKeys({
     };
     // Escape undoes the last thing: the selection, then whichever mode the list is
     // in, the sort included. A drag in progress takes the key itself.
-    const escape = (): boolean => {
-        if (mode.mode === null || dragging || (disabled && mode.mode !== 'sort')) return false;
+    useEscapeKey(mode.mode !== null, () => {
+        if (dragging || (disabled && mode.mode !== 'sort') || !list.current?.checkVisibility()) return false;
         if (!disabled && !mode.nothingSelected) mode.clearSelection();
         else mode.setMode(null);
         drawn.current = null;
-        return true;
-    };
+    });
 
-    // Pressed outside the list, as on the toolbar; the list hears the keys itself
-    // while it has the focus.
+    // Ctrl+A pressed outside the list, as on the toolbar; the list hears the key
+    // itself while it has the focus.
     useScreenKey(
-        event => event.key === 'Escape' || matchesShortcut(event, shortcuts.selectAll),
+        event => matchesShortcut(event, shortcuts.selectAll),
         event => {
             const element = list.current;
-            if (!element || element.contains(event.target as Node) || !element.checkVisibility()) return;
-            if (event.key === 'Escape') escape();
-            else if (!disabled) {
-                element.focus();
-                selectAll();
-            }
+            if (disabled || !element || element.contains(event.target as Node) || !element.checkVisibility()) return;
+            element.focus();
+            selectAll();
         },
     );
 
@@ -148,10 +144,6 @@ export function useSelectionKeys({
             return true;
         },
         onKeyDown(event, count, pageRows) {
-            if (event.key === 'Escape' && escape()) {
-                event.preventDefault();
-                return true;
-            }
             if (disabled) return false;
             if (matchesShortcut(event, shortcuts.selectAll)) {
                 selectAll();

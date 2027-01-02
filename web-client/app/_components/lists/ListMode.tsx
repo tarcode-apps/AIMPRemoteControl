@@ -3,7 +3,7 @@
 import type { PlaylistGroup } from '@/app/_api/types';
 import { useBackGesture } from '@/app/_hooks/useBackGesture';
 import { useDebouncedValue } from '@/app/_hooks/useDebouncedValue';
-import { useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 import { groupRange, positions, type PositionRange } from './groups';
 import type { PlaylistRows } from './playlistRows';
 
@@ -73,6 +73,9 @@ export type ListModeValue = {
     // prevents the ones taken.
     setSearchKeys(handler: SearchKeyHandler | null): void;
     searchKeyDown(event: KeyboardEvent<HTMLInputElement>): void;
+    // The search field, in the toolbar or in the app bar, for the keys that
+    // bring the focus there.
+    searchInput: RefObject<HTMLInputElement | null>;
 };
 
 const noSelection: Selection = { all: false, flipped: new Set(), toggled: new Map() };
@@ -178,6 +181,7 @@ export function useListMode(scope: string | undefined): ListModeValue {
     const { all, flipped, toggled } = selection;
     const back = useBackGesture(current !== null, () => setState(null));
     const searchKeys = useRef<SearchKeyHandler | null>(null);
+    const searchInput = useRef<HTMLInputElement>(null);
 
     const toggledByGroup = useMemo(() => {
         const counts = new Map<number | undefined, number>();
@@ -290,5 +294,6 @@ export function useListMode(scope: string | undefined): ListModeValue {
         searchKeyDown: event => {
             if (searchKeys.current?.(event)) event.preventDefault();
         },
+        searchInput,
     };
 }

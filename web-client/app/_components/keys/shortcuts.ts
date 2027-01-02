@@ -24,6 +24,10 @@ export const shortcuts = {
     enqueue: { code: 'KeyQ', label: 'Q' },
     dequeue: { code: 'KeyQ', alt: true, label: 'Alt+Q' },
     removeNonExistent: { code: 'KeyE', shift: true, label: 'Shift+E' },
+    // The menu of what is under the cursor: by the key a keyboard has for it, and
+    // by the one every keyboard has.
+    menuKey: { key: 'ContextMenu', label: 'Menu' },
+    menu: { key: 'F10', shift: true, label: 'Shift+F10' },
     uploadFiles: { key: 'Insert', label: 'Ins' },
     uploadFolder: { key: 'Insert', ctrl: true, label: 'Ctrl+Ins' },
     playPause: { key: ' ', label: 'Space' },
@@ -33,20 +37,28 @@ export const shortcuts = {
 
 type KeyEvent = Pick<KeyboardEvent, 'key' | 'code' | 'ctrlKey' | 'metaKey' | 'shiftKey' | 'altKey' | 'repeat'>;
 
-// A letter is the one the layout types, wherever its key is, and in a layout
-// without Latin letters the one of the key's place.
+const signCodes = new Map([['/', 'Slash']]);
+
+// A letter or a sign is the one the layout types, wherever its key is, and in a
+// layout that types another there the one of the key's place.
 function codeOf(event: KeyEvent): string {
-    return /^[a-z]$/i.test(event.key) ? `Key${event.key.toUpperCase()}` : event.code;
+    if (/^[a-z]$/i.test(event.key)) return `Key${event.key.toUpperCase()}`;
+    return signCodes.get(event.key) ?? event.code;
 }
 
-// The key with exactly its modifiers: Shift+Del is not Del.
+// The key with exactly its modifiers: Shift+Del is not Del. The Shift a layout
+// types a sign with is part of the sign.
 export function matchesShortcut(event: KeyEvent, shortcut: Shortcut): boolean {
     return (
         (shortcut.code ? codeOf(event) === shortcut.code : event.key === shortcut.key) &&
         (event.ctrlKey || event.metaKey) === (shortcut.ctrl ?? false) &&
-        event.shiftKey === (shortcut.shift ?? false) &&
+        (event.shiftKey && !signCodes.has(event.key)) === (shortcut.shift ?? false) &&
         event.altKey === (shortcut.alt ?? false)
     );
+}
+
+export function isMenuKey(event: KeyEvent): boolean {
+    return matchesShortcut(event, shortcuts.menuKey) || matchesShortcut(event, shortcuts.menu);
 }
 
 // The keys of a list that act on its selection, or without one on the row

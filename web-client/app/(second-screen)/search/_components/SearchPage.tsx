@@ -13,6 +13,7 @@ import {
     GroupRow,
     groupRowHeight,
     ItemRow,
+    openRowMenuByKey,
     overscanRows,
     pageRange,
     pagesAround,
@@ -203,7 +204,7 @@ export function SearchPage() {
     };
     useSearchKeys({ mode, rows, active: cursor, list: scrollRef, onEnter: activate });
     const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
-        if (rows.count === 0) return;
+        if (rows.count === 0 || openRowMenuByKey(event)) return;
         const pageRows = Math.max(1, Math.floor(event.currentTarget.clientHeight / twoLineRowHeight) - 1);
         if (keys.onKeyDown(event, rows.count, pageRows)) return;
         const current = active.row === null ? null : rows.at(active.row);

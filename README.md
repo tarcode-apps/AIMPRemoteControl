@@ -27,15 +27,18 @@ wide screen, light and dark themes, English and Russian. The API is in [docs/web
 
 The lists take the player's keys; menus and buttons show them:
 
-| Key                     | Action                                             |
-| ----------------------- | -------------------------------------------------- |
-| `Del`, `Shift+Del`      | remove the track, delete its file                  |
-| `Q`, `Alt+Q`            | add to the queue, remove from it                   |
-| `Shift+E`               | remove the tracks whose files are missing          |
-| `Ins`, `Ctrl+Ins`       | upload files, upload a folder                      |
-| `Ctrl+A`                | select all                                         |
-| `/`, `Ctrl+F`, `Ctrl+K` | search the list, all playlists, the playlist names |
-| `Space`, `S`, `R`       | pause and resume, shuffle, repeat                  |
+| Key                     | Action                                                     |
+| ----------------------- | ---------------------------------------------------------- |
+| `Del`, `Shift+Del`      | remove the track, delete its file                          |
+| `Q`, `Alt+Q`            | add to the queue, remove from it                           |
+| `Shift+E`               | remove the tracks whose files are missing                  |
+| `Ins`, `Ctrl+Ins`       | upload files, upload a folder                              |
+| `Ctrl+A`                | select all                                                 |
+| `Shift+F10`, `Menu`     | the menu of the row under the cursor, or of the selection  |
+| `/`, `Ctrl+F`, `Ctrl+K` | search the list, all playlists, the playlist names         |
+| `Esc`                   | close what was opened last                                 |
+| `Space`                 | pause and resume                                           |
+| `S`, `R`                | shuffle, repeat: with the focus in a list or in the player |
 
 ### Android app
 

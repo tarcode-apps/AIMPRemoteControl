@@ -8,12 +8,13 @@ import ExpandLessIcon from '@iconify-icons/material-symbols/expand-less';
 import ExpandMoreIcon from '@iconify-icons/material-symbols/expand-more';
 import MoreVertIcon from '@iconify-icons/material-symbols/more-vert';
 import clsx from 'clsx';
-import { useEffect, useRef, type CSSProperties, type PointerEvent } from 'react';
+import { useEffect, useRef, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { IconButton, useHoldGesture } from '../buttons';
 import { ItemCover } from '../cover';
 import { Icon } from '../icons';
 import { Checkbox } from '../inputs';
+import { isMenuKey, openMenuByKey, rowMenuMark, rowMenuOf, shortcuts } from '../keys';
 import type { RowMenuButton } from '../menus';
 import { Rating } from '../rating';
 import { Skeleton } from '../skeleton';
@@ -191,7 +192,8 @@ export function ItemRow({
             mark={item.mark}
             rating={item.rating}
             displayingMark={item.displayingMark}
-            onChange={onRate && (mark => onRate(item, mark))}
+            // A track whose file is missing keeps no mark.
+            onChange={onRate && !item.dead ? mark => onRate(item, mark) : undefined}
         />
     );
     // A mobile has no switch column, so a track switched off is marked beside
@@ -268,11 +270,22 @@ export function ItemRow({
     );
 }
 
+// The key that asks for a menu opens the one of the row under the cursor of
+// the list, by the row's button; false where the row has none, as with the
+// checkboxes shown.
+export function openRowMenuByKey(event: KeyboardEvent<HTMLElement>): boolean {
+    if (!isMenuKey(event)) return false;
+    const row = event.currentTarget.getAttribute('aria-activedescendant');
+    return openMenuByKey(event, row ? rowMenuOf(document.getElementById(row)) : null);
+}
+
 // The ⋮ button of a row, which opens the list's shared menu at the row.
 export function RowMenuIcon({ title, menu }: { title: string; menu: RowMenuButton }) {
     return (
         <IconButton
+            {...rowMenuMark}
             title={title}
+            shortcut={shortcuts.menu}
             aria-haspopup="menu"
             aria-expanded={menu.open}
             tabIndex={-1}

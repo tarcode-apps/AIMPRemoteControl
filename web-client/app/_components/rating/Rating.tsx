@@ -91,15 +91,17 @@ export function Rating({ mark, rating, displayingMark, onChange, size = 'row', c
     };
     const onKeyDown = (event: KeyboardEvent<HTMLSpanElement>) => {
         if (!onChange) return;
+        // From the mark just given: the next key may come before the props have it.
+        const current = given ?? mark;
         let next: number;
         switch (event.key) {
             case 'ArrowRight':
             case 'ArrowUp':
-                next = Math.min(stars.length, mark + 1);
+                next = Math.min(stars.length, current + 1);
                 break;
             case 'ArrowLeft':
             case 'ArrowDown':
-                next = Math.max(0, mark - 1);
+                next = Math.max(0, current - 1);
                 break;
             case 'Home':
                 next = 0;
@@ -112,7 +114,7 @@ export function Rating({ mark, rating, displayingMark, onChange, size = 'row', c
         }
         event.preventDefault();
         // A pointer resting on the stars must not hide what the keys do.
-        if (next === mark) setPreview(null);
+        if (next === current) setPreview(null);
         else give(next);
     };
 

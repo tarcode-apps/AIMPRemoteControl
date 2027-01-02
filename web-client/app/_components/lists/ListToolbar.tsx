@@ -1,7 +1,9 @@
 'use client';
 
 import { useFocusReturn } from '@/app/_hooks/useFocusReturn';
+import { useFallbackKey } from '@/app/_hooks/useGlobalKey';
 import { useMediaQuery } from '@/app/_hooks/useMediaQuery';
+import { useNavigation } from '@/app/_state/Navigation';
 import { useScreenKey } from '@/app/_state/useScreenKey';
 import { media } from '@/app/_styles/media';
 import { focusInReach } from '@/app/_utils/focusInReach';
@@ -17,7 +19,7 @@ import { useTranslation } from 'react-i18next';
 import { ToolbarButton } from '../buttons';
 import { Icon } from '../icons';
 import { SearchField } from '../inputs';
-import { matchesShortcut, shortcuts } from '../keys';
+import { isMenuKey, matchesShortcut, openMenuByKey, shortcuts } from '../keys';
 import { Menu, type MenuEntry } from '../menus';
 import type { ListModeValue } from './ListMode';
 import styles from './ListToolbar.module.scss';
@@ -52,26 +54,27 @@ export function ListToolbar({
     const { t } = useTranslation();
     const docked = useMediaQuery(media.drawerDocked);
 
-    // The slash key, by its place on the keyboard, puts the focus in the search:
-    // the field here when docked, else the one that opens in the app bar. Escape
-    // on the emptied field sends it back where it came from; on a phone that is
-    // when the search closes, the field going with it.
+    // The slash puts the focus in the search: the field here when docked, else
+    // the one in the app bar, which a list's own search opens first and which
+    // takes the focus as it comes. Escape on the emptied field sends it back
+    // where it came from; on a phone that is when the search closes, the field
+    // going with it.
     const focus = useFocusReturn();
-    const input = useRef<HTMLInputElement>(null);
+    const input = mode.searchInput;
     const searchable = mode.mode === null || mode.mode === 'search';
     useScreenKey(
         event => searchable && matchesShortcut(event, shortcuts.search),
         () => {
             focus.remember();
-            if (docked) input.current?.focus();
-            else if (!externalSearch) mode.setQuery(mode.query ?? '');
+            if (!docked && !externalSearch) mode.setQuery(mode.query ?? '');
+            input.current?.focus();
         },
     );
     // Ctrl+F leads to the extended search, from a field of the screen too, and on
     // its own screen to its field, with the text there selected to type over.
     const openExtendedSearch = useExtendedSearch(mode);
     useScreenKey(
-        event => matchesShortcut(event, shortcuts.extendedSearch) && (!externalSearch || docked),
+        event => matchesShortcut(event, shortcuts.extendedSearch),
         () => {
             if (!externalSearch) openExtendedSearch();
             else {
@@ -87,8 +90,17 @@ export function ListToolbar({
     // `autoFocus` comes too early for.
     const searchScreen = externalSearch !== undefined;
     useEffect(() => {
-        if (searchScreen && docked && input.current) return focusInReach(input.current);
-    }, [searchScreen, docked]);
+        if (searchScreen && input.current) return focusInReach(input.current);
+    }, [searchScreen, docked, input]);
+    // With the checkboxes shown the rows have no menus of their own: the key that
+    // asks for one opens the menu of the selection, wherever on the screen it is
+    // pressed. A row that has a menu takes the key first.
+    const selectionMenu = useRef<HTMLButtonElement>(null);
+    const { playerUp } = useNavigation();
+    useFallbackKey(
+        event => !playerUp && mode.selecting && isMenuKey(event),
+        event => openMenuByKey(event, selectionMenu.current),
+    );
     const searchOpen = mode.query !== null;
     useEffect(() => {
         if (!docked && !searchOpen) focus.back();
@@ -143,6 +155,8 @@ export function ListToolbar({
                     ))}
                 <Menu
                     title={t('playlist.selectedActions')}
+                    shortcut={mode.mode === 'select' ? shortcuts.menu : undefined}
+                    buttonRef={selectionMenu}
                     icon={MoreHorizIcon}
                     Button={ToolbarButton}
                     items={selectedActions}

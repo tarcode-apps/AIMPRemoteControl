@@ -65,6 +65,7 @@ export function useListHeading({
                 onChange={externalSearch ? externalSearch.onChange : mode.setQuery}
                 onClose={externalSearch ? undefined : () => mode.setQuery(null)}
                 onKeyDown={mode.searchKeyDown}
+                inputRef={mode.searchInput}
             />
         ),
     };

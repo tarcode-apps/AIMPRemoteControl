@@ -40,11 +40,13 @@ Access with approval and a new Android app.
 - Extended search button in the search of a list; "Search tracks" in the search of playlists.
 - More of the player's keys in the lists: `Q` and `Alt+Q` queue and unqueue, `Shift+Del` deletes the file, `Shift+E`
   removes tracks whose files are missing, `Ins` and `Ctrl+Ins` upload files and a folder, `Ctrl+F` opens the extended
-  search, `Space` pauses and resumes, `S` and `R` switch shuffle and repeat. Menus and buttons show the keys.
+  search, `Space` pauses and resumes, `S` and `R` switch shuffle and repeat, `Shift+F10` and the Menu key open the menu
+  of a row. Menus and buttons show the keys.
 - List scrollbar: the thumb shows the visible part; a click anywhere on the bar scrolls there.
 - A track whose file is missing: the actions that need the file are disabled.
 - Track lengths are rounded as in AIMP.
 - Fixed: track progress and the sleep timer countdown drifted from the player.
+- Fixed: stars given to a track whose file is missing stayed on screen, though the player keeps none for it.
 - Fixed: icon names showed instead of icons on a slow connection.
 
 ### Plugin

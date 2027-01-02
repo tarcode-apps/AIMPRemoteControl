@@ -17,6 +17,7 @@ import {
     type ReactNode,
     type SyntheticEvent,
 } from 'react';
+import { useEscapeKey } from '../keys';
 import { holdMarquees, releaseMarquees } from './Marquee';
 import { MiniPlayer } from './MiniPlayer';
 import miniStyles from './MiniPlayer.module.scss';
@@ -71,14 +72,7 @@ export function PlayerPanelProvider({ children }: { children: ReactNode }) {
         onClickCapture: event => sheetGesture.current?.onClickCapture(event),
     }));
 
-    useEffect(() => {
-        if (!expanded) return;
-        const onKeyDown = (event: KeyboardEvent) => {
-            if (event.key === 'Escape') leavePlayer();
-        };
-        document.addEventListener('keydown', onKeyDown);
-        return () => document.removeEventListener('keydown', onKeyDown);
-    }, [expanded, leavePlayer]);
+    useEscapeKey(expanded, leavePlayer);
 
     const value: PlayerPanelContextValue = {
         expanded,

@@ -1,11 +1,12 @@
 'use client';
 
 import type { HoldAction } from '@/app/_hooks/useHold';
-import type { ButtonHTMLAttributes } from 'react';
+import type { ButtonHTMLAttributes, Ref } from 'react';
 import { ariaKeyShortcuts, useHasKeyboard, type Shortcut } from '../keys';
 import { useHoldGesture } from './useHoldGesture';
 
 export type HoldButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
+    ref?: Ref<HTMLButtonElement>;
     title: string;
     // The key that does the same: the title tells it where there is a keyboard.
     shortcut?: Shortcut;

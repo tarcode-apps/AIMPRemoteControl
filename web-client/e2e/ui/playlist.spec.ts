@@ -132,6 +132,11 @@ test.describe('playlist', () => {
         await expect(app.menuItem(t('trackInfo.open'))).toBeEnabled();
         await expect(app.menuItem(t('playlist.removeFromPlaylist'))).toBeEnabled();
         await app.closeMenu();
+        if (app.drawerDocked) {
+            // Nor are its stars to press: the player keeps no mark for it.
+            await expect(screen.row('Alpha').getByRole('slider')).toHaveCount(1);
+            await expect(screen.row('Bravo').getByRole('slider')).toHaveCount(0);
+        }
         if (!app.touch) {
             await screen.row('Bravo').click();
             await screen.list.press('q');
@@ -295,6 +300,35 @@ test.describe('playlist', () => {
         await expect(choice(0)).not.toBeChecked();
     });
 
+    test('a mark from the menu of the playing track shows in the player as in its row', async ({ api, app, page }) => {
+        test.skip(!app.playerDocked, 'the player is beside the list, its stars in view');
+        await api.play(playlist.id, 1);
+        await expect.poll(async () => (await api.player()).track?.index).toBe(1);
+        await app.rateFromMenu(screen.rowMenuButton('Bravo'), 4);
+        const stars = { name: t('rating.title') };
+        await expect(page.locator('header').getByRole('slider', stars)).toHaveAttribute('aria-valuenow', '4');
+        await expect(screen.row('Bravo').getByRole('slider', stars)).toHaveAttribute('aria-valuenow', '4');
+        await api.command('stop');
+    });
+
+    test('the arrow keys on the stars of the player mark the playing track, each press counting', async ({
+        api,
+        app,
+        page,
+    }) => {
+        test.skip(!app.playerDocked, 'the player is beside the list, its stars in view');
+        await api.play(playlist.id, 1);
+        await expect.poll(async () => (await api.player()).track?.index).toBe(1);
+        const stars = { name: t('rating.title') };
+        const ofPlayer = page.locator('header').getByRole('slider', stars);
+        await ofPlayer.focus();
+        for (let press = 0; press < 3; press++) await page.keyboard.press('ArrowRight');
+        await expect.poll(async () => (await api.items(playlist.id)).items[1].mark).toBe(3);
+        await expect(ofPlayer).toHaveAttribute('aria-valuenow', '3');
+        await expect(screen.row('Bravo').getByRole('slider', stars)).toHaveAttribute('aria-valuenow', '3');
+        await api.command('stop');
+    });
+
     // A mark changes the playlist a moment later, which drops a selection made meanwhile: one mark by a group or
     // a selection to a test.
     test('the menu of a group marks its tracks', async ({ api, app }) => {
@@ -323,6 +357,14 @@ test.describe('playlist', () => {
     });
 
     test('the group menu folds, queues, switches and removes the group', async ({ api, app, page }) => {
+        if (!app.touch) {
+            // The key that asks for a menu opens the one of the group under the cursor.
+            await screen.row('Alpha').click();
+            await page.keyboard.press('ArrowUp');
+            await page.keyboard.press('Shift+F10');
+            await expect(app.menuItem(t('playlist.collapseGroup'))).toBeVisible();
+            await app.closeMenu();
+        }
         await screen.groupAction('second', t('playlist.collapseGroup'));
         await expect(screen.row('Charlie')).toBeHidden();
         await screen.groupAction('first', t('playlist.expandAll'));
@@ -331,17 +373,19 @@ test.describe('playlist', () => {
         await screen.groupAction('first', t('playlist.enqueue'));
         await expect.poll(async () => (await api.queue()).items.map(item => item.index)).toEqual([0, 1]);
 
+        // Folding is a content change to the player, which the plugin tells apart
+        // from its own 500 ms later, and so is a switch; the client must have that
+        // revision before it asks for a change against it.
+        const told = () => page.waitForTimeout(700);
         if (!app.drawerDocked) {
+            await told();
             await screen.groupAction('first', t('playlist.disable'));
             await expect
                 .poll(async () => (await api.items(playlist.id)).items.map(item => item.enabled))
                 .toEqual([false, false, true]);
         }
 
-        // Folding is a content change to the player, which the plugin tells apart
-        // from its own 500 ms later; the client must have that revision before it
-        // asks for a removal against it.
-        await page.waitForTimeout(700);
+        await told();
         await screen.groupAction('second', t('playlist.removeFromPlaylist'));
         await expect(screen.row('Charlie')).toBeHidden();
         expect(await api.playlistItemCount(playlist.id)).toBe(2);

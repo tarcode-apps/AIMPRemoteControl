@@ -8,6 +8,7 @@ import { media } from '@/app/_styles/media';
 import clsx from 'clsx';
 import { usePathname, useSelectedLayoutSegment } from 'next/navigation';
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useEscapeKey } from '../keys';
 import { FastScroll } from '../lists';
 import { usePlayerPanel } from '../player';
 import styles from './Drawer.module.scss';
@@ -61,16 +62,9 @@ export function DrawerContainer({ children }: { children: ReactNode }) {
 
     useEffect(() => {
         document.body.classList.toggle('drawer-open', opened);
-        if (!opened) return;
-        const onKeyDown = (event: KeyboardEvent) => {
-            if (event.key === 'Escape') setOpened(false);
-        };
-        document.addEventListener('keydown', onKeyDown);
-        return () => {
-            document.removeEventListener('keydown', onKeyDown);
-            document.body.classList.remove('drawer-open');
-        };
+        return () => document.body.classList.remove('drawer-open');
     }, [opened]);
+    useEscapeKey(opened, () => setOpened(false));
 
     const gestures = useDrawerGestures({
         containerRef,

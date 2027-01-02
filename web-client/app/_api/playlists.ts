@@ -371,6 +371,13 @@ export function useRemoveNonExistent() {
     });
 }
 
+// The list follows by the playlist's event, once the player has read the files.
+export function useReloadTags() {
+    return useMutation({
+        mutationFn: (id: string) => request<unknown>('POST', `/playlists/${encodeURIComponent(id)}/items/reloadInfo`),
+    });
+}
+
 export function useMovePlaylistItems(id: string) {
     return useMutation({
         mutationFn: (body: MoveRequest) =>

@@ -701,6 +701,13 @@ void webapi::PlaylistsController::Register(IEndpointRouteBuilder &endpoints)
 									  { return player::RemoveNonExistent(core, playlistId, removed); }));
 		return {{"removed", removed}}; });
 
+	endpoints.MapApi(HttpMethod::Post, R"(/api/v1/playlists/([^/]+)/items/reloadInfo)", [core = FCore](const ApiRequest &request) -> nlohmann::json
+			   {
+		const std::string playlistId = request.PathMatches.at(0);
+		ThrowUnlessOk(RunOnMainThread(core, [&]
+									  { return player::ReloadPlaylistInfo(core, playlistId); }));
+		return nlohmann::json::object(); });
+
 	endpoints.MapApi(HttpMethod::Post, R"(/api/v1/playlists/([^/]+)/items/move)", [core = FCore, &events = FEvents](const ApiRequest &request) -> nlohmann::json
 			   {
 		const std::string playlistId = request.PathMatches.at(0);

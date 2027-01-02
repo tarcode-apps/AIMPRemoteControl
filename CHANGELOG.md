@@ -37,6 +37,7 @@ The player now decides which devices control it, and there is a new Android app.
 - A layout of the player for a phone held sideways.
 - "Go to the playing track" in the menus of the favorites and the queue.
 - "Remove from queue" in the menus of the tracks, the groups and the selection.
+- "Reload tags for all entries" in the menu of a playlist.
 - More of the player's keys in the lists: `Q` and `Alt+Q` for the queue, `Shift+Del` to delete a file, `Shift+E` to
   remove the tracks whose files are gone, `Ins` and `Ctrl+Ins` to upload files and a folder, `Ctrl+F` for the extended
   search, `Space` to pause and resume, `S` and `R` for the shuffle and the repeat. Where there is a keyboard, the menus

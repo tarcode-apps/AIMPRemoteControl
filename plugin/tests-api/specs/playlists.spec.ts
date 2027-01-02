@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { expect, test, withPluginSettings } from '../fixtures';
+import { writeWav } from '../lib/media';
 import { unreachableStreamUrl } from '../lib/streams';
 import type {
     ItemDetailsResponse,
@@ -215,6 +216,35 @@ test.describe('items', () => {
         fs.renameSync(kept, missing);
         await api.play(playlist.id, 1);
         await expect.poll(async () => (await api.items(playlist.id)).items[1].dead).toBe(false);
+    });
+
+    test('reads the tags of a playlist again, marking a track whose file is gone', async ({
+        api,
+        events,
+        playlists,
+    }) => {
+        const playlist = await playlists.create({ tracks: [{ title: 'One' }, { title: 'Two' }, { title: 'Three' }] });
+        const route = `/playlists/${encodeURIComponent(playlist.id)}/items/reloadInfo`;
+        const texts = async () => (await api.allItems(playlist.id)).map(item => item.displayText);
+        const dead = async () => (await api.allItems(playlist.id)).map(item => item.dead);
+        const before = (await api.playlist(playlist.id))!.revision;
+
+        // The player does not look at a file by itself.
+        writeWav(playlist.files[0], 1, { title: 'Uno' });
+        const missing = playlist.files[1];
+        const kept = `${missing}.kept`;
+        fs.renameSync(missing, kept);
+        expect((await api.post(route)).status).toBe(200);
+        await expect.poll(texts).toEqual(['Test Artist - Uno', 'Test Artist - Two', 'Test Artist - Three']);
+        await expect.poll(dead).toEqual([false, events.abilities.deadState, false]);
+        // What was read is a change of the playlist, which the clients are told of.
+        await expect.poll(async () => (await api.playlist(playlist.id))!.revision).toBeGreaterThan(before);
+
+        fs.renameSync(kept, missing);
+        expect((await api.post(route)).status).toBe(200);
+        await expect.poll(dead).toEqual([false, false, false]);
+
+        expect((await api.post('/playlists/%7Bnone%7D/items/reloadInfo')).error?.code).toBe('playlistNotFound');
     });
 
     test('pages and refuses pages out of bounds', async ({ api, playlists }) => {

@@ -3,7 +3,7 @@
 import { useFormats } from '@/app/_api/files';
 import { useTransport, type PickSource } from '@/app/_api/helpers/transport';
 import { useSetItemsEnabled } from '@/app/_api/items';
-import { useRemoveNonExistent } from '@/app/_api/playlists';
+import { useReloadTags, useRemoveNonExistent } from '@/app/_api/playlists';
 import { useSettings } from '@/app/_api/settings';
 import type { FileType, UploadFile } from '@/app/_api/types';
 import { ToolbarButton } from '@/app/_components/buttons';
@@ -36,6 +36,7 @@ import ManageSearchIcon from '@iconify-icons/material-symbols/manage-search';
 import QueueMusicIcon from '@iconify-icons/material-symbols/queue-music';
 import SortIcon from '@iconify-icons/material-symbols/sort';
 import SortByAlphaIcon from '@iconify-icons/material-symbols/sort-by-alpha';
+import SyncIcon from '@iconify-icons/material-symbols/sync';
 import UploadFileIcon from '@iconify-icons/material-symbols/upload-file';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -117,8 +118,15 @@ export function PlaylistToolbar() {
         event => canChange && matchesShortcut(event, shortcuts.removeNonExistent),
         () => selected && removeMissing(selected.id),
     );
+    const reloadTags = useReloadTags();
     const playlistEntries: MenuEntry[] = selected
         ? [
+              {
+                  label: t('playlist.reloadTags'),
+                  icon: SyncIcon,
+                  disabled: selected.itemCount === 0,
+                  onSelect: () => reloadTags.mutate(selected.id, { onError: showError }),
+              },
               {
                   label: t('playlist.removeNonExistent'),
                   icon: DeleteSweepIcon,

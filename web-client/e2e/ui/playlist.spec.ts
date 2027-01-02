@@ -1,6 +1,7 @@
 import type { Playlist } from '@/app/_api/types';
 import type { Locator } from '@playwright/test';
 import type { TestPlaylist } from '@plugin-tests/fixtures';
+import { writeWav } from '@plugin-tests/lib/media';
 import fs from 'node:fs';
 import { expect, test, withPluginSettings } from './fixtures';
 import { PlaylistScreen } from './pages/playlist-screen';
@@ -122,6 +123,17 @@ test.describe('playlist', () => {
         await expect(app.toast).toHaveText(t('playlist.nonExistentRemoved', { number: 1 }));
         await expect(screen.row('Bravo')).toBeHidden();
         expect(await api.playlistItemCount(playlist.id)).toBe(2);
+    });
+
+    test('the menu reads the tags of the tracks again, dimming a track whose file is gone', async ({ app }) => {
+        writeWav(playlist.files[1], 10, { title: 'Delta' });
+        fs.rmSync(playlist.files[2]);
+        await screen.more(t('playlist.reloadTags'));
+        await expect(screen.row('Delta')).toBeVisible();
+        await expect(screen.row('Bravo')).toBeHidden();
+        await expect(screen.row('Charlie')).toHaveAttribute('title', t('playlist.dead'));
+        await expect(screen.row('Alpha')).not.toHaveAttribute('title');
+        await expect(app.toast).toBeHidden();
     });
 
     test('the number, the switch and the drag handle stand on the first line of a row', async ({ app, page }) => {

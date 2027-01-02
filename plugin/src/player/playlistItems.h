@@ -297,6 +297,10 @@ namespace player
 	// command does in the active one; streams stay. `removed` is how many went.
 	MutationResult RemoveNonExistent(IAIMPCore *core, const std::string &playlistId, std::int32_t &removed);
 
+	// Has the player read the tags of the playlist's items from their files again, as its
+	// own command does: after the call, marking an item whose file is gone.
+	MutationResult ReloadPlaylistInfo(IAIMPCore *core, const std::string &playlistId);
+
 	// Removes the selected items; with `physically` their files go too. A selection
 	// is refused as a whole when it has a part of a container file, or files that
 	// cannot be deleted, which `undeletable` then names: the player reports a failed

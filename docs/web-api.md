@@ -502,8 +502,9 @@ Every route that lists tracks of playlists gives them as this object. Some add f
   which the player draws hollow.
 - `enabled`: the switch in front of the track; the player skips a track with it off. It counts only while the playlist
   shows the switches (`showSwitches` of its [settings](#settings-of-a-playlist)).
-- `dead`: the player did not find the file the last time it tried to play the track, and skipped it. Clears once the
-  track plays. Always `false` with a player older than v6.00 build 3095.
+- `dead`: the player did not find the file the last time it tried to play the track, and skipped it, or to
+  [read its tags](#post-apiv1playlistsiditemsreloadinfo). Clears once the track plays or its tags are read. Always
+  `false` with a player older than v6.00 build 3095.
 - `isUrl`: the item is a stream.
 - `inContainer`: the item is a part of a container file, such as one track of a CUE sheet, and cannot be deleted from
   disk on its own.
@@ -651,6 +652,16 @@ it is cut from is gone. Nothing is deleted from disk. Takes no body.
 ```
 
 **Errors:** `403 playlistReadOnly`, `404 playlistNotFound`, `500 playlistUpdateFailed`.
+
+### `POST /api/v1/playlists/{id}/items/reloadInfo`
+
+Reads the tags of the playlist's items from their files again, as the player's own command does. The player does not
+look at a file by itself once it has read it, so tags written by another program show after this. Takes no body.
+
+The files are read after the answer. What was read changes the playlist, which the [`playlists` event](#events) tells.
+An item whose file is gone keeps what it had and becomes `dead`; one whose file is back is `dead` no longer.
+
+**Errors:** `404 playlistNotFound`, `500 playlistUpdateFailed`.
 
 ### `GET /api/v1/playlists/{id}/items/info`
 

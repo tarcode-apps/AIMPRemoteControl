@@ -740,6 +740,16 @@ player::MutationResult player::RemoveNonExistent(IAIMPCore *core, const std::str
 	return result;
 }
 
+player::MutationResult player::ReloadPlaylistInfo(IAIMPCore *core, const std::string &playlistId)
+{
+	IAIMPPlaylist *playlist = LoadedPlaylistByAIMPId(core, playlistId);
+	if (!playlist)
+		return MutationResult::PlaylistNotFound;
+	const HRESULT hr = playlist->ReloadInfo(AIMP_PLAYLIST_RELOADINFO_FLAGS_FULL);
+	playlist->Release();
+	return Succeeded(hr) ? MutationResult::Ok : MutationResult::Failed;
+}
+
 player::MutationResult player::RemoveItems(IAIMPCore *core, const ItemsSelection &selection, bool physically,
 										   std::vector<std::string> &undeletable, std::size_t &failedPlaylist)
 {

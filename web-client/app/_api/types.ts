@@ -325,6 +325,11 @@ export type ItemsEnabledRequest = ItemsSelection & {
     enabled: boolean;
 };
 
+export type ItemsMarkRequest = ItemsSelection & {
+    // The user's stars, 0..5; 0 takes them away.
+    mark: number;
+};
+
 export type RemoveItemsRequest = ItemsSelection & {
     // The files go from disk too.
     physically: boolean;

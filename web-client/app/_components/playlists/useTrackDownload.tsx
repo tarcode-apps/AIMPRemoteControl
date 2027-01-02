@@ -13,12 +13,14 @@ import type { MenuItem } from '../menus';
 import styles from './PlaylistDialogs.module.scss';
 
 // A track by its file, as the lists and the player name it. A stream has no file
-// to download; a part of a container file downloads as the whole album's file.
+// to download, nor has a track the player found no file for; a part of a
+// container file downloads as the whole album's file.
 export type DownloadableTrack = {
     playlistId: string;
     fileUri: string;
     isUrl: boolean;
     inContainer: boolean;
+    dead?: boolean;
 };
 
 export type TrackDownload = {
@@ -42,7 +44,7 @@ export function useTrackDownload(): TrackDownload {
                       {
                           label: t(track.inContainer ? 'playlist.downloadAlbum' : 'playlist.download'),
                           icon: DownloadIcon,
-                          disabled: track.isUrl,
+                          disabled: track.isUrl || track.dead,
                           onSelect: () => void save(itemFileUrl(track.playlistId, track.fileUri)).catch(setError),
                       },
                   ]

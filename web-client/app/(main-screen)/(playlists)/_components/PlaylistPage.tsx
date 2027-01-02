@@ -58,6 +58,7 @@ import { hasFiles, useFileDrag } from '@/app/_state/FileDrag';
 import { usePlaylistSelection } from '@/app/_state/PlaylistSelection';
 import { useFavoriteActions } from '@/app/_state/useFavoriteActions';
 import { useQueueActions } from '@/app/_state/useQueueActions';
+import { useRatingActions } from '@/app/_state/useRatingActions';
 import { useTrackActions } from '@/app/_state/useTrackActions';
 import { media } from '@/app/_styles/media';
 import { anchorName } from '@/app/_utils/anchorName';
@@ -299,7 +300,7 @@ export function PlaylistPage({ playlist }: PlaylistPageProps) {
             { playlistId: playlist.id, index: item.index, revision: playlist.revision },
             { onError: showError },
         );
-    // The stars are too small for a finger; a phone rates in the player.
+    // The stars are too small for a finger; a phone rates in the player and from the menus.
     const setMark = useSetItemMark();
     const onRate = docked
         ? (item: PlaylistItem, mark: number) =>
@@ -371,6 +372,7 @@ export function PlaylistPage({ playlist }: PlaylistPageProps) {
     const trackActions = useTrackActions();
     const queueActions = useQueueActions();
     const favoriteActions = useFavoriteActions();
+    const rating = useRatingActions();
     const removal = useItemRemoval({ remove: true, deleteFromDisk: true });
     const download = useTrackDownload();
     const trackOf = (item: PlaylistItem) => ({
@@ -383,8 +385,9 @@ export function PlaylistPage({ playlist }: PlaylistPageProps) {
         const track = trackOf(item);
         return [
             trackActions.infoItem({ playlistId: playlist.id, fileUri: item.fileUri }),
-            ...queueActions.items(selectionOfTracks([track])),
+            ...queueActions.items(selectionOfTracks([track]), item.dead),
             favoriteActions.favoriteMenuItem(track),
+            rating.trackMenu(track),
             ...(switches && !docked ? [switchMenuItem(item)] : []),
             menuSeparator,
             ...removal.trackItems(track),
@@ -407,6 +410,7 @@ export function PlaylistPage({ playlist }: PlaylistPageProps) {
                 icon: HeartPlusIcon,
                 onSelect: () => void favoriteActions.addSelection(groupSelection(group)).catch(showError),
             },
+            rating.selectionMenu(groupSelection(group)),
             ...(switches && !docked
                 ? [
                       {
@@ -472,7 +476,7 @@ export function PlaylistPage({ playlist }: PlaylistPageProps) {
                   : track && selectionOfTracks([track]);
             switch (key) {
                 case 'enqueue':
-                    queueActions.enqueue(selection);
+                    if (!track?.dead) queueActions.enqueue(selection);
                     break;
                 case 'dequeue':
                     queueActions.dequeue(selection);

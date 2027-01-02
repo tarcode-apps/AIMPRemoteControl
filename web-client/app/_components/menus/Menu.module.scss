@@ -155,6 +155,15 @@
     color: var(--color-text-details);
 }
 
+// The mark of an item that is one of a choice, lit on the one chosen.
+.radio {
+    color: var(--color-text-secondary);
+}
+
+.checked {
+    color: var(--color-accent);
+}
+
 // The key of an item, at the menu's far edge and clear of the longest label.
 .shortcut {
     flex: none;
@@ -207,6 +216,14 @@
     .detail {
         display: block;
     }
+}
+
+// The items of a short submenu where the menu's own were, on a phone. The way
+// back starts at the menu's very edge, and an item the keys bring into view
+// stops under it.
+.inPlace .scroller {
+    padding-top: 0;
+    scroll-padding-top: 61px;
 }
 
 // Beside its item and against the menu's edge, on the side with room, level with

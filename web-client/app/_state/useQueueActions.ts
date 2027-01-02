@@ -12,7 +12,8 @@ import { useTranslation } from 'react-i18next';
 
 // Queueing what a selection names and taking it out of the queue again, for the
 // menus of the lists and for their keys. A selection that names nothing does
-// nothing, and its items are disabled.
+// nothing, and its items are disabled. A track the player found no file for is
+// `lost`: it has nothing to play, so it is only taken out of the queue.
 export function useQueueActions() {
     const { t } = useTranslation();
     const showError = useErrorToast();
@@ -40,20 +41,20 @@ export function useQueueActions() {
     return {
         enqueue: add,
         dequeue: remove,
-        items(selection: ItemsSelection | undefined): MenuItem[] {
+        items(selection: ItemsSelection | undefined, lost = false): MenuItem[] {
             const disabled = !names(selection);
             return [
                 {
                     label: t('playlist.enqueue'),
                     icon: PlaylistAddIcon,
                     shortcut: shortcuts.enqueue,
-                    disabled,
+                    disabled: disabled || lost,
                     onSelect: () => add(selection),
                 },
                 {
                     label: t('playlist.enqueueFirst'),
                     icon: PlaylistPlayIcon,
-                    disabled,
+                    disabled: disabled || lost,
                     onSelect: () => add(selection, true),
                 },
                 {

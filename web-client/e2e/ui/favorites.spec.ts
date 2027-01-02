@@ -68,8 +68,24 @@ test.describe('favorites', () => {
         await favorites.groupAction(playlist.name, t('playlist.expandAll'));
         await expect(favorites.rows).toHaveCount(2);
 
+        // The mark of a group, and then that of one favorite, which goes whatever has become of its playlist.
+        const marks = async () => (await api.items(playlist.id)).items.map(item => item.mark);
+        await app.rateFromMenu(favorites.groupMenuButton(playlist.name), 3);
+        await expect.poll(marks).toEqual([3, 3]);
+        await app.rateFromMenu(favorites.rowMenuButton('Bravo'), 4);
+        await expect.poll(marks).toEqual([3, 4]);
+
         await favorites.groupAction(playlist.name, t('favorites.remove'));
         await expect(favorites.list.getByText(t('favorites.empty'))).toBeVisible();
+    });
+
+    test('the menu of a selection marks its tracks', async ({ api, app }) => {
+        await screen.rowAction('Alpha', t('favorites.add'));
+        const favorites = await openFavorites(app);
+        await favorites.startSelecting();
+        await favorites.row('Alpha').click();
+        await app.rateFromMenu(favorites.toolbarButton(t('playlist.selectedActions')), 5);
+        await expect.poll(async () => (await api.items(playlist.id)).items.map(item => item.mark)).toEqual([5, 0]);
     });
 
     test('a favorite is removed from its menu, and Clear removes them all', async ({ app }) => {

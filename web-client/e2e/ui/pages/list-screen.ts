@@ -114,6 +114,14 @@ export class ListScreen {
         await this.app.chooseFromMenu(this.toolbarButton(t('playlist.selectedActions')), item);
     }
 
+    rowMenuButton(text: string | RegExp): Locator {
+        return this.row(text).getByRole('button', { name: t('playlist.itemActions') });
+    }
+
+    groupMenuButton(name: string): Locator {
+        return this.groupRow(name).getByRole('button', { name: t('playlist.groupActions') });
+    }
+
     async rowAction(text: string | RegExp, item: string) {
         await this.app.chooseFromMenu(this.row(text).getByRole('button', { name: t('playlist.itemActions') }), item);
     }

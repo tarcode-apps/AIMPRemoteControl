@@ -66,7 +66,7 @@ test.describe('extended search', () => {
         await expect(search.row('Zephyr two')).toBeVisible();
     });
 
-    test("a group's menu acts on its matches and folds every group", async ({ api }) => {
+    test("a group's menu acts on its matches and folds every group", async ({ api, app }) => {
         await search.search('zephyr');
         // The title and the artist both match in the first playlist.
         await search.groupAction(first.name, t('playlist.enqueue'));
@@ -76,6 +76,24 @@ test.describe('extended search', () => {
         await expect(search.rows).toHaveCount(0);
         await search.groupAction(first.name, t('playlist.expandAll'));
         await expect(search.rows).toHaveCount(3);
+
+        // The mark of a group, and then that of one match, which goes whatever has become of its playlist.
+        const marks = async () => (await api.items(first.id)).items.map(item => item.mark);
+        await app.rateFromMenu(search.groupMenuButton(first.name), 3);
+        await expect.poll(marks).toEqual([3, 3]);
+        await app.rateFromMenu(search.rowMenuButton('Zephyr one'), 4);
+        await expect.poll(marks).toEqual([4, 3]);
+    });
+
+    test('the menu of a selection marks its tracks in their playlists', async ({ api, app }) => {
+        const marks = async (playlist: TestPlaylist) => (await api.items(playlist.id)).items.map(item => item.mark);
+        await search.search('zephyr');
+        await search.startSelecting();
+        await search.row('Zephyr one').click();
+        await search.row('Zephyr two').click();
+        await app.rateFromMenu(search.toolbarButton(t('playlist.selectedActions')), 5);
+        await expect.poll(() => marks(first)).toEqual([5, 0]);
+        await expect.poll(() => marks(second)).toEqual([5]);
     });
 
     test('a found track plays, and Go to track shows it in its playlist', async ({ api, app }) => {

@@ -8,6 +8,7 @@ import { groupByPlaylist, playlistKeys, type ItemsRange } from './playlists';
 import type {
     ItemDetailsResponse,
     ItemsEnabledRequest,
+    ItemsMarkRequest,
     ItemsSelection,
     ItemsSummary,
     PlaylistGroups,
@@ -95,6 +96,14 @@ export function useSetItemsEnabled() {
             return predictions;
         },
         onError: (_error, _variables, predictions) => revert(client, predictions ?? []),
+    });
+}
+
+// Not predicted, unlike the mark of one track: the `playlists` event brings the
+// marks of whatever the selection names.
+export function useSetItemsMark() {
+    return useMutation({
+        mutationFn: (body: ItemsMarkRequest) => request<unknown>('POST', '/items/mark', { body }),
     });
 }
 

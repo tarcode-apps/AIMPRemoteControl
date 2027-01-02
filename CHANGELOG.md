@@ -40,6 +40,7 @@ The player now decides which devices control it, and there is a new Android app.
 - "Reload tags for all entries" in the menu of a playlist.
 - "Search tracks" in the search of playlists.
 - A button of the extended search in the search of a list.
+- "Rating" in the menus of the tracks, the groups and the selection.
 - More of the player's keys in the lists: `Q` and `Alt+Q` for the queue, `Shift+Del` to delete a file, `Shift+E` to
   remove the tracks whose files are gone, `Ins` and `Ctrl+Ins` to upload files and a folder, `Ctrl+F` for the extended
   search, `Space` to pause and resume, `S` and `R` for the shuffle and the repeat. Where there is a keyboard, the menus

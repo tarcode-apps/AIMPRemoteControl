@@ -6,6 +6,8 @@ import { media } from '@/app/_styles/media';
 import { anchorName } from '@/app/_utils/anchorName';
 import ArrowBackIcon from '@iconify-icons/material-symbols/arrow-back';
 import ChevronRightIcon from '@iconify-icons/material-symbols/chevron-right';
+import RadioButtonCheckedIcon from '@iconify-icons/material-symbols/radio-button-checked';
+import RadioButtonUncheckedIcon from '@iconify-icons/material-symbols/radio-button-unchecked';
 import clsx from 'clsx';
 import {
     useEffect,
@@ -28,6 +30,8 @@ export type MenuItem = {
     // Said after the label in a paler colour, the label standing out before it.
     detail?: string;
     icon?: IconSvg;
+    // One of several of which one is chosen: the mark of a radio stands for its icon, set or not.
+    checked?: boolean;
     // The key that does the same where the menu is, shown where there is a keyboard.
     shortcut?: Shortcut;
     disabled?: boolean;
@@ -38,7 +42,12 @@ export type MenuItem = {
 // two, in place of the menu's items on a phone.
 export type Submenu = {
     label: string;
+    icon?: IconSvg;
+    disabled?: boolean;
     items: MenuItem[];
+    // On a phone its items stand where the menu's own were, in a menu as wide: for
+    // a few short ones. Without it they take the whole screen.
+    inPlace?: boolean;
 };
 
 // A line between the items around it.
@@ -48,11 +57,16 @@ export type MenuEntry = MenuItem | Submenu | typeof menuSeparator;
 
 const isSubmenu = (entry: MenuItem | Submenu): entry is Submenu => 'items' in entry;
 
+// An item that is one of a choice is a radio to a screen reader, told whether it is the one chosen.
+const roleOf = (item: MenuItem) =>
+    item.checked === undefined
+        ? ({ role: 'menuitem' } as const)
+        : ({ role: 'menuitemradio', 'aria-checked': item.checked } as const);
+const enabledItems = '[role^=menuitem]:enabled';
+
 // The items of a menu itself, without those of the submenus inside it.
 const ownItems = (menu: HTMLElement) =>
-    [...menu.querySelectorAll<HTMLButtonElement>('[role=menuitem]:enabled')].filter(
-        item => item.closest('[role=menu]') === menu,
-    );
+    [...menu.querySelectorAll<HTMLButtonElement>(enabledItems)].filter(item => item.closest('[role=menu]') === menu);
 
 // The arrow keys, Home and End walk the items of one menu; true when the key was one of them.
 function walkItems(event: KeyboardEvent<HTMLElement>, menu: HTMLElement) {
@@ -83,7 +97,14 @@ function ItemContent({ item }: { item: MenuItem }) {
     const keyboard = useHasKeyboard();
     return (
         <>
-            {item.icon && <Icon icon={item.icon} />}
+            {item.checked === undefined ? (
+                item.icon && <Icon icon={item.icon} />
+            ) : (
+                <Icon
+                    className={clsx(styles.radio, item.checked && styles.checked)}
+                    icon={item.checked ? RadioButtonCheckedIcon : RadioButtonUncheckedIcon}
+                />
+            )}
             <span>
                 <span className={clsx(item.detail && styles.name)}>{item.label}</span>
                 {item.detail && <span className={styles.detail}>{item.detail}</span>}
@@ -119,7 +140,7 @@ function SubmenuItem({
     const show = (focus: boolean) => {
         takesFocus.current = focus;
         if (submenu.current?.matches(':popover-open'))
-            submenu.current.querySelector<HTMLButtonElement>('[role=menuitem]:enabled')?.focus();
+            submenu.current.querySelector<HTMLButtonElement>(enabledItems)?.focus();
         else submenu.current?.showPopover();
     };
     const back = () => {
@@ -138,14 +159,16 @@ function SubmenuItem({
                 className={clsx(styles.item, styles.parent, open && styles.open)}
                 style={{ anchorName: anchor } as CSSProperties}
                 data-pressable
+                disabled={entry.disabled}
                 onClick={() => show(true)}
-                onPointerEnter={event => event.pointerType === 'mouse' && !open && show(false)}
+                onPointerEnter={event => event.pointerType === 'mouse' && !open && !entry.disabled && show(false)}
                 onKeyDown={event => {
                     if (event.key !== 'ArrowRight') return;
                     event.preventDefault();
                     show(true);
                 }}
             >
+                {entry.icon && <Icon icon={entry.icon} />}
                 <span className={styles.parentLabel}>{entry.label}</span>
                 <Icon icon={ChevronRightIcon} />
             </button>
@@ -160,7 +183,7 @@ function SubmenuItem({
                     const opened = event.newState === 'open';
                     setOpen(opened);
                     if (opened && takesFocus.current)
-                        event.currentTarget.querySelector<HTMLButtonElement>('[role=menuitem]:enabled')?.focus();
+                        event.currentTarget.querySelector<HTMLButtonElement>(enabledItems)?.focus();
                 }}
                 // The keys pressed in it are its own, not the menu's under it.
                 onKeyDown={event => {
@@ -177,7 +200,7 @@ function SubmenuItem({
                         <button
                             key={item.label}
                             type="button"
-                            role="menuitem"
+                            {...roleOf(item)}
                             className={styles.item}
                             data-pressable
                             disabled={item.disabled}
@@ -232,7 +255,8 @@ export function MenuPopover({ id, anchor, items, heading, placement = 'above', o
     // Room for a submenu beside the menu, as the main screen has it for its columns;
     // without it the items of a submenu take the menu's place.
     const beside = useMediaQuery(media.drawerDocked);
-    const [entered, setEntered] = useState<Submenu | null>(null);
+    // With the width the menu had, where the items of the submenu keep to its place.
+    const [entered, setEntered] = useState<{ submenu: Submenu; width?: number } | null>(null);
     const back = useBackGesture(open, () => ref.current?.hidePopover());
     // The items of a submenu are a level of their own to the back gesture, which
     // leaves them for the menu's own before it closes the menu.
@@ -300,7 +324,7 @@ export function MenuPopover({ id, anchor, items, heading, placement = 'above', o
         const opened = event.newState === 'open';
         setOpen(opened);
         if (opened) {
-            event.currentTarget.querySelector<HTMLButtonElement>('[role=menuitem]:enabled')?.focus();
+            event.currentTarget.querySelector<HTMLButtonElement>(enabledItems)?.focus();
             onOpen?.();
         } else {
             setEntered(null);
@@ -315,9 +339,10 @@ export function MenuPopover({ id, anchor, items, heading, placement = 'above', o
     // The items change places with those of a submenu, shown from their start: the
     // first of the new ones takes the focus, not the way back above them.
     const enter = (submenu: Submenu | null) => {
-        flushSync(() => setEntered(submenu));
         const menu = ref.current;
         if (!menu) return;
+        const width = submenu?.inPlace ? menu.offsetWidth : undefined;
+        flushSync(() => setEntered(submenu && { submenu, width }));
         menu.querySelector('[data-menu-scroller]')?.scrollTo({ top: 0 });
         ownItems(menu)
             .find(item => !item.hasAttribute('data-menu-back'))
@@ -326,7 +351,7 @@ export function MenuPopover({ id, anchor, items, heading, placement = 'above', o
     // A submenu open beside the menu closes when the pointer goes on to another item.
     const closeSubmenus = () =>
         ref.current?.querySelectorAll<HTMLElement>('[popover]:popover-open').forEach(shown => shown.hidePopover());
-    const shown: MenuEntry[] = entered ? entered.items : items;
+    const shown: MenuEntry[] = entered ? entered.submenu.items : items;
 
     return (
         <div
@@ -334,8 +359,12 @@ export function MenuPopover({ id, anchor, items, heading, placement = 'above', o
             id={id}
             popover="auto"
             role="menu"
-            className={clsx(styles.menu, placement === 'below' && styles.below, entered && styles.entered)}
-            style={{ positionAnchor: anchor } as CSSProperties}
+            className={clsx(
+                styles.menu,
+                placement === 'below' && styles.below,
+                entered && (entered.submenu.inPlace ? styles.inPlace : styles.entered),
+            )}
+            style={{ positionAnchor: anchor, minWidth: entered?.width } as CSSProperties}
             onKeyDown={onKeyDown}
             onToggle={onToggle}
         >
@@ -352,7 +381,7 @@ export function MenuPopover({ id, anchor, items, heading, placement = 'above', o
                             onClick={() => enter(null)}
                         >
                             <Icon icon={ArrowBackIcon} />
-                            <span>{entered.label}</span>
+                            <span>{entered.submenu.label}</span>
                         </button>
                         <hr role="separator" className={styles.separator} />
                     </div>
@@ -375,8 +404,10 @@ export function MenuPopover({ id, anchor, items, heading, placement = 'above', o
                                 role="menuitem"
                                 className={clsx(styles.item, styles.parent)}
                                 data-pressable
+                                disabled={item.disabled}
                                 onClick={() => enter(item)}
                             >
+                                {item.icon && <Icon icon={item.icon} />}
                                 <span className={styles.parentLabel}>{item.label}</span>
                                 <Icon icon={ChevronRightIcon} />
                             </button>
@@ -386,7 +417,7 @@ export function MenuPopover({ id, anchor, items, heading, placement = 'above', o
                             key={item.label}
                             // A menu may lie in a form, such as a dialog's, which its items must not submit.
                             type="button"
-                            role="menuitem"
+                            {...roleOf(item)}
                             className={styles.item}
                             data-pressable
                             disabled={item.disabled}

@@ -119,6 +119,29 @@ test.describe('playlist', () => {
         expect(await screen.titleOpacity('Alpha')).toBe(1);
         await api.command('stop');
 
+        // Its menu offers nothing that needs the file, and the keys follow the menu.
+        await screen.rowMenuButton('Bravo').click();
+        for (const item of [
+            'playlist.enqueue',
+            'playlist.enqueueFirst',
+            'rating.title',
+            'playlist.deleteFromDisk',
+            'playlist.download',
+        ] as const)
+            await expect(app.menuItem(t(item))).toBeDisabled();
+        await expect(app.menuItem(t('trackInfo.open'))).toBeEnabled();
+        await expect(app.menuItem(t('playlist.removeFromPlaylist'))).toBeEnabled();
+        await app.closeMenu();
+        if (!app.touch) {
+            await screen.row('Bravo').click();
+            await screen.list.press('q');
+            await screen.list.press('Shift+Delete');
+            await screen.row('Alpha').click();
+            await screen.list.press('q');
+            await expect.poll(async () => (await api.queue()).items.map(item => item.index)).toEqual([0]);
+            await expect(app.dialog).toBeHidden();
+        }
+
         await screen.more(t('playlist.removeNonExistent'));
         await expect(app.toast).toHaveText(t('playlist.nonExistentRemoved', { number: 1 }));
         await expect(screen.row('Bravo')).toBeHidden();
@@ -234,6 +257,69 @@ test.describe('playlist', () => {
         await press(5);
         await expect.poll(mark).toBe(5);
         await expect(stars).toHaveAttribute('aria-valuenow', '5');
+    });
+
+    test('the menu of a row marks its track, the mark it has being the one chosen', async ({ api, app, page }) => {
+        const mark = async () => (await api.items(playlist.id)).items[1].mark;
+        const actions = screen.rowMenuButton('Bravo');
+        const choice = (value: number) => app.markChoice(value);
+        const menu = page.locator('[role=menu]:popover-open').first();
+
+        await actions.click();
+        await expect(app.menuItem(t('playlist.enqueue'))).toBeVisible();
+        const place = (await menu.boundingBox())!;
+        await app.menuItem(t('rating.title')).click();
+        await expect(choice(0)).toBeChecked();
+        if (app.drawerDocked) {
+            // Beside the menu, which stays as it was.
+            await expect(app.menuItem(t('playlist.enqueue'))).toBeVisible();
+        } else {
+            // A phone has the marks where the items of the menu were, in a menu as wide.
+            await expect(app.menuItem(t('playlist.enqueue'))).toBeHidden();
+            const box = (await menu.boundingBox())!;
+            expect(Math.abs(box.width - place.width)).toBeLessThan(1);
+            expect(Math.abs(box.x - place.x)).toBeLessThan(1);
+            // Back leaves them for the items of the menu.
+            await page.goBack();
+            await expect(choice(0)).toBeHidden();
+            await expect(app.menuItem(t('playlist.enqueue'))).toBeVisible();
+            await app.menuItem(t('rating.title')).click();
+        }
+        await choice(4).click();
+        await expect.poll(mark).toBe(4);
+        await expect(page.getByRole('menu')).toBeHidden();
+
+        await actions.click();
+        await app.menuItem(t('rating.title')).click();
+        await expect(choice(4)).toBeChecked();
+        await expect(choice(0)).not.toBeChecked();
+    });
+
+    // A mark changes the playlist a moment later, which drops a selection made meanwhile: one mark by a group or
+    // a selection to a test.
+    test('the menu of a group marks its tracks', async ({ api, app }) => {
+        await app.rateFromMenu(screen.groupMenuButton('first'), 3);
+        await expect.poll(async () => (await api.items(playlist.id)).items.map(item => item.mark)).toEqual([3, 3, 0]);
+    });
+
+    test('the menu of a selection marks the tracks a search found, and nothing while none is selected', async ({
+        api,
+        app,
+    }) => {
+        const selected = screen.toolbarButton(t('playlist.selectedActions'));
+        await screen.search('brav');
+        await expect(screen.row('Alpha')).toBeHidden();
+        await selected.click();
+        await expect(app.menuItem(t('rating.title'))).toBeDisabled();
+        await app.closeMenu();
+
+        await screen.toolbarButton(t('playlist.selectAll')).click();
+        await selected.click();
+        await app.menuItem(t('rating.title')).click();
+        // Several tracks have no mark in common: none is the chosen one.
+        await expect(app.markChoice(0)).not.toBeChecked();
+        await app.markChoice(1).click();
+        await expect.poll(async () => (await api.items(playlist.id)).items.map(item => item.mark)).toEqual([0, 1, 0]);
     });
 
     test('the group menu folds, queues, switches and removes the group', async ({ api, app, page }) => {

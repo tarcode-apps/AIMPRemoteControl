@@ -35,6 +35,7 @@ import { useOnChange } from '@/app/_hooks/useOnChange';
 import { useFavoriteRelink, useFavorites, type FavoriteRecord } from '@/app/_state/Favorites';
 import { useNavigation } from '@/app/_state/Navigation';
 import { useQueueActions } from '@/app/_state/useQueueActions';
+import { useRatingActions } from '@/app/_state/useRatingActions';
 import { useTrackActions } from '@/app/_state/useTrackActions';
 import { media } from '@/app/_styles/media';
 import HeartMinusIcon from '@iconify-icons/material-symbols/heart-minus';
@@ -149,6 +150,7 @@ export function FavoritesPage() {
 
     const queuePositions = useQueuePositions();
     const queueActions = useQueueActions();
+    const rating = useRatingActions();
     const removal = useItemRemoval({ deleteFromDisk: true });
     const download = useTrackDownload();
     const rowMenu = useRowMenu((entry: FavoriteEntry) => {
@@ -175,9 +177,10 @@ export function FavoritesPage() {
         const showItem = trackActions.showItem(located);
         return [
             trackActions.infoItem(located),
-            ...queueActions.items(selectionOfTracks([located])),
+            ...queueActions.items(selectionOfTracks([located]), located.dead),
             { ...showItem, onSelect: () => mode.leaveThen(showItem.onSelect) },
             remove,
+            rating.trackMenu(located),
             menuSeparator,
             ...removal.trackItems({ ...located, name: record.displayText }, mode.afterRemoval([entry])),
             ...download.trackItems(located),
@@ -198,6 +201,7 @@ export function FavoritesPage() {
                 shortcut: shortcuts.remove,
                 onSelect: () => mode.removeFavorites(members),
             },
+            rating.selectionMenu(selectionOf(members)),
             menuSeparator,
             ...foldingItems(group, { toggle: mode.toggleGroup, setAll: mode.setAllExpanded }),
             menuSeparator,
@@ -247,7 +251,7 @@ export function FavoritesPage() {
                     : [];
             switch (key) {
                 case 'enqueue':
-                    queueActions.enqueue(selectionOf(acted));
+                    if (!entry?.located?.dead) queueActions.enqueue(selectionOf(acted));
                     break;
                 case 'dequeue':
                     queueActions.dequeue(selectionOf(acted));

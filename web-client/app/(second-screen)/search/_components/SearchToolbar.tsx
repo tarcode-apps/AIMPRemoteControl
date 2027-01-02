@@ -8,6 +8,7 @@ import { useErrorToast } from '@/app/_components/toast';
 import { useFavoriteRelink } from '@/app/_state/Favorites';
 import { useFavoriteActions } from '@/app/_state/useFavoriteActions';
 import { useQueueActions } from '@/app/_state/useQueueActions';
+import { useRatingActions } from '@/app/_state/useRatingActions';
 import ChecklistIcon from '@iconify-icons/material-symbols/checklist';
 import HeartPlusIcon from '@iconify-icons/material-symbols/heart-plus';
 import QueueMusicIcon from '@iconify-icons/material-symbols/queue-music';
@@ -24,6 +25,7 @@ export function SearchToolbar() {
     const mode = useSearchMode();
     const queueActions = useQueueActions();
     const favoriteActions = useFavoriteActions();
+    const rating = useRatingActions();
     const removal = useItemRemoval({ remove: true, deleteFromDisk: true });
     const { relinking } = useFavoriteRelink();
     const [dialog, setDialog] = useState<'playlists' | 'fields' | null>(null);
@@ -65,6 +67,7 @@ export function SearchToolbar() {
                         disabled: mode.nothingSelected,
                         onSelect: addSelectedToFavorites,
                     },
+                    rating.selectionMenu(selection),
                     ...removal.selectionItems(() => selection),
                 ]}
             />

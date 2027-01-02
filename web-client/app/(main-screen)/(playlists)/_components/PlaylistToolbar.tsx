@@ -19,6 +19,7 @@ import { useNavigation } from '@/app/_state/Navigation';
 import { usePlaylistSelection } from '@/app/_state/PlaylistSelection';
 import { useFavoriteActions } from '@/app/_state/useFavoriteActions';
 import { useQueueActions } from '@/app/_state/useQueueActions';
+import { useRatingActions } from '@/app/_state/useRatingActions';
 import { useScreenKey } from '@/app/_state/useScreenKey';
 import { usePlayingTrackItem } from '@/app/_state/useTrackActions';
 import { media } from '@/app/_styles/media';
@@ -58,6 +59,7 @@ export function PlaylistToolbar() {
     const mode = usePlaylistMode();
     const queueActions = useQueueActions();
     const favoriteActions = useFavoriteActions();
+    const rating = useRatingActions();
     const playlistActions = usePlaylistActions();
     const removal = useItemRemoval({ remove: true, deleteFromDisk: true });
     const fileUpload = useFileUpload();
@@ -255,6 +257,7 @@ export function PlaylistToolbar() {
                         disabled: mode.nothingSelected,
                         onSelect: addSelectedToFavorites,
                     },
+                    rating.selectionMenu(selection),
                     ...switchEntries,
                     ...removal.selectionItems(() => selection),
                 ]}

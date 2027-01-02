@@ -39,6 +39,7 @@ import { useFavoriteRelink } from '@/app/_state/Favorites';
 import { useNavigation } from '@/app/_state/Navigation';
 import { useFavoriteActions } from '@/app/_state/useFavoriteActions';
 import { useQueueActions } from '@/app/_state/useQueueActions';
+import { useRatingActions } from '@/app/_state/useRatingActions';
 import { useTrackActions } from '@/app/_state/useTrackActions';
 import { media } from '@/app/_styles/media';
 import HeartPlusIcon from '@iconify-icons/material-symbols/heart-plus';
@@ -154,11 +155,13 @@ export function SearchPage() {
 
     const queuePositions = useQueuePositions();
     const queueActions = useQueueActions();
+    const rating = useRatingActions();
     const removal = useItemRemoval({ remove: true, deleteFromDisk: true });
     const rowMenu = useRowMenu((hit: SearchHit) => [
-        ...queueActions.items(selectionOfTracks([hit])),
+        ...queueActions.items(selectionOfTracks([hit]), hit.dead),
         trackActions.showItem(hit),
         favoriteActions.favoriteMenuItem(hit),
+        rating.trackMenu(hit),
         menuSeparator,
         ...removal.trackItems({ ...hit, name: hit.displayText }),
     ]);
@@ -179,6 +182,7 @@ export function SearchPage() {
                     if (selection) void favoriteActions.addSelection(selection).catch(showError);
                 },
             },
+            rating.selectionMenu(mode.groupSelection(group)),
             menuSeparator,
             ...folding,
             menuSeparator,
@@ -219,7 +223,7 @@ export function SearchPage() {
                   : hit && selectionOfTracks([hit]);
             switch (key) {
                 case 'enqueue':
-                    queueActions.enqueue(selection);
+                    if (!hit?.dead) queueActions.enqueue(selection);
                     break;
                 case 'dequeue':
                     queueActions.dequeue(selection);

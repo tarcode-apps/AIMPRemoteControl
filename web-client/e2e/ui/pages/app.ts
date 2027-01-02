@@ -128,6 +128,16 @@ export class App {
         await this.menuItem(item).click();
     }
 
+    // One of the marks of the Rating submenu, in the menu open now.
+    markChoice(mark: number): Locator {
+        return this.page.getByRole('menuitemradio', { name: String(mark), exact: true });
+    }
+
+    async rateFromMenu(button: Locator, mark: number) {
+        await this.chooseFromMenu(button, t('rating.title'));
+        await this.markChoice(mark).click();
+    }
+
     // Closes the open menu by Escape, and waits until its history entry is taken
     // back: a navigation started before that is aborted by it.
     async closeMenu() {

@@ -23,8 +23,12 @@ export type RemovableTrack = {
     // Neither a stream nor a part of a container file has a file of its own to delete.
     isUrl: boolean;
     inContainer: boolean;
+    // Nor has one the player found no file for.
+    dead?: boolean;
     name: string;
 };
+
+const hasNoFile = (track: RemovableTrack) => track.isUrl || track.inContainer || track.dead === true;
 
 type OnRemoved = (physically: boolean) => void;
 
@@ -152,12 +156,12 @@ export function useItemRemoval(keys: RemovalKeys = {}): ItemRemoval {
         );
 
     return {
-        trackItems: (track, onRemoved) => items(ofTrack(track, onRemoved), track.isUrl || track.inContainer),
+        trackItems: (track, onRemoved) => items(ofTrack(track, onRemoved), hasNoFile(track)),
         selectionItems: (select, onRemoved) => items(ofSelection(select(), onRemoved)),
         removeTrack: (track, onRemoved) => start(ofTrack(track, onRemoved), false),
         removeSelection: (selection, onRemoved) => start(ofSelection(selection, onRemoved), false),
         deleteTrack: (track, onRemoved) => {
-            if (canDelete && !track.isUrl && !track.inContainer) start(ofTrack(track, onRemoved), true);
+            if (canDelete && !hasNoFile(track)) start(ofTrack(track, onRemoved), true);
         },
         deleteSelection: (selection, onRemoved) => {
             if (canDelete) start(ofSelection(selection, onRemoved), true);

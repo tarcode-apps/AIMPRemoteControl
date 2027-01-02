@@ -10,6 +10,7 @@ import { useItemRemoval } from '@/app/_components/playlists';
 import { useMediaQuery } from '@/app/_hooks/useMediaQuery';
 import { favoritesSortModes, useFavorites } from '@/app/_state/Favorites';
 import { useQueueActions } from '@/app/_state/useQueueActions';
+import { useRatingActions } from '@/app/_state/useRatingActions';
 import { usePlayingTrackItem } from '@/app/_state/useTrackActions';
 import { media } from '@/app/_styles/media';
 import ChecklistIcon from '@iconify-icons/material-symbols/checklist';
@@ -29,6 +30,7 @@ export function FavoritesToolbar() {
     const mode = useFavoritesMode();
     const favorites = useFavorites();
     const queueActions = useQueueActions();
+    const rating = useRatingActions();
     const removal = useItemRemoval({ deleteFromDisk: true });
     const playingTrackItem = usePlayingTrackItem();
     const [dialog, setDialog] = useState<'grouping' | 'sort' | 'clear' | null>(null);
@@ -75,6 +77,7 @@ export function FavoritesToolbar() {
                         disabled: mode.nothingSelected,
                         onSelect: () => mode.removeFavorites(selected),
                     },
+                    rating.selectionMenu(selectionOf(selected)),
                     ...removal.selectionItems(() => selectionOf(selected), mode.afterRemoval(selected)),
                 ]}
                 sorting={

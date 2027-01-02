@@ -19,19 +19,19 @@ Clone with `--recurse-submodules`. Windows needs Visual Studio 2022+ with the C+
 Clang with C++20 including `std::format`), CMake ≥ 3.28 and Ninja.
 
 ```powershell
-.\plugin\build-windows.ps1       # Release, x64 + x86
+.\plugin\build-windows.ps1       # Release, x64 + x86; -Arch x64|x86, -Config Release|Debug, -Clean
 ```
 
 ```bash
-./plugin/build-linux.sh            # Release
+./plugin/build-linux.sh            # Release; --debug, --clean
 ```
 
 Artifacts land in `plugin/dist/<platform>/` together with `Langs` and `THIRD-PARTY-NOTICES.txt`. AIMP keeps the DLL
 loaded, so close the player before rebuilding.
 
-For the daily round there is one script per platform: it closes AIMP, links the player's `Plugins` folder at
-`plugin/dist/<platform>/` (once), builds and starts AIMP again. It finds the installed player itself and builds for its
-architecture; set `AIMP_DIR` for another one.
+For the daily round there is one script per platform: it closes AIMP, links `aimp_remote_control` in the player's
+`Plugins` folder to `plugin/dist/<platform>/` (once), builds and starts AIMP again. It finds the installed player itself
+and builds for its architecture; set `AIMP_DIR` for another one.
 
 ```powershell
 .\plugin\deploy-windows.ps1     # -Config Debug, -NoStart, -Force
@@ -52,12 +52,13 @@ belongs is renamed, not removed.
 ### The web client
 
 The client in [web-client/](web-client/) is a Next.js app (App Router, static export) built separately from the plugin;
-the plugin serves its build as `wwwroot/`.
+the plugin serves its build as `wwwroot/`. It needs Node 24 or later.
 
 ```bash
 cd web-client
 npm install
 npm run build            # web-client/out/
+npm run lint             # CI runs it before the build
 npm run dev              # localhost:3334, with /api rewritten to the player on 3333
 npm run render-app-icons # the pictures of the icon, from app/icon.svg; run when it changes
 ```
@@ -82,11 +83,11 @@ Android Studio opens [android/](android/) as a project. From a shell, in that fo
 The unit tests cover the code that needs no player:
 
 ```powershell
-.\plugin\test-windows.ps1        # -Arch x64|x86, -Config Release|Debug
+.\plugin\test-windows.ps1        # -Arch x64|x86, -Config Release|Debug, -Clean
 ```
 
 ```bash
-./plugin/test-linux.sh             # --debug
+./plugin/test-linux.sh             # --debug, --clean
 ```
 
 The other tests run against a throwaway copy of the installed AIMP, so close your own first. Those of the plugin's API:
@@ -106,8 +107,9 @@ of the client in a browser are `npm run e2e` in `web-client/`, see [web-client/e
 The binary cannot run on its own: you debug it inside AIMP. Both IDEs carry the same two configurations, _AIMP
 (Windows)_ and _AIMP (WSL)_ — VS Code in [.vscode/launch.json](.vscode/launch.json), Visual Studio in
 [plugin/launch.vs.json](plugin/launch.vs.json), with the `plugin/` folder opened. The VS Code ones run the deploy script
-for Debug first and leave AIMP stopped, for the debugger to start it. Debugging in WSL needs `gdb` in the distro
-(`sudo apt-get install -y gdb`).
+for Debug first and leave AIMP stopped, for the debugger to start it; Visual Studio's run no deploy, so run the script
+first. Both start `C:\Program Files\AIMP\AIMP.exe`: with a player elsewhere, change the path in the configuration.
+Debugging in WSL needs `gdb` in the distro (`sudo apt-get install -y gdb`).
 
 [AIMPRemoteControl.code-workspace](AIMPRemoteControl.code-workspace) opens the plugin, the web client and the Android
 app in one VS Code window, each as a folder with its own configurations: _Next Dev_ runs the client from the dev server,

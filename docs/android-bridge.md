@@ -51,11 +51,11 @@ The app answers with what it can be asked for, and with what the user's list of 
 - Until the answer comes the client has no features, and asks the player for nothing: the answer tells it how the player
   is reached.
 - The app takes a page that has greeted it for the client. On the first screen of such a page Back leaves the app with
-  the player connected, since the page has the button that disconnects; on any other page Back disconnects.
+  the player connected, since the page has the button that disconnects. On a page that has not greeted it Back goes back
+  in the page's history, and disconnects where there is none.
 - A greeting is a new page: the app answers nothing the page before it asked.
 - After its answer the app tells the page the settings (`settings`) and the favorites (`favorites`) it keeps of the
-  player, and of its uploads (`uploads`) and of the files another app shared (`shared`), whatever the page can ask for:
-  a client that does not know a message leaves it alone.
+  player, and of its uploads (`uploads`) and of the files another app shared (`shared`), whatever the page can ask for.
 
 ## Messages
 
@@ -84,7 +84,7 @@ The app answers with what it can be asked for, and with what the user's list of 
 | app    | `shared`          |                 | `files`, `name`?                                         | The files another app shared, whenever they change          |
 | client | `dropShared`      | `share`         |                                                          | The user sends none of the files shared                     |
 | app    | `showPlaylist`    |                 | `playlistId`                                             | The user asks to see a playlist, from outside the page      |
-| app    | `showConnections` |                 |                                                          | The user asks to see the connections, from outside the page |
+| app    | `showConnections` |                 | `requestId`?                                             | The user asks to see the connections, from outside the page |
 | app    | `settings`        | `settings`      | `values`                                                 | The client's settings, which the app keeps                  |
 | client | `setting`         | `settings`      | `key`, `value`                                           | The client changes a setting                                |
 | app    | `favorites`       | `favorites`     | `revision`, `records`, `error`?                          | The player's favorites, which the app keeps                 |
@@ -205,9 +205,10 @@ notification's.
 The page has no token to send files with, and files of gigabytes do not go through the bridge, so the app has the user
 pick them and sends them itself, in the background, with a notification of its own; the page's queue of uploads shows
 them as well. The client offers the upload only where the app names `upload`. `path` is where the files go, a path of
-the API that takes an upload; `playlistId` is the playlist they go to, `null` for a new one, which the app keeps only to
-tell the page; `formats` are the extensions of the files the player takes, for the picker; `source` is what goes:
-`files` the user picks (where it is left out too), a `folder` with all that is in it, or the files another app `shared`:
+the API that takes an upload; `playlistId` is the playlist they go to, `null` for a new one: the app tells the page of
+it, and sends the uploads into one playlist one after another; `formats` are the extensions of the files the player
+takes, for the picker; `source` is what goes: `files` the user picks (where it is left out too), a `folder` with all
+that is in it, or the files another app `shared`:
 
 ```json
 {
@@ -225,9 +226,9 @@ sends at once:
 - `{"type":"upload","id":4,"files":3}`: the app sends the 3 files; `0` where the user picked none.
 - `error`: `refused` for a `path` that is no path of the API or is longer than 8192 characters, and for fields that are
   not as above; `busy` where the user is picking the files of another upload; `too many`, with `files` and `limit`,
-  where the user picked more files than the app sends at once; `empty` where the folder has no file to send; `failed`
-  where the app could not begin to send them, among them too many uploads at once, and the files shared where none are
-  left.
+  where the user picked more files than the app sends at once (a folder has no such limit of the app's); `empty` where
+  the folder has no file to send; `failed` where the app could not begin to send them, among them too many uploads at
+  once, and the files shared where none are left.
 
 A folder goes as a dropped one goes from a browser: whole, with the paths of its files from its own name on
 (`Album/CD1/01.flac`), but what the systems leave in folders for themselves (names that begin with a dot, `Thumbs.db`,
@@ -288,7 +289,7 @@ the app or at once where it has:
 ```
 
 The client selects the playlist and shows its screen; one that is gone meanwhile leaves the first one shown, as a
-playlist that is gone does. A client that knows no such message leaves it unread.
+playlist that is gone does.
 
 ### `showConnections`
 
@@ -305,8 +306,7 @@ another one, and tells its page once, as it greets the app or at once where it h
 
 The client opens its dialog of the connections and the request over it, in place of whatever was open there, such as
 another device. Without `requestId`, or with the request answered or gone, it shows the list alone. It opens nothing
-where the session of the page may not manage the connections, as the player tells it in the settings. A client that
-knows no such message leaves it unread.
+where the session of the page may not manage the connections, as the player tells it in the settings.
 
 ### `settings`
 
@@ -397,9 +397,9 @@ made on:
 
 Where `revision` is that of its own list and the change is one the app makes, both lists are a revision on, whether or
 not a record changed; the app answers nothing. Otherwise the app leaves the records as they are, moves its revision on
-by two, and tells the list, as it is by then, with an `error`. The page counts one for each change it makes, so none of
-those it has made on top of the refused one meets the app's revision: each is refused in its turn, until the page makes
-one on the list it was told.
+by two, and tells the list, as it is by then, with an `error`; a change that is one too many it does not look at, and
+moves no revision for it. The page counts one for each change it makes, so none of those it has made on top of the
+refused one meets the app's revision: each is refused in its turn, until the page makes one on the list it was told.
 
 - `changed`: the change was made on a list that is the app's no more: the app changed it meanwhile, or refused a change
   before this one.
@@ -436,7 +436,8 @@ write it. The app takes it for that:
 - The app sends only the files the user picked in the system's picker and those another app shared, documents of other
   apps only, to a path under `/api/` of the player's address, and only one pick is open at a time. It keeps of the page
   the `path` and the `playlistId`, each of a bounded length, and gives the picker at most 256 `formats` of up to 16
-  characters, with no slash and no control character. At most 16 uploads wait or run, each of at most 100 files.
+  characters, with no slash and no control character. At most 16 uploads wait or run; one of picked or shared files has
+  at most 100 of them.
 - Nothing the app keeps goes to the page: not the token, not the other players. A page that asks the API through the app
   can do with the player what the user can, and no more. What a device does about its own access, the paths under
   `/api/v1/access/`, the app does not pass on: a ticket stands in for the token, and a request for access is answered

@@ -139,7 +139,14 @@ export const transport: Promise<Transport> = appFeatures.then(features => {
         ...(features.includes('download') && { save: saveThroughApp }),
         ...(features.includes('leave') && { leave: leaveThroughApp }),
         ...(features.includes('requestAccess') && { requestAccess: requestAccessThroughApp }),
-        ...(features.includes('upload') && { picker: { ...appPicker, folders: features.includes('uploadFolder') } }),
+        ...(features.includes('upload') && {
+            picker: {
+                ...appPicker,
+                folders: features.includes('uploadFolder'),
+                // What another app shared is asked about only where the app takes the answer.
+                ...(!features.includes('share') && { shared: () => null }),
+            },
+        }),
     };
 });
 

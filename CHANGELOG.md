@@ -1,87 +1,87 @@
 # Changelog
 
-The plugin, with its web interface, and the Android app have versions of their own.
+The plugin, with its web interface, and the Android app are versioned separately.
 
-## Android app 3.0.0 — 2026-12-27
+## Android app 3.0.0 — 2027-01-02
 
-The first release: the web interface of the player as an app, with a list of players, the playing track in a
-notification and the player's volume on the phone's buttons.
+First release: the player's web interface as an app, with a list of players, a notification with the playing track and
+the player's volume on the phone's buttons.
 
-## Plugin 3.0.0 — 2026-12-27
+## Plugin 3.0.0 — 2027-01-02
 
-The player now decides which devices control it, and there is a new Android app.
+Access with approval and a new Android app.
 
 ### Before updating
 
-- A player with authentication turned on goes over to access with approval: the password no longer opens the web
-  interface, it is asked of the old app only. Each browser asks for access once, and you allow it in the plugin's
-  options.
-- A player without a password stays open to its network, as before. The mode is in the options, on the first tab.
+- With authentication on, the player switches to access with approval. The password is now for the old app only; each
+  browser requests access once, and you allow it in the plugin's options.
+- Without a password the player stays open to its network. The mode is on the first tab of the options.
 - Windows 10 or later is required.
 
-### Access to the player
+### Access
 
-- Two modes: with approval, the one of a new installation, and open.
-- Devices are allowed at the player's computer or from a connected device that may manage the connections. A request is
-  told by a notification of the player.
-- Permissions of its own for each device; the access of a device can be revoked.
-- Requests made by other sites open in the browser are refused.
-- The old AIMP Remote Control app has a tab of its own in the options and works as before. In a new installation it is
-  off until you allow it there.
+- Two modes: with approval (the default of a new installation) and open.
+- A device is allowed at the player's computer or from a connected device that may manage connections. The player shows
+  a notification for each request.
+- Per-device permissions; access can be revoked.
+- Requests from other sites open in the browser are refused.
+- The old AIMP Remote Control app has its own tab in the options. In a new installation it is off.
 
 ### In a browser
 
-- Personal settings of a playlist: grouping, the templates of the lines and what the rows show, with a preview; with
-  AIMP 6.0 build 3105 or later a tempo and a shuffle of its own as well.
-- The player's own templates to group and to sort by, and with AIMP 6.0 build 3105 or later its macros.
-- A layout of the player for a phone held sideways.
+- Personal settings of a playlist with a preview: grouping, line templates, row contents. AIMP 6.0 build 3105 or later:
+  own tempo and shuffle.
+- The player's grouping and sorting templates. AIMP 6.0 build 3105 or later: its macros.
+- Landscape layout of the player on a phone.
+- "Rating" and "Remove from queue" in the menus of tracks, groups and the selection.
+- "Reload tags for all entries" in the playlist menu.
+- "Upload a folder from this device" in the Add menu.
 - "Go to the playing track" in the menus of the favorites and the queue.
-- "Remove from queue" in the menus of the tracks, the groups and the selection.
-- "Reload tags for all entries" in the menu of a playlist.
-- "Search tracks" in the search of playlists.
-- A button of the extended search in the search of a list.
-- "Rating" in the menus of the tracks, the groups and the selection.
-- More of the player's keys in the lists: `Q` and `Alt+Q` for the queue, `Shift+Del` to delete a file, `Shift+E` to
-  remove the tracks whose files are gone, `Ins` and `Ctrl+Ins` to upload files and a folder, `Ctrl+F` for the extended
-  search, `Space` to pause and resume, `S` and `R` for the shuffle and the repeat. Where there is a keyboard, the menus
-  and the buttons tell the keys.
-- The interface no longer shows the names of icons in their place over a slow connection.
+- Extended search button in the search of a list; "Search tracks" in the search of playlists.
+- More of the player's keys in the lists: `Q` and `Alt+Q` queue and unqueue, `Shift+Del` deletes the file, `Shift+E`
+  removes tracks whose files are missing, `Ins` and `Ctrl+Ins` upload files and a folder, `Ctrl+F` opens the extended
+  search, `Space` pauses and resumes, `S` and `R` switch shuffle and repeat. Menus and buttons show the keys.
+- List scrollbar: the thumb shows the visible part; a click anywhere on the bar scrolls there.
+- A track whose file is missing: the actions that need the file are disabled.
+- Track lengths are rounded as in AIMP.
+- Fixed: track progress and the sleep timer countdown drifted from the player.
+- Fixed: icon names showed instead of icons on a slow connection.
 
 ### Plugin
 
-- A check for updates, once a day; it can be turned off.
+- Daily check for updates; can be turned off.
 - The player is announced in the local network (mDNS) for the new app.
-- Pitch and tempo go as far as the running version of AIMP lets them.
-- On Linux the plugin no longer depends on the version of the system's C++ library.
-- Fixed: on Windows a file uploaded from the old app could be left without the name of its track.
+- Pitch and tempo ranges follow the running version of AIMP.
+- Linux: no dependency on the version of the system's C++ library.
+- Fixed: on Windows a file uploaded from the old app could lose its track name.
 
 ## Plugin 2.0.1 — 2026-11-23
 
-- Fixed: the web interface did not open when the path to the plugin had letters other than Latin.
+- Fixed: the web interface did not open when the path to the plugin had non-Latin letters.
 
 ## Plugin 2.0.0 — 2026-11-21
 
-AIMP can now be controlled from a browser on any device of the local network. The AIMP Remote Control app keeps working
-unchanged.
+Web interface: AIMP is controlled from a browser on any device of the local network. The AIMP Remote Control app works
+as before.
 
 ### In a browser
 
-- Every playlist with its groups, covers and ratings; creating, renaming and deleting playlists; sorting, moving and
-  removing tracks.
+- Playlists with groups, covers and ratings; creating, renaming and deleting playlists; sorting, moving and removing
+  tracks.
 - Search in a playlist or across all playlists.
 - Playback, seeking, volume, shuffle and repeat, synced lyrics, track information, radio capture.
-- The queue, the sleep timer, sound effects and the 20-band equalizer with its presets.
+- Queue, sleep timer, sound effects, 20-band equalizer with presets.
 - Favorites.
-- Adding files of the computer and streams; uploading files and whole folders by dragging them onto a playlist;
-  downloading tracks.
-- Layouts for a mobile and a wide screen, light and dark themes, English and Russian.
+- Adding files of the computer and streams; uploading files and folders by dragging them onto a playlist; downloading
+  tracks.
+- Mobile and wide-screen layouts, light and dark themes, English and Russian.
 
 ### Plugin
 
-- A permission to download tracks, on by default.
-- Uploads of up to 16 GB (4 GB in the 32-bit build); an upload that fails leaves nothing behind.
-- Authentication refuses a request sent twice and slows down password guessing.
-- The options page marks the addresses whose port another program has taken.
+- Permission to download tracks, on by default.
+- Uploads up to 16 GB (4 GB in the 32-bit build); a failed upload leaves nothing behind.
+- Authentication refuses a repeated request and slows down password guessing.
+- The options page marks addresses whose port another program has taken.
 - Error messages in the language of the player's interface.
 
 ### The AIMP Remote Control app
@@ -92,9 +92,8 @@ unchanged.
 ## Plugin 1.3.1 — 2026-09-01
 
 - The Stop command.
-- Browsing the computer's files needs the upload permission too: the app reaches its file browser through the upload
-  menu.
+- Browsing the computer's files needs the upload permission too: the app opens its file browser from the upload menu.
 
 ## Plugin 1.3.0 — 2026-08-27
 
-The first release: an open-source server for the AIMP Remote Control Android app, for AIMP 5 and 6 on Windows and Linux.
+First release: an open-source server for the AIMP Remote Control Android app, for AIMP 5 and 6 on Windows and Linux.

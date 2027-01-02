@@ -85,7 +85,7 @@ hostingkartinok или imgur. Сейчас все залиты на imgbb; за�
 
 ## Порядок
 
-1. Поднять версию в `plugin/src/pluginInfo.h`, дописать её раздел `## Plugin <версия>` в
+1. Поднять версию в `plugin/src/pluginInfo.h`, дописать её раздел `## Plugin <версия> — <дата>` в
    [CHANGELOG.md](../../CHANGELOG.md) и в раздел «Изменения» в [forum-topic.txt](forum-topic.txt): правила раздела
    требуют перечислять изменения новой версии в самой теме.
 2. Собрать релиз (тег `plugin-v<версия>`, например `plugin-v2.0.0`; версия должна совпадать с `plugin/src/pluginInfo.h`)

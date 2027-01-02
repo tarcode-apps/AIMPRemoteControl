@@ -11,8 +11,9 @@ and conventions that are not obvious from the code.
   read it before changing anything in `plugin/src/oldApp/` or the server. The `Version` command must keep reporting
   protocol version `1.2.0.5`; deliberate differences from the original plugin are called out in the protocol doc.
 - **Never edit `plugin/third_party/`.** Libraries are git submodules; `plugin/third_party/aimp-sdk` is the official AIMP
-  SDK vendored unchanged (and has no explicit license — see README). Work around SDK quirks from outside:
-  `plugin/third_party/shims/` and the cairo stub in `plugin/CMakeLists.txt` show how.
+  SDK vendored unchanged (and has no explicit license — see README). Work around quirks from outside:
+  `plugin/third_party/shims/` (the project's own, for json-rpc-cxx) and the cairo stub in `plugin/CMakeLists.txt` (for
+  the SDK) show how.
 - **Do not mask errors.** No defensive try/catch with silent fallbacks around data that is simply broken (e.g. a
   malformed localization format string should fail loudly, not degrade quietly). Report problems; don't paper over them.
 - **Exactly one export.** The binary must export `AIMPPluginGetHeader` and nothing else (`plugin/src/plugin.def` on
@@ -37,11 +38,8 @@ and conventions that are not obvious from the code.
 The repository holds the plugin in `plugin/` (C++ sources, its tests, build scripts), the web client in `web-client/`,
 the Android app in `android/` and the docs they share in `docs/`, with the AIMP addons catalog files in `docs/catalog/`.
 
-Clone with `--recurse-submodules`; without the submodules the build fails on a missing header. Then, from the repo root:
-
-- Windows (needs Visual Studio 2022+ with the C++ workload; the script finds the toolchain itself via vswhere):
-  `.\plugin\build-windows.ps1` — Release for x64 + x86; options `-Arch x64|x86`, `-Config Release|Debug`, `-Clean`.
-- Linux (GCC 13+, CMake ≥ 3.28, Ninja): `./plugin/build-linux.sh` — options `--debug`, `--clean`. Works in WSL too.
+Clone with `--recurse-submodules`; without the submodules the build fails on a missing header.
+[CONTRIBUTING.md](CONTRIBUTING.md#building) has the commands, their options and what they need.
 
 Artifacts land in `plugin/dist/<platform>/`: the binary plus `plugin/Langs/` and `THIRD-PARTY-NOTICES.txt` (generated at
 configure time from the submodules' license files). CI (`.github/workflows/plugin.yml`, on `plugin-v*` tags and manual
@@ -54,16 +52,11 @@ Notes:
 
 - Source files under `plugin/src/` are globbed (`CONFIGURE_DEPENDS`) — adding or removing a file needs no CMake edits.
   They compile once into an object library (`AIMPRemoteControlCode`) that the plugin and the unit tests link.
-- AIMP keeps the plugin binary loaded: **close the player before building** or the copy to `plugin/dist/` fails.
-  `.\plugin\deploy-windows.ps1` / `./plugin/deploy-linux.sh` (`-Config Debug` / `--debug`, `-NoStart` / `--no-start`) do
-  the whole round: close AIMP, link its `Plugins` folder at `plugin/dist/<platform>/` and `wwwroot` at `web-client/out`
-  (once; anything else in their place stops them unless `-Force` / `--force`, which replaces links and renames anything
-  else), build for the player's own architecture and start it again. The player is `AIMP_DIR`, else the running or
-  installed one on Windows and `/opt/aimp` on Linux; enable the plugin in AIMP options once. `.\plugin\deploy-wsl.ps1`
-  does the Linux round for the AIMP in WSL from Windows, in a copy of the sources on the disk of WSL that it brings in
-  step on every run: building on `/mnt/<drive>` takes several times longer. The VS Code debug configs (`.vscode/`, on
-  the repository) run them first; Visual Studio's (`plugin/launch.vs.json`, with `plugin/` opened, where its
-  `CMakeLists.txt` is) exist for both Windows and WSL.
+- AIMP keeps the plugin binary loaded: **close the player before building** or the copy to `plugin/dist/` fails. The
+  deploy scripts (`plugin/deploy-windows.ps1`, `deploy-linux.sh`, `deploy-wsl.ps1`) do the whole round: close AIMP, link
+  `aimp_remote_control` in its `Plugins` folder to `plugin/dist/<platform>/` and `wwwroot` there to `web-client/out`,
+  build for the player's architecture and start it again. Enable the plugin in AIMP options once. Never build for Linux
+  on `/mnt/<drive>`: `deploy-wsl.ps1` builds in a copy of the sources on the disk of WSL, several times faster.
 - The build scripts clear `plugin/dist/<platform>/` by deleting its entries **except reparse points**, so a developer's
   `wwwroot` link into `web-client/out` survives a rebuild. Do not simplify that back to `rm -rf` /
   `Remove-Item -Recurse` on the directory itself.
@@ -74,14 +67,10 @@ Notes:
 
 ## Verifying changes
 
-Code that needs no player has unit tests in `plugin/tests/`: `.\plugin\test-windows.ps1` (same `-Arch`, `-Config`,
-`-Clean` as the build) or `./plugin/test-linux.sh`. They build the `unit_tests` target in the plugin's own build folder,
-so the plugin's objects compile once for both, and run the programs with CTest; CI runs them after the build. The build
-scripts build the plugin target alone, so a plugin build never compiles the tests. Every `plugin/tests/*Tests.cpp` is a
-program of its own (globbed, no CMake edit) that prints its checks through `plugin/tests/check.h` and exits non-zero on
-a failure; it links the plugin's code, of which the linker takes only what the test calls. Keep to code with no AIMP SDK
-calls; what talks to the player is tested against a running one, as below. The toolchain discovery both script pairs
-share lives in `plugin/scripts/`.
+Code that needs no player has unit tests in `plugin/tests/`, run by `plugin/test-windows.ps1` / `plugin/test-linux.sh`;
+CI runs them after the build. Every `plugin/tests/*Tests.cpp` is a program of its own (globbed, no CMake edit) that
+prints its checks through `plugin/tests/check.h` and exits non-zero on a failure. Keep to code with no AIMP SDK calls;
+what talks to the player is tested against a running one, as below.
 
 The test bench is a running AIMP: by hand, or through the Playwright tests, each project's its own:
 
@@ -95,10 +84,10 @@ The test bench is a running AIMP: by hand, or through the Playwright tests, each
 - `web-client/e2e/` tests the client in a browser (`npm run e2e` in `web-client/`), with the player and the fixtures of
   `plugin/tests-api/` (`@plugin-tests/…`).
 
-Both start a throwaway copy of the installed AIMP with a clean profile and the built plugin, so your own AIMP must be
+They start a throwaway copy of the installed AIMP with a clean profile and the built plugin, so your own AIMP must be
 closed first and nothing of your profile is touched; the copy and all it needs land in `plugin/tests-api/runtime/`
-(ignored). The README of each tells what a run needs and how the tests are laid out. Quick smoke test by hand (port
-3333, method names are in the protocol doc):
+(ignored). The README of each tells what a run needs and how the tests are laid out. Quick smoke test by hand, with the
+old app allowed on its tab and no password (port 3333, method names are in the protocol doc):
 
 ```bash
 curl -s -X POST http://localhost:3333/RPC_JSON \
@@ -114,8 +103,8 @@ too (wrong digest, oversized and chunked bodies, disabled permissions).
 The player side and the client side are separate builds that meet in `wwwroot/`.
 
 `plugin/src/plugin.cpp` is the entry point: it wires settings, the HTTP server (`server/remoteControlServer.*`, one
-listener per allowed interface), the options page (`ui/optionsFrame.*`), one controller class per `/api/v1` resource
-under `plugin/src/webApi/` (namespace `webapi`), which implement `IApiController` and map their routes through
+listener per allowed address), the options page (`ui/optionsFrame.*`), one controller class per `/api/v1` resource under
+`plugin/src/webApi/` (namespace `webapi`), which implement `IApiController` and map their routes through
 `IEndpointRouteBuilder`, and the old app (`plugin/src/oldApp/`, below). `plugin/src/helpers/` holds building blocks that
 mean nothing of the plugin: AIMP SDK plumbing (services, strings, properties, threads), encodings, hashes and system
 utilities such as the network-interface watcher. What the plugin does with the player belongs in `plugin/src/player/`.
@@ -131,10 +120,10 @@ Things that bite:
 - **The old app is one folder.** Everything only the old Android app needs is in `plugin/src/oldApp/`: one command class
   per RPC method / HTTP endpoint in `rpcApi/` (namespace `rpcapi`; they implement `rpcapi::ICommand`), the JSON-RPC
   dispatch, the Digest login, the UDP discovery responder and the tab of the options page. The rest of the plugin comes
-  there in two places: `plugin.cpp` for the class `OldApp` and `ui/optionsFrame.cpp` for the tab; removing the old app
-  is removing the folder, those two places, `Settings::OldApp` and the tests of the folder's code. The server knows
-  nothing of it: `OldApp` maps its routes, all outside `/api`, and gives the server the `IRequestGuard` that lets their
-  requests in. A password opens nothing of `/api`. Whether the old app is on (`OldApp\Enabled`) and the access mode
+  there in two places: `plugin.*` for the class `OldApp` and `ui/optionsFrame.*` for the tab; removing the old app is
+  removing the folder, those two places, `Settings::OldApp` and the tests of the folder's code. The server knows nothing
+  of it: `OldApp` maps its routes, all outside `/api`, and gives the server the `IRequestGuard` that lets their requests
+  in. A password opens nothing of `/api`. Whether the old app is on (`OldApp\Enabled`) and the access mode
   (`Access\Mode`) are decided once, at the first start with a profile: the old app is on for a profile an earlier plugin
   ran with and off for a new one; the mode is approval for a new profile and for one that had a password, open
   otherwise.
@@ -205,13 +194,13 @@ Things that bite:
   dev proxy drops an empty `?`), and a mismatch is a `400`, never a challenge: a challenge makes a browser ask for the
   password again. It is told only under a right signature: before that it would confirm the user name to anyone.
 - **The web client.** `web-client/` is a Next.js app (App Router, `output: 'export'`), built separately from the plugin:
-  `npm run build` writes `web-client/out/`, and the `web-client` job in CI packages that as the plugin's `wwwroot/`. The
-  plugin build scripts never touch it. `trailingSlash: true` is load-bearing — it makes the export emit
-  `<route>/index.html`, which is what the static lookup in `server/remoteControlServer.cpp` resolves. Its API lives
-  under `/api` and is new — `/RPC_JSON` stays frozen for the old Android app. Licenses of the npm packages it bundles
-  land in `out/_next/static/third-party-licenses.txt`; CI appends them to the `.aimppack`'s `THIRD-PARTY-NOTICES.txt`
-  (the one in `plugin/dist/` covers `plugin/third_party/` only); the build fails on a package that ships no text of its
-  licence. Its rules:
+  `npm run build` writes `web-client/out/`, and CI packages that as the plugin's `wwwroot/`. The plugin build scripts
+  never touch it. `trailingSlash: true` is load-bearing — it makes the export emit `<route>/index.html`, which is what
+  the static lookup in `server/remoteControlServer.cpp` resolves. Its API lives under `/api` and is new — `/RPC_JSON`
+  stays frozen for the old Android app. Licenses of the npm packages it bundles land in
+  `out/_next/static/third-party-licenses.txt`; CI appends them to the `.aimppack`'s `THIRD-PARTY-NOTICES.txt` (the one
+  in `plugin/dist/` covers `plugin/third_party/` only); the build fails on a package that ships no text of its licence.
+  Its rules:
   - **Icons** are Material Symbols, one module of SVG data each,
     `import PlayArrowIcon from '@iconify-icons/material-symbols/play-arrow'` (the name of fonts.google.com with hyphens,
     `-outline` for the unfilled one), passed to `<Icon icon={…} />` and to menus and tables as that data, never as
@@ -259,10 +248,11 @@ Things that bite:
 
 ## Code conventions
 
-- Match the surrounding code: naming, indentation (tabs in `plugin/src/` and `web-client/`), and its low comment density
-  — comment only constraints the code cannot express.
-- Some files historically have mixed line endings; don't reformat wholesale or touch lines unrelated to your change.
-- Markdown is wrapped at 120 columns by Prettier (`.prettierrc.json` at the root and in `web-client/`; code blocks are
-  left alone). Prettier is installed in `web-client/`: run `npx prettier --write ../README.md` and the like from there.
+- Match the surrounding code: naming, indentation (tabs in the C++ of `plugin/`, four spaces in the TypeScript of
+  `web-client/` and of the tests), and its low comment density — comment only constraints the code cannot express.
+- Don't reformat wholesale or touch lines unrelated to your change.
+- Markdown is wrapped at 120 columns by Prettier (`.prettierrc.json` at the root, in `web-client/` and in
+  `plugin/tests-api/`; code blocks are left alone). Prettier is installed in `web-client/`: run
+  `npx prettier --write ../README.md` and the like from there.
 - C++20, no exceptions policy surprises: exceptions are used (`RpcError` maps to protocol error codes from the doc's
   Errors table); pick existing error codes, never invent new ones the old app doesn't know.

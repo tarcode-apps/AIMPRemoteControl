@@ -3,16 +3,17 @@
 The plugin and the app are released apart, each by a tag with its version. The workflow refuses a tag of another version
 or one without a section in [CHANGELOG.md](CHANGELOG.md), which becomes the text of the release.
 
-|             | Version                                                              | Section                    | Tag                  |
-| ----------- | -------------------------------------------------------------------- | -------------------------- | -------------------- |
-| Plugin      | [plugin/src/pluginInfo.h](plugin/src/pluginInfo.h)                   | `## Plugin <version>`      | `plugin-v<version>`  |
-| Android app | `appVersion` in [app/build.gradle.kts](android/app/build.gradle.kts) | `## Android app <version>` | `android-v<version>` |
+|             | Version                                                              | Section                             | Tag                  |
+| ----------- | -------------------------------------------------------------------- | ----------------------------------- | -------------------- |
+| Plugin      | [plugin/src/pluginInfo.h](plugin/src/pluginInfo.h)                   | `## Plugin <version> — <date>`      | `plugin-v<version>`  |
+| Android app | `appVersion` in [app/build.gradle.kts](android/app/build.gradle.kts) | `## Android app <version> — <date>` | `android-v<version>` |
 
 The web client ships with the plugin.
 
 1. Set the version.
 2. Write the section of the changelog, with the date of the release.
-3. Run all the [tests](CONTRIBUTING.md#testing), and the workflow by hand: without a tag it builds and releases nothing.
+3. Run all the [tests](CONTRIBUTING.md#testing), and the workflow by hand: without a tag it builds and packages, and
+   releases nothing.
 4. Merge into `main`.
 5. Push the tag, the plugin's first if the app needs the new plugin.
 6. For the app, approve the deployment to `release` on GitHub.

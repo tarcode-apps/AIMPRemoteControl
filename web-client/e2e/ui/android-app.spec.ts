@@ -438,8 +438,12 @@ test.describe('in the Android app', () => {
 
         // And while the page is there, from another playlist.
         await new PlaylistScreen(app, first.name).show();
+        await appTells(page, { type: 'shared', files: 1, name: 'Solo.wav' });
         await appTells(page, { type: 'showPlaylist', playlistId: target.id });
         await expect(shown.list).toBeInViewport();
+        // The app named no `share`: the files another app shared are not asked about.
+        await expect(app.dialog).toBeHidden();
+        expect(await toldToApp(page)).not.toContain('{"type":"dropShared"}');
         expect(own).toEqual([]);
     });
 

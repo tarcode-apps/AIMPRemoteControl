@@ -325,8 +325,8 @@ Renames the playlist, changes its [settings](#settings-of-a-playlist), or both. 
     `null` takes it away. Where the playlist is the one that plays, the tempo of the sound changes at once.
   - Both are refused by a player older than v6.00 build 3105.
 
-A refused request changes nothing. The settings are applied in one change of the `revision`. A read-only playlist takes
-its settings like any other.
+A request refused for what it asks, a wrong body or a setting the player has not, changes nothing. The settings are
+applied in one change of the `revision`. A read-only playlist takes its settings like any other.
 
 **Errors:** `400 invalidBody` (also for a body that changes nothing), `404 playlistNotFound`, `500 playlistUpdateFailed`
 (also for a refused setting).
@@ -508,8 +508,8 @@ Every route that lists tracks of playlists gives them as this object. Some add f
 - `isUrl`: the item is a stream.
 - `inContainer`: the item is a part of a container file, such as one track of a CUE sheet, and cannot be deleted from
   disk on its own.
-- `cover`: the `key` of the item's [cover](#get-apiv1playlistsiditemsindexcover). It changes only when the file is
-  replaced.
+- `cover`: the `key` of the item's [cover](#get-apiv1playlistsiditemsindexcover). It changes when the file is replaced
+  or its size changes, as when its tags are written; that of a stream, with its artist or album.
 - `fileUri`: the stable [name of the track](#playlists-items-and-revisions).
 
 ### `GET /api/v1/playlists/{id}/items`
@@ -1076,7 +1076,8 @@ Takes entries out of the queue: those at the given positions, or every entry of 
 - `playlists`: the items whose every entry goes; those of them that are not in the queue are passed by.
 - `revision`: that of the queue, optional, as [everywhere](#playlists-items-and-revisions).
 
-**Errors:** `400 invalidBody`, `404 itemNotFound`, `409 queueChanged`, `500 playlistUpdateFailed`.
+**Errors:** `400 invalidBody`, `404 itemNotFound`, `409 queueChanged`, `500 playlistUpdateFailed`; with a selection,
+those of a selection as well.
 
 ### `POST /api/v1/queue/move`
 
@@ -1174,8 +1175,7 @@ The state of the player at the time of the request.
     without a cover.
   - The rest is as in the [item](#the-item).
 
-Nothing is sent while the position merely advances: the client keeps the time itself from the moment it got the state,
-and reads the state again when it comes back to the foreground. A seek, like any other change, comes with the
+Nothing is sent while the position merely advances. A seek, like any other change, comes with the
 [`player` event](#events).
 
 ### `GET /api/v1/player/cursor`
@@ -1337,8 +1337,8 @@ keeps none of its own.
 
 ### `GET /api/v1/effects/presets`
 
-The presets of the player's equalizer, in its order. No event tells of a change of the list, so a client reads it again
-after its own changes.
+The presets of the player's equalizer, in its order. An `effects` [event](#get-apiv1events) follows a change of the list
+made through these routes; one made in the player itself is told by none.
 
 **Response**
 
@@ -1537,13 +1537,13 @@ is apart from it: neither sees the timers of the other. Every route here needs t
 
 `timer` is `null` while no timer is set. Its `trigger` is what brings the moment:
 
-| `trigger`     | The moment                                       | Fields of the timer                                     |
-| ------------- | ------------------------------------------------ | ------------------------------------------------------- |
-| `after`       | a delay after the timer was set                  | `setAt`, `expiresAt`, `waitTrackEnd`, `waitingTrackEnd` |
-| `at`          | a time                                           | `setAt`, `expiresAt`, `waitTrackEnd`, `waitingTrackEnd` |
-| `trackEnd`    | so many tracks have ended, the playing one first | `tracks`, `tracksLeft`, `tracksEnded`                   |
-| `playlistEnd` | the playlist has ended; one on repeat does not   | `tracksEnded`                                           |
-| `queueEnd`    | the playback queue has ended                     | `tracksEnded`                                           |
+| `trigger`     | The moment                                       | Fields of the timer                                                  |
+| ------------- | ------------------------------------------------ | -------------------------------------------------------------------- |
+| `after`       | a delay after the timer was set                  | `setAt`, `expiresAt`, `remaining`, `waitTrackEnd`, `waitingTrackEnd` |
+| `at`          | a time                                           | `setAt`, `expiresAt`, `remaining`, `waitTrackEnd`, `waitingTrackEnd` |
+| `trackEnd`    | so many tracks have ended, the playing one first | `tracks`, `tracksLeft`, `tracksEnded`                                |
+| `playlistEnd` | the playlist has ended; one on repeat does not   | `tracksEnded`                                                        |
+| `queueEnd`    | the playback queue has ended                     | `tracksEnded`                                                        |
 
 - `setAt`, `expiresAt`: when the timer was set and when it fires, by the clock of the computer.
 - `remaining`: milliseconds to `expiresAt` as the player answers. A client counts down by it from when it got the
@@ -1989,19 +1989,19 @@ Revokes every session, that of the request too, and drops every request for acce
 A stream of [Server-Sent Events](https://html.spec.whatwg.org/multipage/server-sent-events.html) (`text/event-stream`),
 one event per change, with a JSON object as `data`.
 
-| `event`                             | When                                                                         | `data`                                   |
-| ----------------------------------- | ---------------------------------------------------------------------------- | ---------------------------------------- |
-| [`hello`](#hello)                   | first, and when something in it changes                                      | the player and the plugin                |
-| [`player`](#player-1)               | the playback, the track or its place, a seek, the pace, the volume or a mode | as [`GET /player`](#get-apiv1player)     |
-| [`playlists`](#playlists-1)         | a playlist was added, removed or changed                                     | the revisions of all playlists           |
-| [`queue`](#queue-1)                 | the queue changed, was suspended or resumed                                  | its revision and length                  |
-| `effects`                           | a value of the sound or of the equalizer changed                             | as [`GET /effects`](#get-apiv1effects)   |
-| `timer`                             | the timer was set, cancelled or fired, or began to wait for a track          | as [`GET /timer`](#get-apiv1timer)       |
-| `settings`                          | the permissions of the stream's request changed                              | as [`GET /settings`](#get-apiv1settings) |
-| [`accessRequests`](#accessrequests) | after `hello`, and when the waiting requests for access change               | the waiting requests                     |
-| [`connections`](#connections-1)     | a request for access or a session changed                                    | `{}`                                     |
-| [`ping`](#keeping-the-stream)       | nothing was sent for 30 seconds                                              | `{}`                                     |
-| [`shutdown`](#keeping-the-stream)   | the player is closing; the stream ends after it                              | `{}`                                     |
+| `event`                             | When                                                                                            | `data`                                   |
+| ----------------------------------- | ----------------------------------------------------------------------------------------------- | ---------------------------------------- |
+| [`hello`](#hello)                   | first, and when something in it changes                                                         | the player and the plugin                |
+| [`player`](#player-1)               | the playback, the track or its place, a seek, the pace, the volume or a mode                    | as [`GET /player`](#get-apiv1player)     |
+| [`playlists`](#playlists-1)         | a playlist was added, removed or changed                                                        | the revisions of all playlists           |
+| [`queue`](#queue-1)                 | the queue changed, was suspended or resumed                                                     | its revision and length                  |
+| `effects`                           | a value of the sound or of the equalizer changed                                                | as [`GET /effects`](#get-apiv1effects)   |
+| `timer`                             | the timer was set, cancelled or fired, began to wait for a track, or counted a track that ended | as [`GET /timer`](#get-apiv1timer)       |
+| `settings`                          | the permissions of the stream's request changed                                                 | as [`GET /settings`](#get-apiv1settings) |
+| [`accessRequests`](#accessrequests) | after `hello`, and when the waiting requests for access change                                  | the waiting requests                     |
+| [`connections`](#connections-1)     | a request for access or a session changed                                                       | `{}`                                     |
+| [`ping`](#keeping-the-stream)       | nothing was sent for 30 seconds                                                                 | `{}`                                     |
+| [`shutdown`](#keeping-the-stream)   | the player is closing; the stream ends after it                                                 | `{}`                                     |
 
 **Errors:** `503` with `Retry-After: 3` and no body, when there are too many streams: see
 [Limits](#limits-of-the-streams).

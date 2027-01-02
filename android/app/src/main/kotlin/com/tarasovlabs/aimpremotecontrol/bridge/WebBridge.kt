@@ -44,8 +44,8 @@ class WebBridge(private val session: BridgeSession) : WebViewCompat.WebMessageLi
         }
 
         /**
-         * Gives the pages of [origin] the bridge, and no other page. Where the system's web view is too old
-         * for it there is none, and the client runs as it does in a browser.
+         * Gives the pages of [origin] the bridge, and no other page. A system web view too old for it gets
+         * none; the app opens no player in one (`systemWebView`).
          */
         fun attach(view: WebView, origin: String, bridge: WebBridge) {
             if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
